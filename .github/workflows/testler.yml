@@ -1,5 +1,5 @@
-# Her push'ta ve pull request'te testleri GitHub'ın Windows makinesinde çalıştırır.
-# Sonuç GitHub'da depo sayfasının "Actions" sekmesinde görünür.
+# Her push'ta ve pull request'te kod taraması ve testleri hem Windows hem temiz Linux
+# ortamında çalıştırır. Sonuç GitHub'da "Actions" sekmesinde görünür.
 name: Testler
 
 on:
@@ -8,11 +8,17 @@ on:
 
 jobs:
   test:
-    # Proje Windows'a özel (kayıt defteri, pencere API'leri, Segoe UI yazı tipi)
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Paketleri kur

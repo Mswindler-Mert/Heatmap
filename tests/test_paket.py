@@ -4,6 +4,7 @@ Gerçek paketleme burada yapılmaz (uzun sürer); paketlenmiş hâl parametreler
 Gerçek .exe derlemesi: paketle.py (ve GitHub'da .github/workflows/surum.yml).
 """
 
+import os
 import tempfile
 import time
 import unittest
@@ -51,8 +52,10 @@ class PaketYollariTesti(unittest.TestCase):
         for gerekli in ("--onefile", "--windowed", "heatmap/web/static", "config.ornek.toml",
                         "pystray._win32", "uvicorn"):
             self.assertIn(gerekli, metin)
-        for kaynak in [s.split(";")[0] for s in secenekler if ";" in s]:  # --add-data kaynakları var mı
-            self.assertTrue(Path(kaynak).exists(), kaynak)
+        for i, arg in enumerate(secenekler):
+            if arg == "--add-data" and i + 1 < len(secenekler):
+                kaynak = secenekler[i + 1].split(os.pathsep, 1)[0]
+                self.assertTrue(Path(kaynak).exists(), kaynak)
 
 
 def _kamera_ortami_var() -> bool:

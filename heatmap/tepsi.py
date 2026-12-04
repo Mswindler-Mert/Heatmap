@@ -6,10 +6,14 @@ Windows açılışında başlat (aç/kapat), çıkış.
 """
 
 import subprocess
+import sys
 import time
 import webbrowser
 
-import pystray
+try:
+    import pystray
+except ImportError:
+    pystray = None  # Görüntü sunucusu olmayan Linux ortamlarında içe aktarma çökmesin
 from PIL import Image, ImageDraw
 
 from heatmap import otomatik_baslatma
@@ -50,6 +54,8 @@ def ikon_durumu(durum: dict) -> tuple[str, str]:
 class Tepsi:
     def __init__(self, takipci: Takipci, adres: str, kamera=None, mini_sayac=None, bildirim_kontrol=None):
         """kamera: KameraDedektoru (kapalıysa None). mini_sayac: kayan masaüstü sayacı."""
+        if pystray is None:
+            raise RuntimeError("Sistem tepsisi bu ortamda kullanılamıyor (pystray arka ucu yok).")
         self.takipci = takipci
         self.adres = adres
         self.kamera = kamera
@@ -90,7 +96,8 @@ class Tepsi:
         self.takipci.duraklat(not self.takipci.duraklatildi)
 
     def _ayarlari_ac(self, ikon=None, oge=None):
-        subprocess.Popen(["notepad.exe", str(KISISEL_DOSYA)])
+        duzenleyici = "notepad.exe" if sys.platform == "win32" else "xdg-open"
+        subprocess.Popen([duzenleyici, str(KISISEL_DOSYA)])
 
     def _kamera_degistir(self, ikon=None, oge=None):
         if self.kamera is not None:

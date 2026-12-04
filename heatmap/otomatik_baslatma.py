@@ -14,8 +14,12 @@ açılmasını engeller.
 """
 
 import sys
-import winreg  # Python'un standart kütüphanesi; kayıt defterine erişim
 from pathlib import Path
+
+try:
+    import winreg  # Python'un standart kütüphanesi (Windows); kayıt defterine erişim
+except ImportError:
+    winreg = None  # Linux/macOS üzerinde modül güvenle içe aktarılabilsin
 
 from heatmap.ayarlar import KOK, PAKETLI
 
@@ -41,6 +45,8 @@ def baslatma_komutu() -> str:
 
 def _kayitli_komut(anahtar: str) -> str | None:
     """Kayıt defterindeki Heatmap değerini okur; yoksa None."""
+    if winreg is None:
+        return None
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, anahtar, 0, winreg.KEY_READ) as k:
             deger, _tur = winreg.QueryValueEx(k, DEGER_ADI)
@@ -56,12 +62,16 @@ def acik_mi(anahtar: str = CALISTIR_ANAHTARI) -> bool:
 
 def ac(anahtar: str = CALISTIR_ANAHTARI) -> None:
     """Otomatik başlatmayı açar (zaten açıksa komutu günceller)."""
+    if winreg is None:
+        return
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, anahtar, 0, winreg.KEY_SET_VALUE) as k:
         winreg.SetValueEx(k, DEGER_ADI, 0, winreg.REG_SZ, baslatma_komutu())
 
 
 def kapat(anahtar: str = CALISTIR_ANAHTARI) -> None:
     """Otomatik başlatmayı kapatır (zaten kapalıysa bir şey yapmaz)."""
+    if winreg is None:
+        return
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, anahtar, 0, winreg.KEY_SET_VALUE) as k:
             winreg.DeleteValue(k, DEGER_ADI)

@@ -379,15 +379,36 @@ def _motivasyon(veri: dict) -> str:
 # =====================================================================
 _YAZI_KLASORU = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
 _YAZI_DOSYALARI = {"normal": "segoeui.ttf", "yari": "seguisb.ttf", "kalin": "segoeuib.ttf"}
+_LINUX_YAZI_YOLLARI = {
+    "normal": (
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+    ),
+    "yari": (
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf"),
+    ),
+    "kalin": (
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
+    ),
+}
 
 
 @lru_cache(maxsize=None)
 def _yazi(boyut: int, agirlik: str = "normal"):
-    """Windows'un Segoe UI yazı tipini yükler; bulunamazsa Pillow'un varsayılanına döner."""
-    try:
-        return ImageFont.truetype(str(_YAZI_KLASORU / _YAZI_DOSYALARI[agirlik]), boyut)
-    except OSError:
-        return ImageFont.load_default(boyut)
+    """Windows Segoe UI veya Linux DejaVu/Liberation yazı tipini yükler; yoksa Pillow varsayılanına döner."""
+    adaylar = [_YAZI_KLASORU / _YAZI_DOSYALARI[agirlik], *_LINUX_YAZI_YOLLARI.get(agirlik, ())]
+    for yol in adaylar:
+        if yol.exists():
+            try:
+                return ImageFont.truetype(str(yol), boyut)
+            except OSError:
+                continue
+    return ImageFont.load_default(boyut)
 
 
 def _sure_metni(sn: int) -> str:

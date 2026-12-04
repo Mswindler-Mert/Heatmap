@@ -113,6 +113,9 @@ def dedektorleri_kur(ayarlar: dict, depo: Depo, onceki: list | None = None,
 
 def hata_penceresi(mesaj: str) -> None:
     """Windows uyarı penceresi gösterir (konsolsuz çalışırken kullanıcı hatayı görsün diye)."""
+    if sys.platform != "win32":
+        print(mesaj, file=sys.stderr)
+        return
     import ctypes
     MB_ICONERROR, MB_TOPMOST = 0x10, 0x40000
     ctypes.windll.user32.MessageBoxW(None, mesaj, "Heatmap", MB_ICONERROR | MB_TOPMOST)

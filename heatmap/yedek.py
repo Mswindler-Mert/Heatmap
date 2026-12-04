@@ -94,7 +94,11 @@ class YedekZamanlayici:
             try:
                 yol = gunluk_yedek_al(self.db_yolu, self.yedek_klasoru, date.today(), self.saklanacak)
                 if yol:
-                    print(f"Veritabanı yedeklendi: {yol.name}", flush=True)
+                    mesaj = f"Veritabanı yedeklendi: {yol.name}"
+                    try:
+                        print(mesaj, flush=True)
+                    except UnicodeEncodeError:
+                        print(mesaj.encode("ascii", "replace").decode("ascii"), flush=True)
             except (OSError, sqlite3.Error) as hata:  # Yedek alınamaması programı durdurmasın
                 print(f"UYARI: yedek alınamadı ({hata})", flush=True)
             if self._dur.wait(self.aralik_sn):

@@ -9,28 +9,42 @@ gerekir; aşağıdaki `argtypes` / `restype` satırları bunun için.
 
 import ctypes
 import os
-from ctypes import wintypes
+import sys
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+if sys.platform == "win32":
+    from ctypes import wintypes
 
-# --- Fonksiyon imzaları -------------------------------------------------
-user32.GetForegroundWindow.restype = wintypes.HWND
-user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
-# EnumChildWindows bir pencerenin alt pencerelerini tek tek bu tipte bir fonksiyona verir.
-ALT_PENCERE_FONKSIYONU = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-user32.EnumChildWindows.argtypes = [wintypes.HWND, ALT_PENCERE_FONKSIYONU, wintypes.LPARAM]
+    # --- Fonksiyon imzaları -------------------------------------------------
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 
-kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-kernel32.OpenProcess.restype = wintypes.HANDLE
-kernel32.QueryFullProcessImageNameW.argtypes = [
-    wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
-]
-kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-kernel32.GetTickCount.restype = wintypes.DWORD
+    # EnumChildWindows bir pencerenin alt pencerelerini tek tek bu tipte bir fonksiyona verir.
+    ALT_PENCERE_FONKSIYONU = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, ALT_PENCERE_FONKSIYONU, wintypes.LPARAM]
+
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.GetTickCount.restype = wintypes.DWORD
+
+    class LASTINPUTINFO(ctypes.Structure):
+        """GetLastInputInfo fonksiyonunun doldurduğu yapı."""
+
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+else:
+    user32 = None
+    kernel32 = None
+    wintypes = None
+    ALT_PENCERE_FONKSIYONU = None
+    LASTINPUTINFO = None
 
 # Bir sürecin sadece adını öğrenmeye yeten en düşük yetki.
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -38,12 +52,6 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 # Microsoft Store (UWP) uygulamalarının penceresi bu "çerçeve" sürecine aittir;
 # asıl uygulama (örn. Ayarlar, Hesap Makinesi) çerçevenin İÇİNDEKİ bir alt penceredir.
 UWP_CERCEVE = "applicationframehost.exe"
-
-
-class LASTINPUTINFO(ctypes.Structure):
-    """GetLastInputInfo fonksiyonunun doldurduğu yapı."""
-
-    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
 
 
 def _surec_adi(pid: int) -> str:
@@ -86,6 +94,8 @@ def _uwp_uygulama_pid(cerceve, cerceve_pid: int) -> int | None:
 
 def pencerenin_sureci(pencere) -> str:
     """Pencerenin ait olduğu sürecin exe adı. Store uygulamalarında çerçeve yerine asıl uygulama."""
+    if user32 is None or not pencere:
+        return ""
     pid = _pencere_pid(pencere)
     ad = _surec_adi(pid)
     if ad.lower() == UWP_CERCEVE:
@@ -100,6 +110,8 @@ def aktif_pencereyi_oku() -> tuple[str, str]:
 
     Pencere yoksa ya da okunamazsa boş metinler döner.
     """
+    if user32 is None:
+        return "", ""
     pencere = user32.GetForegroundWindow()
     if not pencere:
         return "", ""
@@ -114,6 +126,8 @@ def aktif_pencereyi_oku() -> tuple[str, str]:
 
 def bosta_suresini_oku() -> float:
     """Son klavye/fare hareketinden beri geçen süreyi saniye olarak döndürür."""
+    if user32 is None or kernel32 is None or LASTINPUTINFO is None:
+        return 0.0
     bilgi = LASTINPUTINFO()
     bilgi.cbSize = ctypes.sizeof(LASTINPUTINFO)
     if not user32.GetLastInputInfo(ctypes.byref(bilgi)):

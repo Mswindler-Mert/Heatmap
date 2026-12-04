@@ -3,11 +3,13 @@
 Öndeki pencere test makinesine göre değişeceği için değer kontrol edilmez, yalnızca tür.
 """
 
+import sys
 import unittest
 
 from heatmap import windows_api
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows pencere ve boşta kalma API'sine özel")
 class WindowsApiTesti(unittest.TestCase):
     def test_aktif_pencere(self):
         surec, baslik = windows_api.aktif_pencereyi_oku()

@@ -4,14 +4,20 @@ Gerçek "Run" anahtarına DOKUNMAZ: testler HKEY_CURRENT_USER altında geçici b
 test anahtarı kullanır ve sonunda siler. Böylece testler bilgisayarın açılışını etkilemez.
 """
 
+import sys
 import unittest
-import winreg
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
 
 from heatmap import otomatik_baslatma as ob
 
 TEST_ANAHTARI = r"Software\HeatmapTestOtomatikBaslatma"
 
 
+@unittest.skipUnless(sys.platform == "win32" and winreg is not None, "Windows kayıt defterine özel")
 class OtomatikBaslatmaTesti(unittest.TestCase):
     def tearDown(self):
         try:

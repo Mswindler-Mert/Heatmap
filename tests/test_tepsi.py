@@ -41,6 +41,7 @@ def tepsi_kur(kamera=None, mini_sayac=None):
     return t, {oge.text: oge for oge in menu.items if oge is not ayirici}
 
 
+@unittest.skipIf(tepsi_modulu.pystray is None, "Bu ortamda sistem tepsisi (pystray) arka ucu yok")
 class TepsiMenuTesti(unittest.TestCase):
     def test_kamera_yoksa_secenegi_gizli(self):
         _, ogeler = tepsi_kur(kamera=None)
