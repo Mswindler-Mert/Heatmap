@@ -2,8 +2,16 @@
 
 Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve arayüzün en altında görünür.
 
-## Yayımlanmamış
+## 0.4.0 (2026-12-05)
 
+- **Beş göz yormayan tema ve tam görsel bütünlük:** Gece Mürekkebi, Sıcak Kâğıt, Orman & Yosun,
+  Karbon & Ateş ve Retro Amber (Gruvbox) temaları; ana arayüz, masaüstü duvar kâğıdı paneli
+  (`/dashboard`) ve 1080×1920 paylaşım kartlarında tam uyumlu çalışır.
+- **Yenilenen masaüstü paneli (`/dashboard`):** 5 tema seçici (`?tema=` adresi ve ana arayüzle
+  canlı eşitleme), aktif ders/proje rozeti ve günlük ders & proje dağılımı.
+- **Paylaşım kartı temaları ve proje dökümü:** Hikâye boyutundaki paylaşım kartlarında 5 temadan
+  seçim yapılabilir ve alt listede "Ders ve projeler" (`liste=proje`) gösterilebilir.
+- **Lisans:** Proje MIT lisansı (`LICENSE`) ile lisanslandı.
 - **Ders / Proje bazlı takip (şema v6):**
   - VS Code, Antigravity, Cursor, Windsurf, JetBrains ve Visual Studio başlıklarından açık
     proje/klasör adını kendiliğinden yakalama (`heatmap/proje.py`).

@@ -122,11 +122,29 @@ class ApiTesti(unittest.TestCase):
     # --- Gizlilik: dashboard ve kart başlık sızdırmaz ----------------------
     def test_dashboard_baslik_icermez(self):
         self.oturum_ekle("brave.exe", "baslik", f"{GIZLI} - YouTube", 40, alan_adi="youtube.com")
-        self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 20)
-        metin = self.istemci.get("/api/dashboard").text
+        oid = self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 20)
+        self.depo.oturum_proje_guncelle(oid, "Veri Yapıları")
+        yanit = self.istemci.get("/api/dashboard")
+        metin = yanit.text
         self.assertNotIn(GIZLI, metin)
         self.assertIn("YouTube", metin)
         self.assertIn("VS Code", metin)
+        veri = yanit.json()
+        self.assertEqual([p["ad"] for p in veri["projeler"]], ["Veri Yapıları"])
+        self.assertIn("proje", veri)
+
+    def test_dashboard_html_css_degiskenleri_ve_guvenlik(self):
+        html = self.istemci.get("/dashboard").text
+        self.assertEqual(self.istemci.get("/dashboard").status_code, 200)
+        self.assertNotIn("innerHTML", html)
+        for tema in ("gece", "kagit", "orman", "karbon", "gruvbox"):
+            self.assertIn(f'data-tema="{tema}"', html)
+        # Tema bloklarının dışındaki CSS kurallarında ham renk kodu (#... / rgb / rgba) olmamalı
+        import re
+        stil = re.search(r"<style>([\s\S]*?)</style>", html).group(1)
+        temasiz = re.sub(r"(:root|body\[data-tema=\"[^\"]+\"\])\s*\{[^}]*\}", "", stil)
+        temasiz = re.sub(r"/\*[\s\S]*?\*/", "", temasiz)
+        self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(", temasiz))
 
     def test_kart_png_ve_gelecek_tarih(self):
         self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 20)
@@ -134,10 +152,15 @@ class ApiTesti(unittest.TestCase):
             y = self.istemci.get(f"/api/kart?tur={tur}")
             self.assertEqual(y.headers["content-type"], "image/png")
             self.assertEqual(Image.open(io.BytesIO(y.content)).size, (1080, 1920))
+        for tema in ("gece", "kagit", "orman", "karbon", "gruvbox"):
+            y = self.istemci.get(f"/api/kart?tema={tema}")
+            self.assertEqual(y.status_code, 200)
+            self.assertEqual(Image.open(io.BytesIO(y.content)).size, (1080, 1920))
+        self.assertEqual(self.istemci.get("/api/kart?tema=bilinmeyen").status_code, 422)
         yarin = (self.bugun + timedelta(days=1)).isoformat()
         self.assertEqual(self.istemci.get(f"/api/kart?tarih={yarin}").status_code, 400)
         self.assertEqual(self.istemci.get("/api/kart?tur=bilinmeyen").status_code, 422)
-        for liste in ("uygulama", "kategori", "yok"):
+        for liste in ("uygulama", "kategori", "proje", "yok"):
             self.assertEqual(self.istemci.get(f"/api/kart?liste={liste}").status_code, 200)
         self.assertEqual(self.istemci.get("/api/kart?liste=yanlis").status_code, 422)
 

@@ -27,12 +27,21 @@ const TEMA_ADLARI = {
   gruvbox: "Amber",
 };
 
+let kartTemasiElleSecildi = false;
+
 function temaUygula(ad) {
   const gecerli = Object.prototype.hasOwnProperty.call(TEMA_ADLARI, ad) ? ad : "gece";
   document.body.dataset.tema = gecerli;
   $("tema-adi").textContent = TEMA_ADLARI[gecerli];
   for (const dugme of document.querySelectorAll(".tema-nokta")) {
     dugme.classList.toggle("aktif", dugme.dataset.tema === gecerli);
+  }
+  const kartTemaSecici = $("kart-tema");
+  if (kartTemaSecici && !kartTemasiElleSecildi) {
+    kartTemaSecici.value = gecerli;
+    if (typeof aktifSayfa !== "undefined" && aktifSayfa === "kart") {
+      kartiOlustur();
+    }
   }
   try {
     localStorage.setItem("heatmap_tema", gecerli);
@@ -680,7 +689,8 @@ async function isiHaritasiniYenile() {
 function kartAdresi() {
   const tur = $("kart-tur").value;
   const tarih = $("kart-tarih").value || tarihMetni(new Date());
-  return `/api/kart?tur=${tur}&tarih=${tarih}&liste=${$("kart-liste").value}`;
+  const tema = $("kart-tema") ? $("kart-tema").value : "gece";
+  return `/api/kart?tur=${tur}&tarih=${tarih}&liste=${$("kart-liste").value}&tema=${tema}`;
 }
 
 function kartiOlustur() {
@@ -1319,6 +1329,11 @@ $("kart-kopyala").addEventListener("click", kartiKopyala);
 $("kart-tur").addEventListener("change", kartiOlustur);
 $("kart-tarih").addEventListener("change", kartiOlustur);
 $("kart-liste").addEventListener("change", kartiOlustur);
+$("kart-tema").addEventListener("change", () => {
+  kartTemasiElleSecildi = true;
+  kartiOlustur();
+});
+$("kart-tema").value = document.body.dataset.tema || "gece";
 $("kart-tarih").value = $("kart-tarih").max = tarihMetni(new Date());
 
 $("kamera-acik").addEventListener("change", kameraAcKapat);

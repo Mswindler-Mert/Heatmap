@@ -4,110 +4,557 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- "Takip Paneli" ile başlıyor: bu sayfa önde olsa bile sayacı etkilemez
-       (ayar dosyasındaki yok_sayilan_basliklar). -->
+       (ayar dosyasındaki yok_sayilan_basliklar ve pencere.py). -->
   <title>Takip Paneli · Masaüstü</title>
   <style>
-    /* Masaüstü dashboard'u: duvar kâğıdı aracında tam ekran açılmak için tasarlandı.
-       Panel sağ tarafta durur; sol taraf masaüstü simgeleri için boş kalır. */
+    /* =========================================================================
+       Masaüstü duvar kâğıdı paneli (/dashboard)
+       5 göz yormayan tema ile tam uyumlu; kurallarda yalnızca CSS değişkenleri
+       kullanılır. Panel sağda durur, sol taraf masaüstü simgelerine kalır.
+       ========================================================================= */
+
+    /* 1) Varsayılan: Gece Mürekkebi */
     :root {
-      --zemin: #0b0e13;
-      --panel: rgba(23, 27, 35, .72);
-      --cizgi: rgba(255, 255, 255, .08);
-      --yazi: #e9ebf1;
-      --soluk: #8b93a7;
-      --yesil: #3ecf8e;
-      --sari: #f5b74f;
+      --zemin: #151412;
+      --nokta-doku: rgba(235, 228, 216, .075);
+      --parilti-1: rgba(16, 185, 129, .10);
+      --parilti-2: rgba(249, 115, 22, .07);
+      --panel: rgba(33, 31, 27, .92);
+      --panel-ic: #2b2823;
+      --cizgi: #433e37;
+      --cizgi-ince: rgba(235, 228, 216, .14);
+      --yazi: #ebe4d8;
+      --soluk: #a79e92;
+      --golge: 4px 4px 0 #080706;
+      --golge-kucuk: 2px 2px 0 #080706;
+      --yesil: #10b981;
+      --yesil-parlak: #34d399;
+      --turuncu: #f97316;
+      --sari: #f59e0b;
+      --ray: rgba(235, 228, 216, .10);
+      --cubuk-pasif: rgba(235, 228, 216, .16);
+      --isi0: rgba(235, 228, 216, .08);
+      --isi1: rgba(16, 185, 129, .24);
+      --isi2: rgba(16, 185, 129, .48);
+      --isi3: rgba(16, 185, 129, .74);
+      --isi4: #34d399;
+      --proje-manuel-zemin: rgba(249, 115, 22, .16);
+      --proje-oto-zemin: rgba(16, 185, 129, .15);
+      --nabiz-golge: 0 0 10px #10b981;
+      --ornek-gece: #211f1b;
+      --ornek-kagit: #dfd4c1;
+      --ornek-orman: #1a2c24;
+      --ornek-karbon: #ff5a1f;
+      --ornek-gruvbox: #fabd2f;
       color-scheme: dark;
     }
+
+    /* 2) Sıcak Kâğıt */
+    body[data-tema="kagit"] {
+      --zemin: #ddd4c3;
+      --nokta-doku: rgba(36, 31, 26, .12);
+      --parilti-1: rgba(15, 118, 110, .09);
+      --parilti-2: rgba(194, 65, 12, .07);
+      --panel: rgba(233, 225, 210, .94);
+      --panel-ic: #dfd6c5;
+      --cizgi: #2c2620;
+      --cizgi-ince: rgba(36, 31, 26, .18);
+      --yazi: #241f1a;
+      --soluk: #60584e;
+      --golge: 4px 4px 0 #2c2620;
+      --golge-kucuk: 2px 2px 0 #2c2620;
+      --yesil: #0f766e;
+      --yesil-parlak: #0d9488;
+      --turuncu: #c2410c;
+      --sari: #b45309;
+      --ray: rgba(36, 31, 26, .12);
+      --cubuk-pasif: rgba(36, 31, 26, .18);
+      --isi0: rgba(36, 31, 26, .09);
+      --isi1: #a7d7c5;
+      --isi2: #5cb89b;
+      --isi3: #1f8a70;
+      --isi4: #0f5c4a;
+      --proje-manuel-zemin: rgba(194, 65, 12, .13);
+      --proje-oto-zemin: rgba(15, 118, 110, .13);
+      --nabiz-golge: 0 0 8px rgba(15, 118, 110, .55);
+      color-scheme: light;
+    }
+
+    /* 3) Orman & Yosun */
+    body[data-tema="orman"] {
+      --zemin: #0f1714;
+      --nokta-doku: rgba(214, 232, 222, .08);
+      --parilti-1: rgba(52, 211, 153, .11);
+      --parilti-2: rgba(234, 179, 8, .07);
+      --panel: rgba(24, 38, 32, .92);
+      --panel-ic: #20312a;
+      --cizgi: #334d42;
+      --cizgi-ince: rgba(214, 232, 222, .14);
+      --yazi: #dfece5;
+      --soluk: #90aba0;
+      --golge: 4px 4px 0 #060b09;
+      --golge-kucuk: 2px 2px 0 #060b09;
+      --yesil: #34d399;
+      --yesil-parlak: #6ee7b7;
+      --turuncu: #eab308;
+      --sari: #f59e0b;
+      --ray: rgba(214, 232, 222, .10);
+      --cubuk-pasif: rgba(214, 232, 222, .16);
+      --isi0: rgba(214, 232, 222, .08);
+      --isi1: rgba(52, 211, 153, .22);
+      --isi2: rgba(52, 211, 153, .45);
+      --isi3: rgba(52, 211, 153, .72);
+      --isi4: #6ee7b7;
+      --proje-manuel-zemin: rgba(234, 179, 8, .15);
+      --proje-oto-zemin: rgba(52, 211, 153, .15);
+      --nabiz-golge: 0 0 10px #34d399;
+      color-scheme: dark;
+    }
+
+    /* 4) Karbon & Ateş */
+    body[data-tema="karbon"] {
+      --zemin: #0c0c0e;
+      --nokta-doku: rgba(255, 255, 255, .065);
+      --parilti-1: rgba(255, 90, 31, .11);
+      --parilti-2: rgba(132, 204, 22, .07);
+      --panel: rgba(23, 23, 27, .93);
+      --panel-ic: #212127;
+      --cizgi: #32323a;
+      --cizgi-ince: rgba(255, 255, 255, .12);
+      --yazi: #f0f0f3;
+      --soluk: #9494a3;
+      --golge: 4px 4px 0 #000000;
+      --golge-kucuk: 2px 2px 0 #000000;
+      --yesil: #84cc16;
+      --yesil-parlak: #a3e635;
+      --turuncu: #ff5a1f;
+      --sari: #facc15;
+      --ray: rgba(255, 255, 255, .10);
+      --cubuk-pasif: rgba(255, 255, 255, .15);
+      --isi0: rgba(255, 255, 255, .07);
+      --isi1: rgba(163, 230, 53, .22);
+      --isi2: rgba(163, 230, 53, .45);
+      --isi3: rgba(163, 230, 53, .72);
+      --isi4: #a3e635;
+      --proje-manuel-zemin: rgba(255, 90, 31, .17);
+      --proje-oto-zemin: rgba(132, 204, 22, .15);
+      --nabiz-golge: 0 0 10px #84cc16;
+      color-scheme: dark;
+    }
+
+    /* 5) Retro Amber (Gruvbox) */
+    body[data-tema="gruvbox"] {
+      --zemin: #1d2021;
+      --nokta-doku: rgba(235, 219, 178, .085);
+      --parilti-1: rgba(254, 128, 25, .11);
+      --parilti-2: rgba(184, 187, 38, .08);
+      --panel: rgba(40, 40, 40, .93);
+      --panel-ic: #32302f;
+      --cizgi: #504945;
+      --cizgi-ince: rgba(235, 219, 178, .14);
+      --yazi: #ebdbb2;
+      --soluk: #a89984;
+      --golge: 4px 4px 0 #111212;
+      --golge-kucuk: 2px 2px 0 #111212;
+      --yesil: #b8bb26;
+      --yesil-parlak: #b8bb26;
+      --turuncu: #fe8019;
+      --sari: #fabd2f;
+      --ray: rgba(235, 219, 178, .11);
+      --cubuk-pasif: rgba(235, 219, 178, .17);
+      --isi0: rgba(235, 219, 178, .08);
+      --isi1: rgba(184, 187, 38, .22);
+      --isi2: rgba(184, 187, 38, .45);
+      --isi3: rgba(184, 187, 38, .72);
+      --isi4: #b8bb26;
+      --proje-manuel-zemin: rgba(254, 128, 25, .17);
+      --proje-oto-zemin: rgba(184, 187, 38, .15);
+      --nabiz-golge: 0 0 10px #b8bb26;
+      color-scheme: dark;
+    }
+
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
+
     body {
-      background: radial-gradient(1200px 800px at 85% 10%, rgba(62, 207, 142, .10), transparent 60%),
-                  radial-gradient(900px 700px at 70% 100%, rgba(106, 165, 255, .07), transparent 60%),
-                  var(--zemin);
+      background-color: var(--zemin);
+      background-image:
+        radial-gradient(1100px 760px at 85% 12%, var(--parilti-1), transparent 60%),
+        radial-gradient(880px 680px at 72% 96%, var(--parilti-2), transparent 60%),
+        radial-gradient(var(--nokta-doku) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 20px 20px;
       color: var(--yazi);
-      font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+      font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
       overflow: hidden;
-      display: flex; justify-content: flex-end; align-items: center;
-      padding: 4vh 4vw;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 3.5vh 3.8vw;
     }
-    body.saydam { background: transparent; }
+    body.saydam {
+      background: transparent;
+    }
 
     .panel {
       width: min(460px, 92vw);
+      max-height: 93vh;
+      overflow-y: auto;
+      scrollbar-width: thin;
       background: var(--panel);
-      border: 1px solid var(--cizgi);
-      border-radius: 22px;
-      padding: 26px 28px;
+      border: 2px solid var(--cizgi);
+      border-radius: 20px;
+      box-shadow: var(--golge);
+      padding: 20px 24px;
       backdrop-filter: blur(14px);
-      display: grid; gap: 22px;
+      display: grid;
+      gap: 16px;
     }
-    .ust { display: flex; align-items: center; justify-content: space-between; }
-    .marka { display: flex; align-items: center; gap: 10px; letter-spacing: .18em; font-size: 12px; font-weight: 600; }
-    .halka { width: 16px; height: 16px; border-radius: 50%; background: var(--yesil); position: relative; }
-    .halka::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--zemin); }
-    .durum { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soluk); }
-    .nokta { width: 9px; height: 9px; border-radius: 50%; background: var(--soluk); }
-    .nokta.calisiyor { background: var(--yesil); box-shadow: 0 0 12px var(--yesil); animation: nabiz 2s infinite; }
+
+    .ust {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .marka {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      letter-spacing: .16em;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .halka {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--yesil);
+      border: 1.5px solid var(--cizgi);
+      position: relative;
+      flex-shrink: 0;
+    }
+    .halka::after {
+      content: "";
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      background: var(--panel);
+    }
+
+    .ust-sag {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .tema-paleti {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 6px;
+      border-radius: 999px;
+      background: var(--panel-ic);
+      border: 1px solid var(--cizgi-ince);
+    }
+    .tema-nokta {
+      width: 13px;
+      height: 13px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--cizgi);
+      cursor: pointer;
+      opacity: .72;
+      transition: transform .15s, opacity .15s;
+    }
+    .tema-nokta:hover { opacity: 1; transform: scale(1.12); }
+    .tema-nokta.aktif {
+      opacity: 1;
+      outline: 2px solid var(--turuncu);
+      outline-offset: 1px;
+    }
+    .tema-nokta[data-tema="gece"] { background: var(--ornek-gece); }
+    .tema-nokta[data-tema="kagit"] { background: var(--ornek-kagit); }
+    .tema-nokta[data-tema="orman"] { background: var(--ornek-orman); }
+    .tema-nokta[data-tema="karbon"] { background: var(--ornek-karbon); }
+    .tema-nokta[data-tema="gruvbox"] { background: var(--ornek-gruvbox); }
+
+    .durum {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--soluk);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--panel-ic);
+      border: 1px solid var(--cizgi-ince);
+    }
+    .nokta {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--soluk);
+      flex-shrink: 0;
+    }
+    .nokta.calisiyor {
+      background: var(--yesil);
+      box-shadow: var(--nabiz-golge);
+      animation: nabiz 2s infinite;
+    }
     .nokta.belirsiz { background: var(--sari); }
-    @keyframes nabiz { 50% { opacity: .45; } }
+    @keyframes nabiz { 50% { opacity: .42; } }
 
-    .etiket { color: var(--soluk); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
-    .sure { font-size: 64px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; margin-top: 6px; }
-    .sure small { font-size: 24px; color: var(--soluk); font-weight: 600; margin: 0 10px 0 4px; }
-    .simdiki { color: var(--soluk); margin-top: 8px; min-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bolum-ust {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .etiket {
+      color: var(--soluk);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
 
-    .hedef-ray { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .07); overflow: hidden; margin-top: 10px; }
-    .hedef-dolgu { height: 100%; background: var(--yesil); border-radius: 4px; width: 0; transition: width .6s; }
-    .hedef-alt { display: flex; justify-content: space-between; font-size: 12px; color: var(--soluk); margin-top: 6px; }
+    .kahraman {
+      background: var(--panel-ic);
+      border: 1.5px solid var(--cizgi);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: var(--golge-kucuk);
+    }
+    .sure {
+      font-size: 56px;
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      margin-top: 6px;
+    }
+    .sure small {
+      font-size: 22px;
+      color: var(--soluk);
+      font-weight: 700;
+      margin: 0 10px 0 4px;
+    }
+    .baglam-satiri {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      margin-top: 9px;
+      min-height: 22px;
+    }
+    .simdiki {
+      color: var(--soluk);
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .proje-etiket {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--yazi);
+      background: var(--proje-oto-zemin);
+      border: 1px solid var(--yesil);
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .proje-etiket.manuel {
+      background: var(--proje-manuel-zemin);
+      border-color: var(--turuncu);
+    }
+    .proje-etiket[hidden] { display: none; }
 
-    .hafta { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 96px; margin-top: 10px; }
-    .gun { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; }
-    .cubuk { width: 100%; min-height: 3px; border-radius: 5px 5px 2px 2px; background: rgba(255, 255, 255, .13); }
-    .gun.bugun .cubuk { background: var(--yesil); }
+    .hedef-ray {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ray);
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .hedef-dolgu {
+      height: 100%;
+      background: var(--yesil);
+      border-radius: 999px;
+      width: 0;
+      transition: width .5s ease;
+    }
+    .hedef-alt {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--soluk);
+      margin-top: 6px;
+    }
+    .seri-vurgu {
+      color: var(--turuncu);
+      font-weight: 700;
+    }
+
+    .hafta {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      align-items: end;
+      height: 80px;
+      margin-top: 8px;
+    }
+    .gun {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
+      height: 100%;
+    }
+    .cubuk {
+      width: 100%;
+      min-height: 4px;
+      border-radius: 5px 5px 2px 2px;
+      background: var(--cubuk-pasif);
+    }
+    .gun.hedefte .cubuk { background: var(--isi3); }
+    .gun.bugun .cubuk { background: var(--turuncu); }
     .gun span { font-size: 11px; color: var(--soluk); }
-    .gun.bugun span { color: var(--yazi); font-weight: 600; }
+    .gun.bugun span { color: var(--yazi); font-weight: 700; }
 
-    .isi { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 3px; margin-top: 10px; }
-    .isi i { aspect-ratio: 1; border-radius: 3px; background: rgba(255, 255, 255, .06); }
-    .isi i.s1 { background: rgba(62, 207, 142, .28); }
-    .isi i.s2 { background: rgba(62, 207, 142, .5); }
-    .isi i.s3 { background: rgba(62, 207, 142, .75); }
-    .isi i.s4 { background: var(--yesil); }
+    .isi {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-rows: repeat(7, 1fr);
+      gap: 3px;
+      margin-top: 8px;
+    }
+    .isi i {
+      aspect-ratio: 1;
+      border-radius: 3px;
+      background: var(--isi0);
+    }
+    .isi i.s1 { background: var(--isi1); }
+    .isi i.s2 { background: var(--isi2); }
+    .isi i.s3 { background: var(--isi3); }
+    .isi i.s4 { background: var(--isi4); }
     .isi i.gelecek { background: transparent; }
 
-    .liste { display: grid; gap: 10px; margin-top: 10px; }
-    .satir { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 14px; }
-    .satir .yuzde { color: var(--soluk); font-variant-numeric: tabular-nums; }
-    .satir .ray { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .07); }
-    .satir .ray b { display: block; height: 100%; border-radius: 2px; background: var(--yesil); }
-    .bos { color: var(--soluk); font-size: 13px; }
-    .kapali { text-align: center; color: var(--soluk); }
+    .proje-bolum[hidden] { display: none; }
+    .proje-cipler {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .proje-cip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 9px;
+      background: var(--panel-ic);
+      border: 1px solid var(--cizgi);
+      font-size: 12px;
+    }
+    .proje-cip strong { font-weight: 700; color: var(--yazi); }
+    .proje-cip span { color: var(--soluk); font-variant-numeric: tabular-nums; }
+
+    .liste {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .satir {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 3px 10px;
+      font-size: 13px;
+    }
+    .satir .ad {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .satir .yuzde {
+      color: var(--soluk);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+    }
+    .satir .ray {
+      grid-column: 1 / -1;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ray);
+      overflow: hidden;
+    }
+    .satir .ray b {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--yesil);
+    }
+    .bos {
+      color: var(--soluk);
+      font-size: 13px;
+    }
   </style>
 </head>
 <body>
   <main class="panel" id="panel">
     <div class="ust">
       <div class="marka"><span class="halka"></span>HEATMAP</div>
-      <div class="durum"><span class="nokta" id="nokta"></span><span id="durum-yazi">bağlanıyor…</span></div>
+      <div class="ust-sag">
+        <div class="tema-paleti" role="group" aria-label="Tema seçimi">
+          <button class="tema-nokta" type="button" data-tema="gece" title="Gece Mürekkebi" aria-label="Gece teması"></button>
+          <button class="tema-nokta" type="button" data-tema="kagit" title="Sıcak Kâğıt" aria-label="Kâğıt teması"></button>
+          <button class="tema-nokta" type="button" data-tema="orman" title="Orman &amp; Yosun" aria-label="Orman teması"></button>
+          <button class="tema-nokta" type="button" data-tema="karbon" title="Karbon &amp; Ateş" aria-label="Karbon teması"></button>
+          <button class="tema-nokta" type="button" data-tema="gruvbox" title="Retro Amber" aria-label="Amber teması"></button>
+        </div>
+        <div class="durum"><span class="nokta" id="nokta"></span><span id="durum-yazi">bağlanıyor…</span></div>
+      </div>
     </div>
 
-    <section>
+    <section class="kahraman">
       <div class="etiket">Bugün aktif süre</div>
       <div class="sure" id="sure">0<small>dk</small></div>
-      <div class="simdiki" id="simdiki"></div>
+      <div class="baglam-satiri">
+        <span class="proje-etiket" id="aktif-proje" hidden></span>
+        <span class="simdiki" id="simdiki"></span>
+      </div>
       <div class="hedef-ray"><div class="hedef-dolgu" id="hedef-dolgu"></div></div>
-      <div class="hedef-alt"><span id="hedef-yazi"></span><span id="seri"></span></div>
+      <div class="hedef-alt">
+        <span id="hedef-yazi"></span>
+        <span class="seri-vurgu" id="seri"></span>
+      </div>
     </section>
 
     <section>
-      <div class="etiket">Bu hafta</div>
+      <div class="bolum-ust">
+        <span class="etiket">Bu hafta</span>
+        <span class="etiket" id="hafta-toplam"></span>
+      </div>
       <div class="hafta" id="hafta"></div>
     </section>
 
     <section>
       <div class="etiket">Son 20 hafta</div>
       <div class="isi" id="isi"></div>
+    </section>
+
+    <section class="proje-bolum" id="proje-bolum" hidden>
+      <div class="etiket">Bugün ders &amp; proje</div>
+      <div class="proje-cipler" id="proje-liste"></div>
     </section>
 
     <section>
@@ -118,11 +565,47 @@
 
   <script>
     // Bu sayfa yalnızca /api/dashboard ucunu okur; o uç pencere başlığı döndürmez.
-    // Metinler her zaman textContent ile yazılır (innerHTML kullanılmaz).
+    // Güvenlik kuralı: metinler yalnızca textContent ve DOM düğümleriyle yazılır.
     const $ = (id) => document.getElementById(id);
-    if (new URLSearchParams(location.search).get("saydam") === "1") document.body.classList.add("saydam");
+    const sorgu = new URLSearchParams(location.search);
+    if (sorgu.get("saydam") === "1") document.body.classList.add("saydam");
 
-    const DURUM_YAZI = { calisiyor: "sayaç çalışıyor", belirsiz: "belirsiz", durdu: "sayaç durdu", duraklatildi: "duraklatıldı" };
+    const TEMALAR = ["gece", "kagit", "orman", "karbon", "gruvbox"];
+    const DURUM_YAZI = {
+      calisiyor: "çalışıyor",
+      belirsiz: "belirsiz",
+      durdu: "durdu",
+      duraklatildi: "duraklatıldı",
+    };
+
+    const sabitTema = sorgu.get("tema");
+
+    function temaUygula(ad, kaydet = false) {
+      const secilen = TEMALAR.includes(ad) ? ad : "gece";
+      document.body.dataset.tema = secilen;
+      for (const dugme of document.querySelectorAll(".tema-nokta")) {
+        dugme.classList.toggle("aktif", dugme.dataset.tema === secilen);
+      }
+      if (kaydet) {
+        try { localStorage.setItem("heatmap_tema", secilen); } catch { /* kapalı olabilir */ }
+      }
+    }
+
+    try {
+      temaUygula(sabitTema || localStorage.getItem("heatmap_tema") || "gece");
+    } catch {
+      temaUygula(sabitTema || "gece");
+    }
+
+    for (const dugme of document.querySelectorAll(".tema-nokta")) {
+      dugme.addEventListener("click", () => temaUygula(dugme.dataset.tema, true));
+    }
+
+    window.addEventListener("storage", (olay) => {
+      if (olay.key === "heatmap_tema" && !sabitTema && olay.newValue) {
+        temaUygula(olay.newValue, false);
+      }
+    });
 
     function el(etiket, sinif, metin) {
       const e = document.createElement(etiket);
@@ -136,33 +619,61 @@
       return dk < 60 ? `${dk} dk` : `${Math.floor(dk / 60)} sa ${dk % 60} dk`;
     }
 
-    let sonVeri = null;
-
     function ciz(v) {
-      // Büyük süre: "3 sa 12 dk" -> rakamlar büyük, birimler küçük
       const dk = Math.floor(v.bugun_sn / 60);
       const parcalar = dk >= 60 ? [[Math.floor(dk / 60), "sa"], [dk % 60, "dk"]] : [[dk, "dk"]];
-      $("sure").replaceChildren(...parcalar.flatMap(([sayi, birim]) => [document.createTextNode(sayi), el("small", "", birim)]));
+      $("sure").replaceChildren(
+        ...parcalar.flatMap(([sayi, birim]) => [document.createTextNode(String(sayi)), el("small", "", birim)]),
+      );
 
       $("nokta").className = `nokta ${v.durum}`;
       $("durum-yazi").textContent = DURUM_YAZI[v.durum] || v.durum;
       $("simdiki").textContent = v.simdiki ? `Şu an: ${v.simdiki}` : "";
+
+      const projeEl = $("aktif-proje");
+      if (v.proje) {
+        projeEl.hidden = false;
+        projeEl.className = v.proje_kaynagi === "manuel" ? "proje-etiket manuel" : "proje-etiket";
+        projeEl.textContent = `${v.proje_kaynagi === "manuel" ? "Etiket" : "IDE"} · ${v.proje}`;
+      } else {
+        projeEl.hidden = true;
+        projeEl.textContent = "";
+      }
 
       const oran = v.hedef_sn ? Math.min(1, v.bugun_sn / v.hedef_sn) : 0;
       $("hedef-dolgu").style.width = `${oran * 100}%`;
       $("hedef-yazi").textContent = v.hedef_sn ? `Hedef ${sureBicimi(v.hedef_sn)} · %${Math.round(oran * 100)}` : "";
       $("seri").textContent = v.seri_gun ? `${v.seri_gun} günlük seri` : "";
 
-      const enUzun = Math.max(3600, ...v.hafta.map((g) => g.ders_sn));
+      const haftaToplamSn = v.hafta.reduce((t, g) => t + g.ders_sn, 0);
+      $("hafta-toplam").textContent = haftaToplamSn ? sureBicimi(haftaToplamSn) : "";
+
+      const enUzun = Math.max(3600, v.hedef_sn || 0, ...v.hafta.map((g) => g.ders_sn));
       $("hafta").replaceChildren(...v.hafta.map((g) => {
-        const gun = el("div", g.bugun ? "gun bugun" : "gun");
+        const siniflar = ["gun"];
+        if (g.bugun) siniflar.push("bugun");
+        else if (v.hedef_sn && g.ders_sn >= v.hedef_sn) siniflar.push("hedefte");
+        const gun = el("div", siniflar.join(" "));
         const cubuk = el("div", "cubuk");
-        cubuk.style.height = `${(g.ders_sn / enUzun) * 100}%`;
+        cubuk.style.height = `${Math.max(4, (g.ders_sn / enUzun) * 100)}%`;
         gun.append(cubuk, el("span", "", g.gun_adi));
         return gun;
       }));
 
       $("isi").replaceChildren(...v.isi.map((g) => el("i", `s${g.seviye}${g.gelecek ? " gelecek" : ""}`)));
+
+      const projeler = Array.isArray(v.projeler) ? v.projeler : [];
+      if (projeler.length) {
+        $("proje-bolum").hidden = false;
+        $("proje-liste").replaceChildren(...projeler.map((p) => {
+          const cip = el("div", "proje-cip");
+          cip.append(el("strong", "", p.ad), el("span", "", `${sureBicimi(p.sure_sn)} · %${Math.round(p.oran * 100)}`));
+          return cip;
+        }));
+      } else {
+        $("proje-bolum").hidden = true;
+        $("proje-liste").replaceChildren();
+      }
 
       $("liste").replaceChildren(...(v.en_cok.length ? v.en_cok.map((u) => {
         const satir = el("div", "satir");
@@ -170,7 +681,11 @@
         const dolgu = el("b");
         dolgu.style.width = `${u.oran * 100}%`;
         ray.append(dolgu);
-        satir.append(el("span", "", u.ad), el("span", "yuzde", `${sureBicimi(u.sure_sn)} · %${Math.round(u.oran * 100)}`), ray);
+        satir.append(
+          el("span", "ad", u.ad),
+          el("span", "yuzde", `${sureBicimi(u.sure_sn)} · %${Math.round(u.oran * 100)}`),
+          ray,
+        );
         return satir;
       }) : [el("div", "bos", "Bugün henüz kayıt yok.")]));
     }
@@ -178,18 +693,16 @@
     async function yenile() {
       try {
         const yanit = await fetch("/api/dashboard", { cache: "no-store" });
-        if (!yanit.ok) throw new Error(yanit.status);
-        sonVeri = await yanit.json();
-        ciz(sonVeri);
+        if (!yanit.ok) throw new Error(String(yanit.status));
+        ciz(await yanit.json());
       } catch {
-        // Heatmap kapalı: son bilinen değerleri bırakma, açıkça "kapalı" de.
         $("nokta").className = "nokta";
         $("durum-yazi").textContent = "Heatmap kapalı";
       }
     }
 
     yenile();
-    setInterval(yenile, 5000);  // Duvar kâğıdı sürekli açık: 5 sn yeterli ve hafif
+    setInterval(yenile, 5000);
   </script>
 </body>
 </html>

@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 from PIL import Image
 
 from heatmap.depo import Depo
-from heatmap.kart import kart_ciz, kart_verisi
+from heatmap.kart import KART_TEMALARI, kart_ciz, kart_verisi
 from heatmap.motor import Durum
 from heatmap.ozet import Adlandirici
 
@@ -126,6 +126,33 @@ class KartTesti(unittest.TestCase):
         self.assertEqual(v["toplam_sn"], 130 * 60)
         self.assertTrue(v["tarih_metni"].startswith("18 Kasım 2026"))
         self.assertEqual([g["vurgulu"] for g in v["gunler"]], [False, False, True, False, False, False, False])
+
+    def test_bes_tema_farkli_png_uretir(self):
+        self.assertEqual(KART_TEMALARI, ("gece", "kagit", "orman", "karbon", "gruvbox"))
+        for tur in ("gunluk", "aylik", "yillik"):
+            v = self.veri(tur)
+            ciktilar = set()
+            for tema in KART_TEMALARI:
+                png = kart_ciz(v, tema=tema)
+                resim = Image.open(io.BytesIO(png))
+                self.assertEqual(resim.size, (1080, 1920))
+                ciktilar.add(png)
+            self.assertEqual(len(ciktilar), 5)
+        with self.assertRaises(ValueError):
+            kart_ciz(self.veri("gunluk"), tema="bilinmeyen")
+
+    def test_projeye_gore_liste_ve_gizlilik(self):
+        bas = datetime.combine(BUGUN, datetime.min.time()).timestamp() + 18 * 3600
+        oid = self.depo.oturum_baslat(
+            Durum("ders", "Code.exe", "pencere", "", "Code.exe", f"{GIZLI}_gizli.py", proje="Veri Yapıları"),
+            bas,
+        )
+        self.depo.oturum_bitisini_guncelle(oid, bas + 30 * 60)
+        v = kart_verisi(self.depo, self.adlandirici, 120 * 60, "gunluk", BUGUN, bugun=BUGUN, projeye_gore=True)
+        self.assertEqual(v["liste_basligi"], "DERS VE PROJELER")
+        self.assertIn("Veri Yapıları", [u["ad"] for u in v["uygulamalar"]])
+        self.assertNotIn(GIZLI, json.dumps(v, ensure_ascii=False))
+        self.assertEqual(Image.open(io.BytesIO(kart_ciz(v, tema="kagit"))).size, (1080, 1920))
 
 
 if __name__ == "__main__":

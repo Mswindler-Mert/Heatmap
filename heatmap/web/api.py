@@ -351,19 +351,30 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """Masaüstü dashboard'u için tek seferde özet. Pencere/sekme BAŞLIĞI İÇERMEZ.
 
         Dashboard ekranda sürekli açık durduğu (ekran paylaşımında, ekran görüntülerinde
-        görünebileceği) için yalnızca okunabilir uygulama/site adları ve sayılar döner.
+        görünebileceği) için yalnızca okunabilir uygulama/site adları, ders/proje etiketleri
+        ve sayılar döner.
         """
         d = takipci.durum()
         if d.get("kaynak") in ("pencere", "baslik"):
             simdiki, _ = ortam.adlandirici.etiket({k: d.get(k) for k in ("kaynak", "uygulama", "baslik", "alan_adi")})
         elif d.get("kaynak") == "bosta":
             simdiki = "Bilgisayar başında değil"
+        elif d.get("kaynak") == "kamera":
+            simdiki = "Masa başı çalışma"
         else:
             simdiki = ""
+        if d.get("kaynak") == "bosta":
+            aktif_proje = ""
+            proje_kaynagi = ""
+        else:
+            aktif_proje = d.get("proje") or d.get("aktif_manuel_proje") or ""
+            proje_kaynagi = d.get("proje_kaynagi") or ("manuel" if d.get("aktif_manuel_proje") else "")
         bugun = date.today()
         bas, bit = gun_araligi(bugun)
         dokum = depo.uygulama_dokumu(bas, bit, ortam.adlandirici.etiket)
         toplam = sum(u["sure_sn"] for u in dokum) or 1
+        proje_dokum = [p for p in depo.proje_dokumu(bas, bit) if p["ad"] != "Etiketsiz"]
+        proje_toplam = sum(p["sure_sn"] for p in proje_dokum) or 1
         isi = isi_haritasi(depo, ortam.hedef_sn, bugun, 20)
         return {
             "calisiyor": d["calisiyor"],
@@ -371,6 +382,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             "durum": "duraklatildi" if d["duraklatildi"] else "calisiyor" if d["calisiyor"]
                      else "belirsiz" if d.get("hukum") == "belirsiz" else "durdu",
             "simdiki": simdiki,
+            "proje": aktif_proje,
+            "proje_kaynagi": proje_kaynagi,
             "bugun_sn": d["bugun_ders_sn"],
             "hedef_sn": ortam.hedef_sn,
             "seri_gun": isi["simdiki_seri"],
@@ -378,6 +391,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             "isi": [{"tarih": g["tarih"], "seviye": g["seviye"], "gelecek": g["gelecek"]} for g in isi["gunler"]],
             "en_cok": [{"ad": u["ad"], "sure_sn": u["sure_sn"], "oran": round(u["sure_sn"] / toplam, 3)}
                        for u in dokum[:3]],
+            "projeler": [{"ad": p["ad"], "sure_sn": p["sure_sn"], "oran": round(p["sure_sn"] / proje_toplam, 3)}
+                         for p in proje_dokum[:3]],
         }
 
     @app.get("/api/seri")
@@ -434,24 +449,36 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.get("/api/kart")
     def kart(tur: Literal["gunluk", "haftalik", "aylik", "yillik"] = "gunluk",
              tarih: date | None = None, indir: bool = False, uygulamalar: bool = True,
-             liste: Literal["uygulama", "kategori", "yok"] = "uygulama"):
+             liste: Literal["uygulama", "kategori", "proje", "yok"] = "uygulama",
+             tema: Literal["gece", "kagit", "orman", "karbon", "gruvbox"] = "gece"):
         """Paylaşım kartı: 1080x1920 PNG. `indir=true` verilirse tarayıcı dosya olarak kaydeder.
 
         `tarih`: kartın ait olduğu gün (varsayılan bugün; geçmiş bir gün de olabilir).
         `uygulamalar=false`: "en çok zaman geçenler" listesi kartta yer almaz.
-        Kartta pencere/sekme başlığı bulunmaz; yalnızca uygulama ve site adları (bkz. kart.py).
+        `tema`: mevcut 5 temadan biri (gece, kagit, orman, karbon, gruvbox).
+        Kartta pencere/sekme başlığı bulunmaz; yalnızca uygulama, site veya ders/proje adları (bkz. kart.py).
         """
         bugun = date.today()
         tarih = tarih or bugun
         if tarih > bugun:
             raise HTTPException(400, "Gelecekteki bir gün için kart oluşturulamaz")
-        # liste: kartın altındaki liste uygulamalardan mı, kategorilerden mi oluşsun, yoksa hiç olmasın mı.
+        # liste: kartın altındaki liste uygulamalardan mı, kategorilerden mi, projelerden mi oluşsun.
         # (uygulamalar=false eski adres biçimi; liste=yok ile aynı anlama gelir.)
         goster = uygulamalar and liste != "yok"
-        veri = kart_verisi(depo, ortam.adlandirici, ortam.hedef_sn, tur, tarih, bugun, goster,
-                           kategoriye_gore=liste == "kategori")
+        veri = kart_verisi(
+            depo,
+            ortam.adlandirici,
+            ortam.hedef_sn,
+            tur,
+            tarih,
+            bugun,
+            goster,
+            kategoriye_gore=liste == "kategori",
+            projeye_gore=liste == "proje",
+        )
         veri["ust_metin"] = ortam.ayarlar.get("kart", {}).get("ust_metin", "Heatmap")
-        png = kart_ciz(veri)
+        veri["tema"] = tema
+        png = kart_ciz(veri, tema=tema)
         basliklar = {"Cache-Control": "no-store"}  # Her istekte güncel kart üretilsin
         if indir:
             basliklar["Content-Disposition"] = f'attachment; filename="heatmap-{tur}-{tarih.isoformat()}.png"'

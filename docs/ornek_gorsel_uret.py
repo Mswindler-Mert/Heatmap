@@ -61,9 +61,15 @@ def main() -> None:
         "siteler": {"YouTube": ["youtube.com"], "GitHub": ["github.com"]},
     })
     genislik, yukseklik, bosluk = 405, 720, 24
-    birlesik = Image.new("RGB", (4 * genislik + 3 * bosluk, yukseklik), (13, 17, 23))
-    for sira, tur in enumerate(("gunluk", "haftalik", "aylik", "yillik")):
-        png = kart_ciz(kart_verisi(depo, adlandirici, 7200, tur, BUGUN, BUGUN))
+    birlesik = Image.new("RGB", (4 * genislik + 3 * bosluk, yukseklik), (21, 20, 18))
+    ornekler = [
+        ("gunluk", "gece"),
+        ("haftalik", "kagit"),
+        ("aylik", "orman"),
+        ("yillik", "gruvbox"),
+    ]
+    for sira, (tur, tema) in enumerate(ornekler):
+        png = kart_ciz(kart_verisi(depo, adlandirici, 7200, tur, BUGUN, BUGUN), tema=tema)
         kart = Image.open(io.BytesIO(png)).convert("RGB").resize((genislik, yukseklik), Image.LANCZOS)
         birlesik.paste(kart, (sira * (genislik + bosluk), 0))
     cikti = KOK / "docs" / "ornek-kartlar.png"

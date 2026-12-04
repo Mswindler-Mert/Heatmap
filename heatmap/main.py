@@ -174,11 +174,12 @@ def main() -> None:
         print(f"UYARI: eski veritabanı taşınamadı ({hata}); yeni bir veritabanıyla devam ediliyor.", flush=True)
 
     # Otomatik başlatma açıksa ve proje klasörü taşındıysa kayıtlı komutu düzelt.
-    try:
-        if otomatik_baslatma.guncel_tut():
-            print("Otomatik başlatma komutu yeni klasöre göre güncellendi.", flush=True)
-    except OSError as hata:
-        print(f"UYARI: otomatik başlatma kontrol edilemedi ({hata}).", flush=True)
+    if "--gecici" not in sys.argv:
+        try:
+            if otomatik_baslatma.guncel_tut():
+                print("Otomatik başlatma komutu yeni klasöre göre güncellendi.", flush=True)
+        except OSError as hata:
+            print(f"UYARI: otomatik başlatma kontrol edilemedi ({hata}).", flush=True)
 
     # --- Parçaları kur ---
     depo = Depo(VERI_KLASORU / VERITABANI_ADI, yedek_klasoru=VERI_KLASORU / "yedek")

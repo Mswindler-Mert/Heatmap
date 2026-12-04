@@ -133,8 +133,9 @@ ekran paylaşımında görünse bile yalnızca uygulama/site adları ve süreler
 
 Duvar kâğıdı yapmak için web sayfasını arka plan olarak gösterebilen bir araç gerekir, örneğin
 Microsoft Store'daki ücretsiz **Lively Wallpaper**: yeni duvar kâğıdı eklerken adres olarak
-`http://127.0.0.1:8765/dashboard` yaz. Panel sağda durur, sol taraf masaüstü simgelerine kalır.
-Zemini saydam istersen adresin sonuna `?saydam=1` ekle.
+`http://127.0.0.1:8765/dashboard` yaz. Panel sağda durur, sol taraf masaüstü simgelerine kalır;
+5 tema (`gece`, `kagit`, `orman`, `karbon`, `gruvbox`) ve Ders/Proje takibiyle uyumludur. Zemini
+saydam istersen `?saydam=1`, belirli bir temaya sabitlemek istersen `?tema=orman` ekleyebilirsin.
 
 ## Kamera modülü (isteğe bağlı, deneysel)
 
@@ -193,7 +194,7 @@ Sunucu yalnızca `127.0.0.1` üzerinde dinler. Etkileşimli dokümantasyon:
 | `GET /api/seri` | Günlük hedef ve üst üste hedefe ulaşılan gün sayısı |
 | `GET /api/isi-haritasi?bitis=2026-11-21&hafta=53` | Isı haritası: her gün için süre ve 0-4 seviye, seri istatistikleri |
 | `GET /api/otomatik-baslatma` · `POST` (`{"acik": true}`) | Windows açılışında başlatma durumu |
-| `GET /api/kart?tur=gunluk&tarih=2026-11-21&liste=kategori` | Paylaşım kartı (PNG); `tur`: `gunluk`, `haftalik`, `aylik`, `yillik`; `liste`: `uygulama`, `kategori`, `yok`; `indir=true` dosya olarak indirir |
+| `GET /api/kart?tur=gunluk&tarih=2026-11-21&liste=kategori&tema=kagit` | Paylaşım kartı (PNG); `tur`: `gunluk`, `haftalik`, `aylik`, `yillik`; `liste`: `uygulama`, `kategori`, `proje`, `yok`; `tema`: `gece`, `kagit`, `orman`, `karbon`, `gruvbox`; `indir=true` dosya olarak indirir |
 | `GET /api/zaman-cizelgesi?tarih=2026-11-16` | Günün şeridi: parçalar (günün başından dakika), hüküm, okunabilir ad; başlık içermez |
 | `GET /api/karar-bekleyenler` · `POST` (`{"tur": "baslik", "deger": "...", "hukum": "ders"}`) | Bütün günlerdeki belirsizler ve toplu karar |
 | `GET /api/tahmin` | Öğrenen modelin durumu (örnek sayısı, doğruluk, kapsam) |
@@ -301,4 +302,4 @@ Yeni bir tespit modülü eklemek için `heatmap/sinyal.py` içindeki `Dedektor` 
 - Microsoft Store uygulamaları (Ayarlar, Hesap Makinesi...) önde olduklarında gerçek adlarıyla
   tanınır; nadiren (uygulama yeni açılırken) `ApplicationFrameHost.exe` olarak görünebilirler.
 
-Sürümlerde neyin değiştiği: [CHANGELOG.md](CHANGELOG.md). Sıradaki büyük işler: [ROADMAP.md](ROADMAP.md). Planlanan işler için [SONRAKI_ADIMLAR.md](SONRAKI_ADIMLAR.md) dosyasına bakın.
+Sürümlerde neyin değiştiği: [CHANGELOG.md](CHANGELOG.md). Sıradaki büyük işler: [ROADMAP.md](ROADMAP.md). Planlanan işler için [SONRAKI_ADIMLAR.md](SONRAKI_ADIMLAR.md) dosyasına bakın. Lisans: [MIT](LICENSE).

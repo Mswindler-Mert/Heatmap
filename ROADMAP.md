@@ -127,5 +127,5 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
 5. ✅ **Ders / Proje Bazlı Takip:** VS Code, Antigravity ve diğer editörlerden otomatik proje yakalama (`heatmap/proje.py`), web arayüzü ve mini sayaçtan hızlı manuel etiket seçici (yalnızca `bosta` hariç, kamera dahil; şema v6), geçmiş oturum etiketleme ve Özet sekmesinde gün/hafta/ay bazında dağılım.
 6. 🔲 **Brave/Chrome eklentisi:** Gerçek tarayıcıda kurulum ve doğrulama (kullanıcının katılımıyla).
 7. 🔲 **Kamera modülü:** Güvenlik/gizlilik doğrulamasıyla gerçek kamerayla ilk çalıştırma ve açı doğrulaması (kullanıcının katılımıyla).
-8. 🔲 **Görsel bütünlük ve ilk sürüm (`v0.4.0`):** `/dashboard` yenilemesi, paylaşım kartı temaları, lisans, güncel `Heatmap.exe`, README ekran görüntüleri ve GitHub Release.
+8. ✅ **Görsel bütünlük ve ilk sürüm (`v0.4.0`):** `/dashboard` yenilemesi (5 tema + Ders/Proje), 1080×1920 paylaşım kartı temaları, MIT `LICENSE`, güncel `Heatmap.exe` derlemesi ve `0.4.0` sürüm hazırlığı tamamlandı (GitHub Release etiketi canlı testlerin ardından yayınlanacak).
 9. 🔲 **İleride:** Health Connect dışa aktarım içe aktarıcısı (gerçek dosya gelince) ve tahmin modeline ses/alan adı ağırlığı ekleme.
