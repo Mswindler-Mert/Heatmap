@@ -12,8 +12,8 @@ import webbrowser
 
 try:
     import pystray
-except ImportError:
-    pystray = None  # Görüntü sunucusu olmayan Linux ortamlarında içe aktarma çökmesin
+except Exception:
+    pystray = None  # Görüntü sunucusu/arka ucu olmayan ortamlarda içe aktarma çökmesin
 from PIL import Image, ImageDraw
 
 from heatmap import otomatik_baslatma
