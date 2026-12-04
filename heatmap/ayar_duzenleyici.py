@@ -14,6 +14,8 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
+
 # Grup adı -> o gruptaki alanlar. Her alan:
 #   anahtar  : "bolum.ayar" (config.toml'daki yeri)
 #   tur      : tamsayi | metin | liste | secim | evet_hayir
@@ -95,8 +97,44 @@ ALANLAR: list[dict] = [
      "aciklama": "Deneysel; önce kamera_isci/README.md'deki kurulum gerekir."},
 ]
 ALAN = {a["anahtar"]: a for a in ALANLAR}
-LISTE_EN_FAZLA = 500       # Bir listede en fazla bu kadar öğe
-OGE_EN_UZUN = 200          # Liste öğesi en fazla bu kadar karakter
+
+# Sözlük/tablo şeklindeki ayar bölümleri: config.toml'da kendi [bölüm] başlıkları altında durur.
+TABLOLAR: list[dict] = [
+    {
+        "anahtar": "adlar",
+        "etiket": "Okunabilir adlar",
+        "tur": "metin_tablo",
+        "anahtar_etiket": "Süreç adı (.exe)",
+        "deger_etiket": "Görünen ad",
+        "anahtar_ornek": "Discord.exe",
+        "deger_ornek": "Discord",
+        "aciklama": "Dökümde ve paylaşım kartında süreç adı yerine gösterilecek ad. Örnek dosyadaki varsayılan satırların değeri değiştirilebilir ama silinemez.",
+    },
+    {
+        "anahtar": "siteler",
+        "etiket": "Siteler",
+        "tur": "liste_tablo",
+        "anahtar_etiket": "Site adı",
+        "deger_etiket": "Başlık kelimeleri / alan adları",
+        "anahtar_ornek": "GitLab",
+        "deger_ornek": "GitLab, gitlab.com",
+        "aciklama": "Öğeleri virgülle veya yeni satırla ayır. Noktalı öğeler (youtube.com) tarayıcı eklentisinin alan adıyla, diğerleri sekme başlığıyla eşleşir.",
+    },
+    {
+        "anahtar": "kategoriler",
+        "etiket": "Kategoriler",
+        "tur": "liste_tablo",
+        "anahtar_etiket": "Kategori adı",
+        "deger_etiket": "Uygulama ve site adları",
+        "anahtar_ornek": "Tasarım",
+        "deger_ornek": "Figma, Canva",
+        "aciklama": "Süre nereden geldi? ve paylaşım kartında süreleri gruplamak için görünen uygulama/site adlarını virgülle ayırarak yaz.",
+    },
+]
+TABLO = {t["anahtar"]: t for t in TABLOLAR}
+
+LISTE_EN_FAZLA = 500       # Bir listede (ya da tabloda) en fazla bu kadar öğe
+OGE_EN_UZUN = 200          # Liste öğesi / tablo anahtarı en fazla bu kadar karakter
 SAKLANACAK_AYAR_YEDEGI = 10
 
 
@@ -104,7 +142,13 @@ class AyarDosyasiHatasi(Exception):
     """config.toml okunamıyor (yazım hatası); arayüzden kaydetmeden önce elle düzeltilmeli."""
 
 
+def _ornek_ayarlar() -> dict:
+    return _toml_oku(ORNEK_DOSYA)
+
+
 def deger_al(ayarlar: dict, anahtar: str):
+    if anahtar in TABLO:
+        return ayarlar.get(anahtar, {})
     bolum, ad = anahtar.split(".", 1)
     return ayarlar.get(bolum, {}).get(ad)
 
@@ -119,6 +163,23 @@ def alanlar_ve_degerler(ayarlar: dict) -> list[dict]:
         kopya["deger"] = deger_al(ayarlar, alan["anahtar"])
         gruplar.setdefault(alan["grup"], []).append(kopya)
     return [{"ad": ad, "alanlar": alanlar} for ad, alanlar in gruplar.items()]
+
+
+def tablolar_ve_degerler(ayarlar: dict, ornek: dict | None = None) -> list[dict]:
+    """Arayüz için: [adlar], [siteler], [kategoriler] tabloları ve kilitli varsayılan anahtarlar."""
+    if ornek is None:
+        ornek = _ornek_ayarlar()
+    sonuc = []
+    for tablo in TABLOLAR:
+        anahtar = tablo["anahtar"]
+        varsayilan_bolum = ornek.get(anahtar, {})
+        mevcut = ayarlar.get(anahtar, {})
+        sonuc.append({
+            **tablo,
+            "varsayilan_anahtarlar": list(varsayilan_bolum.keys()),
+            "deger": {k: (list(v) if isinstance(v, list) else v) for k, v in mevcut.items()},
+        })
+    return sonuc
 
 
 def _tek_degeri_dogrula(alan: dict, deger):
@@ -162,10 +223,63 @@ def _tek_degeri_dogrula(alan: dict, deger):
     return None, "Bilinmeyen alan türü."
 
 
-def dogrula(degisiklikler: dict) -> tuple[dict, dict]:
+def _tablo_dogrula(tablo_tanimi: dict, deger, varsayilan_bolum: dict) -> tuple[dict | None, str | None]:
+    """[adlar], [siteler] veya [kategoriler] sözlüğünü doğrular."""
+    if not isinstance(deger, dict):
+        return None, "Anahtar-değer tablosu olmalı."
+    if len(deger) > LISTE_EN_FAZLA:
+        return None, f"En fazla {LISTE_EN_FAZLA} satır olabilir."
+
+    temiz: dict = {}
+    gorulen_kucuk: set[str] = set()
+    for ham_anahtar, ham_deger in deger.items():
+        if not isinstance(ham_anahtar, str):
+            return None, "Satır anahtarları metin olmalı."
+        anahtar = ham_anahtar.strip()
+        if not anahtar:
+            return None, "Satır anahtarı boş olamaz."
+        if len(anahtar) > OGE_EN_UZUN:
+            return None, f"'{anahtar}' en fazla {OGE_EN_UZUN} karakter olabilir."
+        if anahtar.lower() in gorulen_kucuk:
+            return None, f"'{anahtar}' satırı birden fazla kez eklenmiş."
+        gorulen_kucuk.add(anahtar.lower())
+
+        if tablo_tanimi["tur"] == "metin_tablo":
+            if not isinstance(ham_deger, str):
+                return None, f"'{anahtar}' için görünen ad metin olmalı."
+            temiz_deger = ham_deger.strip()
+            if not temiz_deger:
+                return None, f"'{anahtar}' için görünen ad boş olamaz."
+            if len(temiz_deger) > OGE_EN_UZUN:
+                return None, f"'{anahtar}' değeri en fazla {OGE_EN_UZUN} karakter olabilir."
+        else:
+            temiz_deger, hata = _tek_degeri_dogrula({"tur": "liste"}, ham_deger)
+            if hata:
+                return None, f"'{anahtar}': {hata}"
+            if not temiz_deger:
+                return None, f"'{anahtar}' için en az bir öğe girilmeli."
+        temiz[anahtar] = temiz_deger
+
+    for vk in varsayilan_bolum:
+        if vk not in temiz:
+            return None, f"Varsayılan '{vk}' satırı silinemez (değerini değiştirebilirsin)."
+    return temiz, None
+
+
+def dogrula(degisiklikler: dict, ornek: dict | None = None) -> tuple[dict, dict]:
     """(temiz değişiklikler, hatalar) döndürür. Hatalar: {anahtar: mesaj}."""
     temiz, hatalar = {}, {}
+    ornek_yuklu = ornek
     for anahtar, deger in degisiklikler.items():
+        if anahtar in TABLO:
+            if ornek_yuklu is None:
+                ornek_yuklu = _ornek_ayarlar()
+            sonuc, hata = _tablo_dogrula(TABLO[anahtar], deger, ornek_yuklu.get(anahtar, {}))
+            if hata:
+                hatalar[anahtar] = hata
+            else:
+                temiz[anahtar] = sonuc
+            continue
         alan = ALAN.get(anahtar)
         if alan is None:
             hatalar[anahtar] = "Bu ayar arayüzden değiştirilemez."
@@ -210,7 +324,28 @@ def _yeni_dizi(degerler: list[str]):
     return dizi
 
 
-def dosyaya_yaz(dosya: Path, degisiklikler: dict, yedek_klasoru: Path | None = None) -> None:
+def _tablo_guncelle(belge_tablo, yeni: dict, varsayilan_bolum: dict) -> None:
+    """[adlar], [siteler] veya [kategoriler] tablosunu yorumları koruyarak yerinde günceller."""
+    for eski in list(belge_tablo.keys()):
+        if eski not in yeni:
+            del belge_tablo[eski]
+    for ad, deger in yeni.items():
+        if ad in belge_tablo:
+            if isinstance(deger, list):
+                if isinstance(belge_tablo[ad], list):
+                    mevcut = [str(x) for x in belge_tablo[ad]]
+                    if [x.lower() for x in mevcut] != [x.lower() for x in deger]:
+                        _listeyi_guncelle(belge_tablo[ad], deger)
+                else:
+                    belge_tablo[ad] = _yeni_dizi(deger)
+            elif str(belge_tablo[ad]) != deger:
+                belge_tablo[ad] = deger
+        elif ad not in varsayilan_bolum or varsayilan_bolum[ad] != deger:
+            belge_tablo[ad] = _yeni_dizi(deger) if isinstance(deger, list) else deger
+
+
+def dosyaya_yaz(dosya: Path, degisiklikler: dict, yedek_klasoru: Path | None = None,
+                ornek: dict | None = None) -> None:
     """Doğrulanmış değişiklikleri config.toml'a yorumları koruyarak yazar.
 
     Dosya okunamıyorsa (yazım hatası) AyarDosyasiHatasi verir ve HİÇBİR ŞEY yazmaz.
@@ -223,7 +358,16 @@ def dosyaya_yaz(dosya: Path, degisiklikler: dict, yedek_klasoru: Path | None = N
     except tomlkit.exceptions.ParseError as hata:
         raise AyarDosyasiHatasi(f"{dosya.name} okunamıyor ({hata}); önce dosyadaki yazım hatasını düzelt.") from hata
 
+    ornek_yuklu = ornek
     for anahtar, deger in degisiklikler.items():
+        if anahtar in TABLO:
+            if ornek_yuklu is None:
+                ornek_yuklu = _ornek_ayarlar()
+            if anahtar not in belge:
+                belge.add(tomlkit.nl())
+                belge.add(anahtar, tomlkit.table())
+            _tablo_guncelle(belge[anahtar], deger, ornek_yuklu.get(anahtar, {}))
+            continue
         bolum, ad = anahtar.split(".", 1)
         if bolum not in belge:
             belge.add(tomlkit.nl())

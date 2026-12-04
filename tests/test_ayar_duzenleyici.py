@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 from heatmap.ayar_duzenleyici import (
-    ALANLAR, AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz,
+    ALANLAR, TABLOLAR, AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz,
+    tablolar_ve_degerler,
 )
 from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
 
@@ -73,6 +74,30 @@ class DogrulamaTesti(unittest.TestCase):
         self.assertEqual(degisenleri_bul(ayarlar, {"hedef.gunluk_dk": 120, "kart.ust_metin": "Mert"}),
                          {"kart.ust_metin": "Mert"})
 
+    def test_tablolar_ornek_dosyadan_yuklenir_ve_dogrulanir(self):
+        ornek = _toml_oku(ORNEK_DOSYA)
+        tablolar = tablolar_ve_degerler(ornek, ornek)
+        self.assertEqual([t["anahtar"] for t in tablolar], [t["anahtar"] for t in TABLOLAR])
+        temiz, hatalar = dogrula({
+            "adlar": {**ornek["adlar"], "Yeni.exe": "Yeni Uygulama"},
+            "siteler": {**ornek["siteler"], "GitLab": ["GitLab", "gitlab.com"]},
+            "kategoriler": {**ornek["kategoriler"], "Tasarım": ["Figma"]},
+        }, ornek=ornek)
+        self.assertEqual(hatalar, {})
+        self.assertEqual(temiz["adlar"]["Yeni.exe"], "Yeni Uygulama")
+
+    def test_tablolar_varsayilan_silme_ve_gecersiz_giris_reddedilir(self):
+        ornek = _toml_oku(ORNEK_DOSYA)
+        eksik_adlar = {k: v for k, v in ornek["adlar"].items() if k != "Code.exe"}
+        _, hatalar = dogrula({
+            "adlar": eksik_adlar,
+            "siteler": {**ornek["siteler"], "BosSite": []},
+            "kategoriler": {**ornek["kategoriler"], "Kod": ["VS Code"], "kod": ["Diğer"]},
+        }, ornek=ornek)
+        self.assertIn("silinemez", hatalar["adlar"])
+        self.assertIn("en az bir", hatalar["siteler"])
+        self.assertIn("birden fazla", hatalar["kategoriler"])
+
 
 class DosyayaYazmaTesti(unittest.TestCase):
     def setUp(self):
@@ -123,6 +148,23 @@ class DosyayaYazmaTesti(unittest.TestCase):
         self.assertEqual(self.oku(), bozuk)
         self.assertFalse(self.yedek.exists())
         self.assertFalse(list(self.klasor.glob("*.yaziliyor")))
+
+    def test_tablolar_diger_ayarlari_ve_yorumlari_bozmadan_yazilir(self):
+        kisisel = KISISEL + '\n[adlar]\n"Code.exe" = "VS Code"   # benim editor\n"Silinecek.exe" = "Sil"\n'
+        self.dosya.write_text(kisisel, encoding="utf-8")
+        ornek = _toml_oku(ORNEK_DOSYA)
+        yeni_adlar = {**ornek["adlar"], "Code.exe": "VS Code", "Yeni.exe": "Yeni Uygulama"}
+        dosyaya_yaz(self.dosya, {"adlar": yeni_adlar, "siteler": {**ornek["siteler"], "GitLab": ["GitLab", "gitlab.com"]}},
+                    self.yedek, ornek=ornek)
+        metin = self.oku()
+        self.assertIn("gunluk_dk = 120   # günlük hedef", metin)
+        self.assertIn('"Code.exe" = "VS Code"   # benim editor', metin)
+        self.assertNotIn("Silinecek.exe", metin)
+        # Örnek dosyadaki değişmeyen diğer adlar gereksiz yere kopyalanmadı
+        self.assertNotIn("FoxitPDFReader.exe", metin)
+        veri = tomllib.loads(metin)
+        self.assertEqual(veri["adlar"]["Yeni.exe"], "Yeni Uygulama")
+        self.assertEqual(veri["siteler"]["GitLab"], ["GitLab", "gitlab.com"])
 
 
 if __name__ == "__main__":

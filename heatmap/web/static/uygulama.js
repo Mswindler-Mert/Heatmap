@@ -394,6 +394,10 @@ async function saglikSil() {
 
 // ---------- Öğrenen tahmin ve karar bekleyenler ----------
 
+let bekleyenListesi = [];
+let seciliBekleyenIndeks = 0;
+let tahminOnayVerisi = null;
+
 function oneriRozeti(oneri) {
   const rozetEl = el("span", `oneri ${oneri.hukum}`,
     `Tahmin: ${oneri.hukum === "ders" ? "çalışma" : "çalışma değil"} %${Math.round(oneri.olasilik * 100)}`);
@@ -416,8 +420,25 @@ async function tahminBilgisiniYenile() {
   $("tahmin-bilgisi").textContent = yazi;
 }
 
-function bekleyenSatiri(k) {
-  const satir = el("div", "bekleyen-satir");
+function tahminOnayiKapat() {
+  tahminOnayVerisi = null;
+  $("tahmin-onay").hidden = true;
+}
+
+function seciliBekleyenGuncelle(yeniIndeks, kaydir = true) {
+  const satirlar = $("bekleyenler").querySelectorAll(".bekleyen-satir");
+  if (!satirlar.length) {
+    seciliBekleyenIndeks = 0;
+    return;
+  }
+  seciliBekleyenIndeks = Math.max(0, Math.min(satirlar.length - 1, yeniIndeks));
+  satirlar.forEach((s, i) => s.classList.toggle("secili", i === seciliBekleyenIndeks));
+  if (kaydir) satirlar[seciliBekleyenIndeks].scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function bekleyenSatiri(k, indeks) {
+  const satir = el("div", indeks === seciliBekleyenIndeks ? "bekleyen-satir secili" : "bekleyen-satir");
+  satir.dataset.indeks = String(indeks);
   const sol = el("div");
   const ust = el("div", "ust-satir");
   ust.append(rozet("belirsiz"), el("span", "ad", k.ad));
@@ -441,18 +462,22 @@ function bekleyenSatiri(k) {
 
   const karar = async (hukum) => {
     dersti.disabled = degildi.disabled = true;
+    seciliBekleyenIndeks = indeks;
+    tahminOnayiKapat();
     await apiGonder("/api/karar-bekleyenler", "POST", { tur: k.tur, deger: k.deger, hukum, ogren: ogren.checked });
     satir.remove();
     await Promise.all([bekleyenleriYenile(), hepsiniYenile(true)]);
   };
   dersti.addEventListener("click", () => karar("ders"));
   degildi.addEventListener("click", () => karar("ders_degil"));
+  satir.addEventListener("click", () => seciliBekleyenGuncelle(indeks, false));
   satir.append(sol, islemler);
   return satir;
 }
 
 async function bekleyenleriYenile() {
   const liste = await api("/api/karar-bekleyenler");
+  bekleyenListesi = liste;
   const sayi = liste.length;
   $("bekleyen-sayisi").textContent = sayi ? `(${sayi})` : "";
   $("kpi-bekleyen").textContent = String(sayi);
@@ -461,11 +486,133 @@ async function bekleyenleriYenile() {
   menuRozet.hidden = sayi === 0;
 
   if (aktifSayfa === "bekleyenler") {
-    $("bekleyenler").replaceChildren(...(sayi ? liste.map(bekleyenSatiri)
+    seciliBekleyenIndeks = Math.max(0, Math.min(seciliBekleyenIndeks, Math.max(0, sayi - 1)));
+    $("bekleyenler").replaceChildren(...(sayi ? liste.map((k, i) => bekleyenSatiri(k, i))
       : [el("div", "bos", "Harika! Karar bekleyen başlık ya da uygulama yok.")]));
     tahminBilgisiniYenile().catch(() => {});
   }
 }
+
+async function tahminOnizle() {
+  const esik = Number($("tahmin-esik").value) || 90;
+  $("tahmin-toplu-mesaj").textContent = "";
+  $("tahmin-toplu-dugme").disabled = true;
+  try {
+    const veri = await api(`/api/karar-bekleyenler/tahmin-onizleme?esik_yuzde=${esik}`);
+    if (!veri.baslik_sayisi) {
+      tahminOnayiKapat();
+      $("tahmin-toplu-mesaj").textContent = `%${esik} eşiğinin üzerinde uygulanabilecek tahmin yok.`;
+      return;
+    }
+    tahminOnayVerisi = veri;
+    $("tahmin-onay-ozet").textContent =
+      `${veri.baslik_sayisi} başlık (${veri.oturum_sayisi} oturum · ${sureBicimi(veri.toplam_sure_sn)}) ` +
+      `tek seferlik işaretlenecek (kalıcı kural eklenmez): ` +
+      `${veri.ders_baslik_sayisi} çalışma, ${veri.ders_degil_baslik_sayisi} çalışma değil.`;
+
+    const ornekListe = $("tahmin-onay-ornekler");
+    ornekListe.replaceChildren(...veri.ornekler.map((o) => el(
+      "li",
+      "",
+      `${o.hukum === "ders" ? "Çalışma" : "Çalışma değil"} %${Math.round(o.olasilik * 100)} · ${o.deger} (${o.oturum_sayisi} oturum)`,
+    )));
+    if (veri.baslik_sayisi > veri.ornekler.length) {
+      ornekListe.append(el("li", "", `… ve ${veri.baslik_sayisi - veri.ornekler.length} başlık daha`));
+    }
+    $("tahmin-onay").hidden = false;
+  } catch {
+    $("tahmin-toplu-mesaj").textContent = "Tahmin önizlemesi alınamadı.";
+  } finally {
+    $("tahmin-toplu-dugme").disabled = false;
+  }
+}
+
+async function tahminTopluUygula() {
+  if (!tahminOnayVerisi) return;
+  $("tahmin-onay-evet").disabled = true;
+  $("tahmin-onay-iptal").disabled = true;
+  try {
+    const yanit = await fetch("/api/karar-bekleyenler/tahmin-uygula", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify({ esik_yuzde: tahminOnayVerisi.esik_yuzde, imza: tahminOnayVerisi.imza }),
+    });
+    const veri = await yanit.json();
+    if (yanit.status === 409) {
+      tahminOnayiKapat();
+      $("tahmin-toplu-mesaj").textContent = veri.detail || "Liste değişti; lütfen önizlemeyi yenile.";
+      await bekleyenleriYenile();
+      return;
+    }
+    if (!yanit.ok) {
+      $("tahmin-toplu-mesaj").textContent = "Toplu uygulama başarısız oldu.";
+      return;
+    }
+    tahminOnayiKapat();
+    $("tahmin-toplu-mesaj").textContent =
+      `${veri.baslik_sayisi} başlıkta ${veri.duzeltilen} oturum tek seferlik güncellendi.`;
+    await Promise.all([bekleyenleriYenile(), hepsiniYenile(true)]);
+  } catch {
+    $("tahmin-toplu-mesaj").textContent = "Uygulama sırasında bağlantı hatası.";
+  } finally {
+    $("tahmin-onay-evet").disabled = false;
+    $("tahmin-onay-iptal").disabled = false;
+  }
+}
+
+$("tahmin-toplu-dugme").addEventListener("click", tahminOnizle);
+$("tahmin-esik").addEventListener("change", () => {
+  tahminOnayiKapat();
+  $("tahmin-toplu-mesaj").textContent = "";
+});
+$("tahmin-onay-evet").addEventListener("click", tahminTopluUygula);
+$("tahmin-onay-iptal").addEventListener("click", tahminOnayiKapat);
+
+function yaziOdaktaMi(hedef) {
+  const kontrol = (eleman) => eleman && (
+    eleman.tagName === "INPUT" ||
+    eleman.tagName === "TEXTAREA" ||
+    eleman.tagName === "SELECT" ||
+    eleman.isContentEditable
+  );
+  return kontrol(document.activeElement) || kontrol(hedef);
+}
+
+// Karar Bekleyenler kısayolları: yalnızca bu sekme açıkken ve metin/seçim kutusu odakta değilken
+document.addEventListener("keydown", (olay) => {
+  if (aktifSayfa !== "bekleyenler") return;
+  if (olay.ctrlKey || olay.altKey || olay.metaKey) return;
+  if (yaziOdaktaMi(olay.target)) return;
+
+  if (olay.key === "Escape" && !$("tahmin-onay").hidden) {
+    tahminOnayiKapat();
+    return;
+  }
+  if (!bekleyenListesi.length) return;
+
+  if (olay.key === "ArrowDown") {
+    olay.preventDefault();
+    seciliBekleyenGuncelle(seciliBekleyenIndeks + 1);
+    return;
+  }
+  if (olay.key === "ArrowUp") {
+    olay.preventDefault();
+    seciliBekleyenGuncelle(seciliBekleyenIndeks - 1);
+    return;
+  }
+
+  const tus = (olay.key || "").toLowerCase();
+  if ((tus === "c" || tus === "d") && !olay.repeat) {
+    const satirlar = $("bekleyenler").querySelectorAll(".bekleyen-satir");
+    const aktifSatir = satirlar[seciliBekleyenIndeks];
+    if (!aktifSatir) return;
+    const dugme = aktifSatir.querySelector(tus === "c" ? ".dugme.ders" : ".dugme.degil");
+    if (dugme && !dugme.disabled) {
+      olay.preventDefault();
+      dugme.click();
+    }
+  }
+});
 
 // ---------- Isı haritası (son 12 ay) ----------
 
@@ -1087,6 +1234,137 @@ api("/api/surum").then((s) => { $("surum").textContent = `v${s.surum}`; }).catch
 // ---------- Ayarlar (form, /api/ayarlar'daki alan tanımlarından oluşturulur) ----------
 
 let ayarOkuyucular = {};
+let tabloTanimlari = {};
+let tabloDurumu = {};   // adlar|siteler|kategoriler -> [{ anahtar, deger, kilitli }]
+let aktifTablo = "adlar";
+let ayarKaydedilebilir = true;
+
+function listeMetindenDiziye(metin) {
+  return metin.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+}
+
+function dizidenMetine(dizi) {
+  return Array.isArray(dizi) ? dizi.join(", ") : String(dizi ?? "");
+}
+
+function tabloyuCiz() {
+  const tanim = tabloTanimlari[aktifTablo];
+  const satirlar = tabloDurumu[aktifTablo] || [];
+  const govde = $("tablo-govde");
+  if (!tanim) {
+    govde.replaceChildren(el("div", "bos", "Tablo ayarları yüklenemedi."));
+    return;
+  }
+
+  $("tablo-aciklama").textContent = tanim.aciklama || "";
+  $("tablo-ekle-anahtar").placeholder = `${tanim.anahtar_etiket} (örn. ${tanim.anahtar_ornek})`;
+  $("tablo-ekle-deger").placeholder = `${tanim.deger_etiket} (örn. ${tanim.deger_ornek})`;
+  for (const dugme of document.querySelectorAll("#tablo-sekmeler .dugme")) {
+    dugme.classList.toggle("aktif", dugme.dataset.tablo === aktifTablo);
+  }
+
+  const arama = ($("tablo-ara").value || "").trim().toLowerCase();
+  const gorunenler = [];
+  satirlar.forEach((satir, indeks) => {
+    const degerMetni = tanim.tur === "metin_tablo" ? satir.deger : dizidenMetine(satir.deger);
+    if (arama && !satir.anahtar.toLowerCase().includes(arama) && !degerMetni.toLowerCase().includes(arama)) {
+      return;
+    }
+
+    const satirEl = el("div", "tablo-satir");
+    const anahtarKutu = el("div", "tablo-anahtar-kutu");
+    if (satir.kilitli) {
+      const kilitYazi = el("span", "tablo-anahtar-kilitli", satir.anahtar);
+      kilitYazi.title = satir.anahtar;
+      anahtarKutu.append(kilitYazi);
+    } else {
+      const anahtarGirdi = el("input");
+      anahtarGirdi.type = "text";
+      anahtarGirdi.value = satir.anahtar;
+      anahtarGirdi.maxLength = 200;
+      anahtarGirdi.disabled = !ayarKaydedilebilir;
+      anahtarGirdi.addEventListener("input", () => {
+        satir.anahtar = anahtarGirdi.value;
+      });
+      anahtarKutu.append(anahtarGirdi);
+    }
+
+    const degerGirdi = el("input");
+    degerGirdi.type = "text";
+    degerGirdi.value = degerMetni;
+    degerGirdi.disabled = !ayarKaydedilebilir;
+    degerGirdi.addEventListener("input", () => {
+      satir.deger = tanim.tur === "metin_tablo"
+        ? degerGirdi.value
+        : listeMetindenDiziye(degerGirdi.value);
+    });
+
+    let sag;
+    if (satir.kilitli) {
+      sag = el("span", "kilit-etiket", "varsayılan");
+      sag.title = "Örnek dosyadaki varsayılan satır silinemez; değerini değiştirebilirsin.";
+    } else {
+      sag = el("button", "dugme kucuk degil", "Sil");
+      sag.type = "button";
+      sag.disabled = !ayarKaydedilebilir;
+      sag.addEventListener("click", () => {
+        tabloDurumu[aktifTablo].splice(indeks, 1);
+        $("tablo-hata").textContent = "";
+        tabloyuCiz();
+      });
+    }
+
+    satirEl.append(anahtarKutu, degerGirdi, sag);
+    gorunenler.push(satirEl);
+  });
+
+  govde.replaceChildren(...(gorunenler.length ? gorunenler : [el("div", "bos", "Eşleşen satır yok.")]));
+}
+
+function tabloSatirEkle() {
+  const tanim = tabloTanimlari[aktifTablo];
+  if (!tanim || !ayarKaydedilebilir) return;
+  const anahtar = $("tablo-ekle-anahtar").value.trim();
+  const hamDeger = $("tablo-ekle-deger").value.trim();
+  if (!anahtar) {
+    $("tablo-hata").textContent = `${tanim.anahtar_etiket} boş olamaz.`;
+    $("tablo-ekle-anahtar").focus();
+    return;
+  }
+  const liste = tabloDurumu[aktifTablo] || [];
+  if (liste.some((s) => s.anahtar.trim().toLowerCase() === anahtar.toLowerCase())) {
+    $("tablo-hata").textContent = `'${anahtar}' zaten tabloda var.`;
+    $("tablo-ekle-anahtar").focus();
+    return;
+  }
+  const temizDeger = tanim.tur === "metin_tablo" ? hamDeger : listeMetindenDiziye(hamDeger);
+  if (tanim.tur === "metin_tablo" ? !temizDeger : !temizDeger.length) {
+    $("tablo-hata").textContent = `${tanim.deger_etiket} boş olamaz.`;
+    $("tablo-ekle-deger").focus();
+    return;
+  }
+  $("tablo-hata").textContent = "";
+  liste.unshift({ anahtar, deger: temizDeger, kilitli: false });
+  $("tablo-ekle-anahtar").value = "";
+  $("tablo-ekle-deger").value = "";
+  $("tablo-ara").value = "";
+  tabloyuCiz();
+}
+
+function tabloDegisiklikleriOku() {
+  const sonuc = {};
+  for (const [bolum, satirlar] of Object.entries(tabloDurumu)) {
+    const tanim = tabloTanimlari[bolum];
+    if (!tanim) continue;
+    const sozluk = {};
+    for (const s of satirlar) {
+      const a = s.anahtar.trim();
+      sozluk[a] = tanim.tur === "metin_tablo" ? String(s.deger).trim() : s.deger;
+    }
+    sonuc[bolum] = sozluk;
+  }
+  return sonuc;
+}
 
 function ayarAlani(alan) {
   const kutu = el("div", "ayar-alan");
@@ -1144,12 +1422,31 @@ function ayarAlani(alan) {
 async function ayarlariYukle() {
   const d = await api("/api/ayarlar");
   ayarOkuyucular = {};
+  ayarKaydedilebilir = Boolean(d.kaydedilebilir);
   const form = $("ayar-formu");
   form.replaceChildren(...d.gruplar.map((grup) => {
     const kume = el("fieldset", "ayar-grup");
     kume.append(el("legend", "", grup.ad), ...grup.alanlar.map(ayarAlani));
     return kume;
   }));
+
+  tabloTanimlari = {};
+  tabloDurumu = {};
+  for (const t of d.tablolar || []) {
+    tabloTanimlari[t.anahtar] = t;
+    const kilitliler = new Set(t.varsayilan_anahtarlar || []);
+    tabloDurumu[t.anahtar] = Object.entries(t.deger || {}).map(([anahtar, deger]) => ({
+      anahtar,
+      deger: Array.isArray(deger) ? [...deger] : deger,
+      kilitli: kilitliler.has(anahtar),
+    }));
+  }
+  $("tablo-hata").textContent = "";
+  $("tablo-ekle-dugme").disabled = !ayarKaydedilebilir;
+  $("tablo-ekle-anahtar").disabled = !ayarKaydedilebilir;
+  $("tablo-ekle-deger").disabled = !ayarKaydedilebilir;
+  tabloyuCiz();
+
   $("ayar-kaydet").disabled = !d.kaydedilebilir;
   if (!d.kaydedilebilir) $("ayar-mesaj").textContent = "Bu çalıştırmada ayarlar arayüzden kaydedilemez.";
 }
@@ -1160,11 +1457,19 @@ function ayarHatalariniGoster(hatalar) {
     kutu.classList.toggle("hatali", Boolean(mesaj));
     kutu.querySelector(".hata").textContent = mesaj;
   }
+  const tabloHatasi = Object.entries(hatalar).find(([k]) => tabloTanimlari[k]);
+  if (tabloHatasi) {
+    aktifTablo = tabloHatasi[0];
+    tabloyuCiz();
+    $("tablo-hata").textContent = tabloHatasi[1];
+  } else {
+    $("tablo-hata").textContent = "";
+  }
 }
 
 async function ayarlariKaydet(olay) {
   olay.preventDefault();
-  const degisiklikler = {};
+  const degisiklikler = tabloDegisiklikleriOku();
   for (const [anahtar, oku] of Object.entries(ayarOkuyucular)) degisiklikler[anahtar] = oku();
   $("ayar-kaydet").disabled = true;
   $("ayar-mesaj").textContent = "Kaydediliyor…";
@@ -1196,6 +1501,24 @@ async function ayarlariKaydet(olay) {
   } finally {
     $("ayar-kaydet").disabled = false;
   }
+}
+
+for (const dugme of document.querySelectorAll("#tablo-sekmeler .dugme")) {
+  dugme.addEventListener("click", () => {
+    aktifTablo = dugme.dataset.tablo;
+    $("tablo-hata").textContent = "";
+    tabloyuCiz();
+  });
+}
+$("tablo-ara").addEventListener("input", tabloyuCiz);
+$("tablo-ekle-dugme").addEventListener("click", tabloSatirEkle);
+for (const kutu of [$("tablo-ekle-anahtar"), $("tablo-ekle-deger")]) {
+  kutu.addEventListener("keydown", (olay) => {
+    if (olay.key === "Enter") {
+      olay.preventDefault();
+      tabloSatirEkle();
+    }
+  });
 }
 
 function ayarUyarilariniYenile(uyarilar) {

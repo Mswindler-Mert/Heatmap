@@ -3,6 +3,7 @@
 Gerçek config.toml'a dokunulmaz: her test geçici bir klasörde kendi config dosyasını kullanır.
 """
 
+from datetime import date, datetime
 import os
 import tempfile
 import tomllib
@@ -11,12 +12,13 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from heatmap.ayarlar import ORNEK_DOSYA, ayarlari_yukle
+from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku, ayarlari_yukle
 from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.main import dedektorleri_kur
 from heatmap.motor import Durum, KararMotoru
+from heatmap.sinyal import DERS
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
 
@@ -40,10 +42,10 @@ class AyarKaydetmeApiTesti(unittest.TestCase):
         self.dosya = self.klasor / "config.toml"
         self.dosya.write_text(KISISEL, encoding="utf-8")
         ayarlar = ayarlari_yukle(ORNEK_DOSYA, self.dosya)
-        depo = Depo(os.path.join(self.klasor, "t.db"))
-        takipci = Takipci(ayarlar, depo, [], KararMotoru(5, 15))
+        self.depo = Depo(os.path.join(self.klasor, "t.db"))
+        takipci = Takipci(ayarlar, self.depo, [], KararMotoru(5, 15))
         self.istemci = TestClient(
-            uygulama_olustur(takipci, depo, ayarlar, ayar_dosyasi=self.dosya, yedek_klasoru=self.klasor / "yedek"),
+            uygulama_olustur(takipci, self.depo, ayarlar, ayar_dosyasi=self.dosya, yedek_klasoru=self.klasor / "yedek"),
             base_url="http://127.0.0.1")
         self.addCleanup(self.istemci.close)
 
@@ -100,6 +102,33 @@ class AyarKaydetmeApiTesti(unittest.TestCase):
         y = istemci.post("/api/ayarlar", json={"degisiklikler": {"hedef.gunluk_dk": 60}}, headers=BASLIK)
         self.assertEqual(y.status_code, 503)
         istemci.close()
+
+    def test_tablolar_kaydedince_adlandirici_aninda_guncellenir(self):
+        bugun = date.today()
+        bas = datetime(bugun.year, bugun.month, bugun.day, 10, 0).timestamp()
+        oid = self.depo.oturum_baslat(Durum(DERS, "pencere", "ders", "", "OzelApp.exe", ""), bas)
+        self.depo.oturum_bitisini_guncelle(oid, bas + 600)
+
+        dokum_once = self.istemci.get("/api/dokum").json()["uygulamalar"]
+        self.assertEqual(dokum_once[0]["ad"], "OzelApp")
+
+        ornek = _toml_oku(ORNEK_DOSYA)
+        y = self.kaydet({
+            "adlar": {**ornek["adlar"], "OzelApp.exe": "Özel Uygulama"},
+            "kategoriler": {**ornek["kategoriler"], "Özel Kategori": ["Özel Uygulama"]},
+        })
+        self.assertEqual(y.status_code, 200)
+        self.assertEqual(y.json()["degisen"], ["adlar", "kategoriler"])
+
+        # Yeniden başlatmadan hem döküm hem kategori grubu güncellenir
+        dokum_sonra = self.istemci.get("/api/dokum").json()["uygulamalar"]
+        self.assertEqual(dokum_sonra[0]["ad"], "Özel Uygulama")
+        kategoriler = self.istemci.get("/api/dokum?gruplama=kategori").json()["uygulamalar"]
+        self.assertEqual(kategoriler[0]["ad"], "Özel Kategori")
+        # Eski config ayarları bozulmadı
+        self.assertIn("gunluk_dk = 120   # günlük hedef", self.dosya.read_text(encoding="utf-8"))
+        ayar_yaniti = self.istemci.get("/api/ayarlar").json()
+        self.assertEqual([t["anahtar"] for t in ayar_yaniti["tablolar"]], ["adlar", "siteler", "kategoriler"])
 
 
 class CanliUygulamaTesti(unittest.TestCase):

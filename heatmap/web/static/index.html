@@ -373,6 +373,32 @@
 
         <section class="kart">
           <div class="bilgi-seridi" id="tahmin-bilgisi">Tahmin modeli kontrol ediliyor…</div>
+          <div class="bekleyen-araclar">
+            <div class="araclar">
+              <label class="tahmin-esik-etiket" for="tahmin-esik">Güven eşiği</label>
+              <select id="tahmin-esik" aria-label="Tahmin güven eşiği">
+                <option value="70">%70 ve üzeri</option>
+                <option value="80">%80 ve üzeri</option>
+                <option value="90" selected>%90 ve üzeri</option>
+                <option value="95">%95 ve üzeri</option>
+              </select>
+              <button id="tahmin-toplu-dugme" class="dugme vurgu kucuk" type="button">Tahminleri uygula (tek seferlik)</button>
+              <span id="tahmin-toplu-mesaj" class="soluk" role="status"></span>
+            </div>
+            <div class="kisayol-ipucu soluk">
+              Kısayollar: <kbd>↑</kbd> <kbd>↓</kbd> seç · <kbd>C</kbd> Çalışmaydı · <kbd>D</kbd> Çalışma değildi
+            </div>
+          </div>
+
+          <div id="tahmin-onay" class="tahmin-onay" hidden>
+            <div id="tahmin-onay-ozet" class="tahmin-onay-ozet"></div>
+            <ul id="tahmin-onay-ornekler" class="tahmin-onay-ornekler"></ul>
+            <div class="araclar">
+              <button id="tahmin-onay-evet" class="dugme vurgu kucuk" type="button">Onayla ve uygula</button>
+              <button id="tahmin-onay-iptal" class="dugme kucuk" type="button">Vazgeç</button>
+            </div>
+          </div>
+
           <div id="bekleyenler" class="bekleyenler"></div>
         </section>
 
@@ -477,8 +503,41 @@
         <section class="kart">
           <form id="ayar-formu" class="ayar-formu" novalidate></form>
           <p class="soluk kucuk-yazi" style="margin-top: 14px;">
-            Eski ayar dosyasının yedeği <code>data/yedek/</code> altında saklanır. Port, okunabilir adlar, siteler ve kategoriler şimdilik dosyadan düzenlenir.
+            Eski ayar dosyasının yedeği <code>data/yedek/</code> altında saklanır. Port ayarı şimdilik yalnızca dosyadan değiştirilebilir.
           </p>
+        </section>
+
+        <!-- Okunabilir adlar, siteler ve kategoriler düzenleyicisi -->
+        <section class="kart" id="ayar-tablo-karti">
+          <div class="kart-baslik">
+            <div>
+              <h3>Uygulama Adları, Siteler &amp; Kategoriler</h3>
+              <span id="tablo-aciklama" class="soluk"></span>
+            </div>
+            <div class="tablo-sekmeler" id="tablo-sekmeler" role="tablist">
+              <button class="dugme kucuk aktif" data-tablo="adlar" type="button">Okunabilir adlar</button>
+              <button class="dugme kucuk" data-tablo="siteler" type="button">Siteler</button>
+              <button class="dugme kucuk" data-tablo="kategoriler" type="button">Kategoriler</button>
+            </div>
+          </div>
+
+          <div class="tablo-ust-cubuk">
+            <input id="tablo-ara" type="search" placeholder="Satırlarda ara…" aria-label="Tabloda ara">
+            <span id="tablo-hata" class="hata-metin" role="alert"></span>
+          </div>
+
+          <div class="tablo-ekle">
+            <input id="tablo-ekle-anahtar" type="text" placeholder="Anahtar">
+            <input id="tablo-ekle-deger" type="text" placeholder="Değer">
+            <button id="tablo-ekle-dugme" class="dugme kucuk vurgu" type="button">+ Satır ekle</button>
+          </div>
+
+          <div id="tablo-govde" class="tablo-govde"></div>
+
+          <div class="tablo-alt">
+            <span class="soluk kucuk-yazi">Örnek dosyadaki varsayılan satırların anahtarı kilitlidir; değerini değiştirebilirsin.</span>
+            <button type="submit" form="ayar-formu" class="dugme vurgu kucuk">Değişiklikleri kaydet</button>
+          </div>
         </section>
       </div>
     </main>

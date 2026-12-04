@@ -4,6 +4,12 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayımlanmamış
 
+- **Karar Bekleyenler hızlı temizlik:** `↑`/`↓` ile satır seçip `C` (Çalışmaydı) ve `D` (Çalışma değildi)
+  tuşlarıyla hızlı karar verme; seçilebilir güven eşiğiyle (%70–%95) tahminleri önizlemeli ve onaylı
+  olarak tek seferlik toplu uygulama (kalıcı kural eklemez).
+- **Ayarlar tablo düzenleyicisi:** `[adlar]`, `[siteler]` ve `[kategoriler]` tabloları artık
+  Ayarlar sekmesinden aranabilir, eklenebilir ve düzenlenebilir; değişiklikler `config.toml`'daki
+  diğer ayar ve yorumları bozmadan kaydedilir ve yeniden başlatmadan uygulanır.
 - **Kayan mini masaüstü sayacı:** İstediğin zaman sistem tepsisinden veya arayüzün sol
   menüsünden açıp kapatabileceğin, her zaman üstte duran, sürüklenebilir, yarı saydam küçük
   sayaç penceresi (günlük hedef çubuğu ve dahili odak kronometresiyle; pencere başlığı içermez).

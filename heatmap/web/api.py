@@ -5,12 +5,14 @@ dashboard'u ya da Health Connect birleştirmesi de aynı uçları okuyabilir.
 Otomatik API dokümantasyonu: http://127.0.0.1:8765/api/docs
 """
 
+import hashlib
+import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from collections.abc import Callable
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -18,7 +20,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from heatmap import __version__, otomatik_baslatma
 from heatmap.ayar_duzenleyici import (
-    AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz,
+    AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz, tablolar_ve_degerler,
 )
 from heatmap.ayarlar import ORNEK_DOSYA, UYARILAR, ayarlari_yukle
 from heatmap.dedektorler.kamera import KameraDedektoru
@@ -61,6 +63,12 @@ class TopluKarar(BaseModel):
     deger: str = Field(min_length=1, max_length=2000)
     hukum: Literal["ders", "ders_degil"]
     ogren: bool = True   # Kalıcı kural da oluşturulsun (aynı başlık/uygulama bir dahaki sefere tanınsın)
+
+
+class TahminTopluUygulaIstegi(BaseModel):
+    """Yüksek güvenli tahminleri tek seferlik toplu uygulama isteği."""
+    esik_yuzde: int = Field(default=90, ge=50, le=99)
+    imza: str = Field(min_length=1, max_length=128)
 
 
 class KameraIstegi(BaseModel):
@@ -203,9 +211,10 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/ayarlar")
     def ayarlari_getir():
-        """Arayüzden düzenlenebilen ayarlar (gruplar, alanlar, şu anki değerler)."""
+        """Arayüzden düzenlenebilen ayarlar (gruplar, tablolar, alanlar, şu anki değerler)."""
         return {
             "gruplar": alanlar_ve_degerler(ortam.ayarlar),
+            "tablolar": tablolar_ve_degerler(ortam.ayarlar),
             "kaydedilebilir": ayar_dosyasi is not None,
             "uyarilar": ortam.ayarlar.get(UYARILAR, []),
         }
@@ -508,6 +517,96 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             depo.kural_ekle("baslik" if istek.tur == "baslik" else "surec", istek.deger, istek.hukum)
         modeli_guncelle()
         return {"tamam": True, "duzeltilen": sayi}
+
+    def _tahmin_adaylari(esik_yuzde: int) -> dict:
+        """Verilen güven eşiğini geçen bekleyen tarayıcı başlıklarını ve durum imzasını hesaplar."""
+        bekleyenler = depo.karar_bekleyenler()
+        tahmin_etkin = tahminci is not None and ortam.ayarlar.get("tahmin", {}).get("etkin", True)
+        esik = esik_yuzde / 100.0
+        adaylar: list[dict] = []
+        gorulen_baslik: set[str] = set()
+        ham_imza: list = []
+
+        for k in bekleyenler:
+            ham_imza.append([k["tur"], k["deger"].lower(), k["alan_adi"] or "", k["oturum_sayisi"], round(k["sure_sn"])])
+            if k["tur"] != "baslik" or not tahmin_etkin:
+                continue
+            kucuk = k["deger"].lower()
+            if kucuk in gorulen_baslik:
+                continue
+            t = tahminci.tahmin_et(k["deger"], k["alan_adi"] or "")
+            if t and t["olasilik"] >= esik:
+                gorulen_baslik.add(kucuk)
+                ad, _ = ortam.adlandirici.etiket({"kaynak": "baslik", "baslik": k["deger"], "alan_adi": k["alan_adi"]})
+                adaylar.append({
+                    "deger": k["deger"],
+                    "ad": ad,
+                    "alan_adi": k["alan_adi"] or "",
+                    "hukum": t["hukum"],
+                    "olasilik": t["olasilik"],
+                    "oturum_sayisi": k["oturum_sayisi"],
+                    "sure_sn": round(k["sure_sn"]),
+                })
+
+        # Çift sayımı önlemek için aynı başlığın diğer alan adı satırlarının oturum sayılarını topla
+        baslik_oturumlari: dict[str, tuple[int, int]] = {}
+        for k in bekleyenler:
+            if k["tur"] == "baslik":
+                kucuk = k["deger"].lower()
+                onceki_sayi, onceki_sure = baslik_oturumlari.get(kucuk, (0, 0))
+                baslik_oturumlari[kucuk] = (onceki_sayi + k["oturum_sayisi"], onceki_sure + round(k["sure_sn"]))
+        for a in adaylar:
+            toplam_sayi, toplam_sure = baslik_oturumlari.get(a["deger"].lower(), (a["oturum_sayisi"], a["sure_sn"]))
+            a["oturum_sayisi"] = toplam_sayi
+            a["sure_sn"] = toplam_sure
+
+        imza_verisi = {
+            "esik": esik_yuzde,
+            "bekleyenler": ham_imza,
+            "adaylar": [(a["deger"].lower(), a["hukum"], a["olasilik"]) for a in adaylar],
+        }
+        imza = hashlib.sha256(json.dumps(imza_verisi, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+        return {
+            "esik_yuzde": esik_yuzde,
+            "imza": imza,
+            "baslik_sayisi": len(adaylar),
+            "oturum_sayisi": sum(a["oturum_sayisi"] for a in adaylar),
+            "toplam_sure_sn": sum(a["sure_sn"] for a in adaylar),
+            "ders_baslik_sayisi": sum(1 for a in adaylar if a["hukum"] == "ders"),
+            "ders_degil_baslik_sayisi": sum(1 for a in adaylar if a["hukum"] == "ders_degil"),
+            "adaylar": adaylar,
+        }
+
+    @app.get("/api/karar-bekleyenler/tahmin-onizleme")
+    def tahmin_onizleme(esik_yuzde: int = Query(default=90, ge=50, le=99)):
+        """Yüksek güvenli tahminlerin toplu uygulanması öncesi etkilenecek kayıt özetini döndürür."""
+        veri = _tahmin_adaylari(esik_yuzde)
+        return {
+            "esik_yuzde": veri["esik_yuzde"],
+            "imza": veri["imza"],
+            "baslik_sayisi": veri["baslik_sayisi"],
+            "oturum_sayisi": veri["oturum_sayisi"],
+            "toplam_sure_sn": veri["toplam_sure_sn"],
+            "ders_baslik_sayisi": veri["ders_baslik_sayisi"],
+            "ders_degil_baslik_sayisi": veri["ders_degil_baslik_sayisi"],
+            "ornekler": veri["adaylar"][:5],
+        }
+
+    @app.post("/api/karar-bekleyenler/tahmin-uygula")
+    def tahmin_toplu_uygula(istek: TahminTopluUygulaIstegi):
+        """Eşiği geçen tahminleri TEK SEFERLİK uygular (kalıcı kural eklemez).
+
+        Önizleme ile uygulama arasında bekleyenler listesi değiştiyse 409 Conflict döndürür.
+        """
+        veri = _tahmin_adaylari(istek.esik_yuzde)
+        if veri["imza"] != istek.imza:
+            raise HTTPException(409, "Bekleyenler listesi değişti; lütfen önizlemeyi yeniden aç.")
+        duzeltilen = 0
+        for a in veri["adaylar"]:
+            duzeltilen += depo.benzerleri_duzelt({"kaynak": "baslik", "baslik": a["deger"]}, a["hukum"])
+        if veri["adaylar"]:
+            modeli_guncelle()
+        return {"tamam": True, "baslik_sayisi": veri["baslik_sayisi"], "duzeltilen": duzeltilen}
 
     @app.get("/api/kurallar")
     def kurallar():

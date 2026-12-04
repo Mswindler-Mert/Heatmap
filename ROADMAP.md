@@ -121,9 +121,9 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
 3. ✅ **İsteğe Bağlı Kayan Mini Masaüstü Sayacı + Hedef Bildirimleri:**
    - Her zaman üstte duran, sürüklenebilir, yarı saydam mini sayaç penceresi (`heatmap/mini_sayac.py`, tepsi menüsü ve arayüz sol menüsünden istenilen zaman aç/kapat; dahili odak kronometresi; tıklamak sayacı kesmez).
    - Günlük hedefe ulaşınca ve akşam zinciri kurtarmaya az kalınca sessiz Windows bildirimi (`heatmap/bildirim.py`).
-4. 🔲 **Karar Bekleyenler Hızlı Temizlik & Ayarlar Tablo Düzenleyici:**
-   - Tahminleri tek seferlik toplu uygulama düğmesi ve klavye kısayolları (`C`/`D`).
-   - `[adlar]`, `[siteler]`, `[kategoriler]` tablolarını da Ayarlar sayfasından düzenlemek.
+4. ✅ **Karar Bekleyenler Hızlı Temizlik & Ayarlar Tablo Düzenleyici:**
+   - Tahminleri tek seferlik toplu uygulama (seçilebilir eşik, önizleme + satır içi onay, çakışma kontrolü) ve klavye kısayolları (`↑`/`↓`, `C`/`D`).
+   - `[adlar]`, `[siteler]`, `[kategoriler]` tablolarını da Ayarlar sayfasından düzenlemek (yorumları koruyarak ve yeniden başlatmadan).
 5. 🔲 **Ders / Proje Bazlı Takip:** VS Code proje adını yakalama + hızlı ders/proje etiketi ve dökümü.
 6. 🔲 **Brave/Chrome eklentisi:** Gerçek tarayıcıda kurulum ve doğrulama (kullanıcının katılımıyla).
 7. 🔲 **Kamera modülü:** Güvenlik/gizlilik doğrulamasıyla gerçek kamerayla ilk çalıştırma ve açı doğrulaması (kullanıcının katılımıyla).

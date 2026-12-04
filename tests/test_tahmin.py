@@ -162,6 +162,66 @@ class TahminciTesti(unittest.TestCase):
         with TestClient(app, base_url="http://127.0.0.1") as istemci:
             self.assertIsNone(istemci.get("/api/karar-bekleyenler").json()[0]["oneri"])
 
+    def test_tahmin_toplu_onizleme_ve_tek_seferlik_uygulama(self):
+        self.doldur()
+        # Yüksek güvenli çalışma ve çalışma dışı başlıklar + düşük/belirsiz bir başlık
+        self.oturum("Neso Academy Deadlock", BELIRSIZ)
+        self.oturum("Neso Academy Deadlock", BELIRSIZ)
+        self.oturum("Valorant Clutch Highlights", BELIRSIZ)
+        self.oturum("Tamamen Yabanci Baslik", BELIRSIZ)
+
+        t = Tahminci(self.depo)
+        t.yeniden_egit()
+        ayar = {"genel": {"tarama_araligi_sn": 1}, "tahmin": {"etkin": True}}
+        app = uygulama_olustur(Takipci(ayar, self.depo, [], KararMotoru(5, 15)), self.depo, ayar, tahminci=t)
+        with TestClient(app, base_url="http://127.0.0.1") as istemci:
+            kurallar_once = istemci.get("/api/kurallar").json()
+
+            onizleme = istemci.get("/api/karar-bekleyenler/tahmin-onizleme?esik_yuzde=70").json()
+            self.assertEqual(onizleme["baslik_sayisi"], 2)
+            self.assertEqual(onizleme["oturum_sayisi"], 3)
+            self.assertEqual(onizleme["ders_baslik_sayisi"], 1)
+            self.assertEqual(onizleme["ders_degil_baslik_sayisi"], 1)
+
+            # Başlıksız istek reddedilir
+            self.assertEqual(
+                istemci.post("/api/karar-bekleyenler/tahmin-uygula",
+                             json={"esik_yuzde": 70, "imza": onizleme["imza"]}).status_code,
+                403,
+            )
+
+            uygula = istemci.post("/api/karar-bekleyenler/tahmin-uygula", headers=BASLIK,
+                                  json={"esik_yuzde": 70, "imza": onizleme["imza"]})
+            self.assertEqual(uygula.status_code, 200)
+            self.assertEqual(uygula.json()["baslik_sayisi"], 2)
+            self.assertEqual(uygula.json()["duzeltilen"], 3)
+
+            # Kalıcı kural eklenmemeli (tek seferlik)
+            self.assertEqual(istemci.get("/api/kurallar").json(), kurallar_once)
+            # Yalnızca tahmini olmayan başlık beklemeli
+            kalan = istemci.get("/api/karar-bekleyenler").json()
+            self.assertEqual([k["deger"] for k in kalan], ["Tamamen Yabanci Baslik"])
+
+    def test_tahmin_toplu_liste_degisince_409(self):
+        self.doldur()
+        self.oturum("Neso Academy Deadlock", BELIRSIZ)
+        t = Tahminci(self.depo)
+        t.yeniden_egit()
+        ayar = {"genel": {"tarama_araligi_sn": 1}, "tahmin": {"etkin": True}}
+        app = uygulama_olustur(Takipci(ayar, self.depo, [], KararMotoru(5, 15)), self.depo, ayar, tahminci=t)
+        with TestClient(app, base_url="http://127.0.0.1") as istemci:
+            onizleme = istemci.get("/api/karar-bekleyenler/tahmin-onizleme?esik_yuzde=70").json()
+            self.assertEqual(onizleme["baslik_sayisi"], 1)
+
+            # Önizlemeden sonra yeni bir belirsiz oturum eklenir -> liste değişti
+            self.oturum("Neso Academy Deadlock", BELIRSIZ)
+
+            uygula = istemci.post("/api/karar-bekleyenler/tahmin-uygula", headers=BASLIK,
+                                  json={"esik_yuzde": 70, "imza": onizleme["imza"]})
+            self.assertEqual(uygula.status_code, 409)
+            # Hiçbir oturum değiştirilmedi
+            self.assertEqual(istemci.get("/api/karar-bekleyenler").json()[0]["oturum_sayisi"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
