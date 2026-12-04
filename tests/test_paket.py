@@ -22,10 +22,13 @@ class PaketYollariTesti(unittest.TestCase):
         self.assertTrue((kaynak / "config" / "config.ornek.toml").exists())
 
     def test_paketliyken_veriler_exe_yaninda_kaynaklar_paket_icinde(self):
-        kaynak, kok = kok_klasorleri(donmus=True, exe=r"C:\Programlar\Heatmap\Heatmap.exe",
-                                     paket_ici=r"C:\Temp\_MEI12345")
-        self.assertEqual(kok, Path(r"C:\Programlar\Heatmap"))
-        self.assertEqual(kaynak, Path(r"C:\Temp\_MEI12345"))
+        with tempfile.TemporaryDirectory() as gecici:
+            kok_beklenen = Path(gecici).resolve()
+            paket_beklenen = (kok_beklenen / "_MEI12345").resolve()
+            kaynak, kok = kok_klasorleri(donmus=True, exe=str(kok_beklenen / "Heatmap.exe"),
+                                         paket_ici=str(paket_beklenen))
+            self.assertEqual(kok, kok_beklenen)
+            self.assertEqual(kaynak, paket_beklenen)
 
     def test_paketliyken_kamera_kendini_tekrar_calistirmaz(self):
         # Ayrı Python ortamı yoksa .exe'nin kendisiyle işçi başlatılmamalı (program ikinci kez açılırdı)
