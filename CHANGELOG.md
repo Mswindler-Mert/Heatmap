@@ -4,6 +4,14 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayımlanmamış
 
+- **Ders / Proje bazlı takip (şema v6):**
+  - VS Code, Antigravity, Cursor, Windsurf, JetBrains ve Visual Studio başlıklarından açık
+    proje/klasör adını kendiliğinden yakalama (`heatmap/proje.py`).
+  - Web arayüzünün üstünde ve kayan mini sayaçta (`🏷`) tek tıkla aktif ders/proje seçici;
+    manuel etiket açıkken `bosta` dışındaki tüm oturumlara (deftere çalışma/kamera dahil)
+    yazılır, kapalıyken otomatik IDE projesi kullanılır.
+  - Oturumlar sekmesinden geçmiş oturumların etiketini sonradan düzenleyebilme ve Özet
+    sekmesinde gün/hafta/ay bazında Ders & Proje dağılımı.
 - **Karar Bekleyenler hızlı temizlik:** `↑`/`↓` ile satır seçip `C` (Çalışmaydı) ve `D` (Çalışma değildi)
   tuşlarıyla hızlı karar verme; seçilebilir güven eşiğiyle (%70–%95) tahminleri önizlemeli ve onaylı
   olarak tek seferlik toplu uygulama (kalıcı kural eklemez).

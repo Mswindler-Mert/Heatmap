@@ -8,13 +8,15 @@ Arka planda (ayrı bir thread'de) saniyede bir şunları yapar:
     5. Arayüzün göstereceği "şu anki durum" özetini günceller
 """
 
+from dataclasses import replace
 import threading
 import time
 from datetime import date, datetime
 
 from heatmap.depo import Depo, gun_araligi
-from heatmap.motor import KararMotoru, anlik_karar
-from heatmap.sinyal import DERS, FIKRIM_YOK, Dedektor, Sinyal
+from heatmap.motor import Durum, KararMotoru, anlik_karar
+from heatmap.proje import proje_ayristir, proje_temizle
+from heatmap.sinyal import DERS, DEVAM, FIKRIM_YOK, Dedektor, Sinyal
 
 # İki tarama arasında bundan uzun boşluk varsa bilgisayar uyumuş demektir.
 UYKU_ESIGI_SN = 30
@@ -31,6 +33,7 @@ class Takipci:
         self.motor = motor
 
         self.duraklatildi = False
+        self._aktif_proje: str | None = None
         self._oturum_id = None          # Şu an açık olan oturumun veritabanı numarası
         self._oturum_baslangic = None
         self._son_kayit = 0.0           # Açık oturumun veritabanına yazılmış son bitiş anı
@@ -81,6 +84,59 @@ class Takipci:
             self.motor.baslatma_sn = ayarlar["tolerans"]["baslatma_sn"]
             self.motor.durdurma_sn = ayarlar["tolerans"]["durdurma_sn"]
 
+    def _proje_coz(self, durum: Durum) -> tuple[str, str]:
+        """(proje_adi, kaynak_turu) döndürür: manuel > otomatik IDE; bosta hariç."""
+        if durum.kaynak == "bosta":
+            return "", ""
+        if self._aktif_proje:
+            return self._aktif_proje, "manuel"
+        if durum.kaynak == "pencere":
+            otomatik = proje_ayristir(durum.uygulama, durum.baslik)
+            if otomatik:
+                return otomatik, "otomatik"
+        return "", ""
+
+    @staticmethod
+    def _baglama_proje_ekle(durum: Durum, proje: str) -> Durum:
+        temel = durum.baglam.split("|proje:", 1)[0]
+        baglam = f"{temel}|proje:{proje}" if proje else temel
+        return replace(durum, baglam=baglam, proje=proje)
+
+    def aktif_proje(self) -> str | None:
+        with self._kilit:
+            return self._aktif_proje
+
+    def aktif_projeyi_ayarla(self, proje: str | None, simdi: float) -> str | None:
+        """Manuel ders/proje etiketini açar/değiştirir/kapatır; açık oturumu `simdi` anında böler."""
+        with self._kilit:
+            temiz = proje_temizle(proje)
+            if temiz == self._aktif_proje:
+                return self._aktif_proje
+            self._aktif_proje = temiz
+
+            if not self.duraklatildi and self._oturum_id is not None and self.motor.mevcut is not None:
+                mevcut = self.motor.mevcut
+                yeni_proje, yeni_kaynak = self._proje_coz(mevcut)
+                if yeni_proje != mevcut.proje:
+                    gecis_zamani = max(simdi, self._oturum_baslangic or simdi)
+                    self._oturumu_kapat(gecis_zamani)
+                    yeni_durum = self._baglama_proje_ekle(mevcut, yeni_proje)
+                    self.motor.durumu_degistir(yeni_durum, gecis_zamani)
+                    self._oturum_id = self.depo.oturum_baslat(yeni_durum, gecis_zamani)
+                    self._oturum_baslangic = gecis_zamani
+                    self._son_kayit = gecis_zamani
+                    if self._goruntu:
+                        self._goruntu["proje"] = yeni_durum.proje
+                        self._goruntu["proje_kaynagi"] = yeni_kaynak
+                        self._goruntu["oturum_id"] = self._oturum_id
+                        self._goruntu["oturum_baslangic"] = datetime.fromtimestamp(
+                            self._oturum_baslangic
+                        ).isoformat(timespec="seconds")
+                        self._goruntu["oturum_suresi_sn"] = 0
+                        if "anlik" in self._goruntu:
+                            self._goruntu["anlik"]["proje"] = yeni_durum.proje
+            return self._aktif_proje
+
     def _dongu(self) -> None:
         # wait(): aralık kadar bekler; durdur() çağrılırsa beklemeyi kesip True döner.
         while not self._dur.wait(self.aralik_sn):
@@ -113,8 +169,11 @@ class Takipci:
                     # Bozuk bir modül diğerlerini etkilemesin.
                     sinyaller[dedektor.ad] = Sinyal(dedektor.ad, FIKRIM_YOK, f"Modül hatası: {hata}")
 
-            # 2) ve 3) Karar
+            # 2) ve 3) Karar + aktif ders/proje etiketi
             anlik = anlik_karar(sinyaller)
+            if anlik.hukum != DEVAM:
+                etkin_proje, _ = self._proje_coz(anlik)
+                anlik = self._baglama_proje_ekle(anlik, etkin_proje)
             gecis = self.motor.guncelle(anlik, simdi)
 
             # 4) Durum değiştiyse veritabanını güncelle
@@ -134,6 +193,14 @@ class Takipci:
                 # Program açılır açılmaz yok sayılan bir sekmeye bakılıyor: henüz durum yok.
                 self._goruntu = {}
                 return
+            proje_kaynagi = ""
+            if mevcut.proje:
+                proje_kaynagi = (
+                    "manuel"
+                    if self._aktif_proje and mevcut.proje == self._aktif_proje and mevcut.kaynak != "bosta"
+                    else "otomatik"
+                )
+            anlik_proje = mevcut.proje if anlik.hukum == DEVAM else anlik.proje
             self._goruntu = {
                 "hukum": mevcut.hukum,
                 "kaynak": mevcut.kaynak,
@@ -141,6 +208,8 @@ class Takipci:
                 "uygulama": mevcut.uygulama,
                 "baslik": mevcut.baslik,
                 "alan_adi": mevcut.alan_adi,
+                "proje": mevcut.proje,
+                "proje_kaynagi": proje_kaynagi,
                 "oturum_id": self._oturum_id,
                 "oturum_baslangic": datetime.fromtimestamp(self._oturum_baslangic).isoformat(timespec="seconds"),
                 "oturum_suresi_sn": round(simdi - self._oturum_baslangic),
@@ -149,6 +218,7 @@ class Takipci:
                     "uygulama": anlik.uygulama,
                     "baslik": anlik.baslik,
                     "aciklama": anlik.aciklama,
+                    "proje": anlik_proje,
                 },
                 "bekleyen_gecis": self.motor.bekleyen(anlik, simdi),
                 "sinyaller": [
@@ -174,6 +244,7 @@ class Takipci:
             # Veritabanına henüz yazılmamış son birkaç saniye (sayaç akıcı görünsün diye).
             yazilmamis = (self._son_tik - self._son_kayit) if calisiyor else 0.0
             duraklatildi = self.duraklatildi
+            aktif_manuel = self._aktif_proje
 
         bas, bit = gun_araligi(date.today())
         bugun = self.depo.ders_suresi(bas, bit) + yazilmamis
@@ -181,5 +252,6 @@ class Takipci:
             "duraklatildi": duraklatildi,
             "calisiyor": calisiyor,          # Sayaç şu an ilerliyor mu?
             "bugun_ders_sn": round(bugun),
+            "aktif_manuel_proje": aktif_manuel or "",
             **goruntu,
         }

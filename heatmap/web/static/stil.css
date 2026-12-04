@@ -1310,6 +1310,102 @@ kbd {
   margin-top: 12px;
 }
 
+/* ================= Ders / Proje Bazlı Takip ================= */
+.proje-cubuk {
+  padding: 13px 18px;
+  margin-bottom: 18px;
+  background: var(--kart);
+}
+.proje-cubuk-ust {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.proje-cubuk-sol { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.proje-cubuk input[type="text"] { width: 240px; max-width: 100%; padding: 5px 10px; font-size: 12.5px; }
+
+.proje-rozet {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font: 700 11.5px var(--mono);
+  background: var(--kart-ic);
+  color: var(--yazi);
+  border: 1.5px solid var(--cizgi);
+  white-space: nowrap;
+}
+.proje-rozet.manuel {
+  background: var(--turuncu);
+  color: var(--kart);
+}
+.proje-rozet.otomatik {
+  background: var(--yesil);
+  color: var(--kart);
+}
+.proje-rozet.kucuk { padding: 2px 8px; font-size: 11px; }
+.proje-rozet[hidden] { display: none; }
+
+.proje-etiketleri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px dashed var(--cizgi-ince);
+}
+.proje-etiketleri:empty { display: none; }
+
+.proje-cip {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--cizgi);
+  border-radius: 999px;
+  background: var(--kart-ic);
+  box-shadow: var(--golge-kucuk);
+  overflow: hidden;
+  transition: transform .1s, box-shadow .1s;
+}
+.proje-cip:hover { transform: translate(-1px, -1px); }
+.proje-cip.aktif {
+  background: var(--yesil);
+  color: var(--kart);
+}
+.proje-cip-sec {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: 700 12px inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.proje-cip-sil {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--cizgi-ince);
+  color: inherit;
+  opacity: .75;
+  font: 700 12px var(--mono);
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.proje-cip-sil:hover { opacity: 1; color: var(--kirmizi); }
+
+.oturum-proje-duzenle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.oturum-proje-duzenle input[type="text"] {
+  width: 155px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
 /* ================= Duyarlı (Dar ekran) ================= */
 @media (max-width: 980px) {
   .kabuk { grid-template-columns: 1fr; }

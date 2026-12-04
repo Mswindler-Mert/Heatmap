@@ -237,6 +237,17 @@ async function durumuYenile() {
   $("algilanan-baslik").textContent = anlik.baslik || "";
   $("algilanan-aciklama").textContent = anlik.aciklama || "";
 
+  const algilananProje = $("algilanan-proje");
+  if (d.proje) {
+    algilananProje.hidden = false;
+    algilananProje.className = `proje-rozet kucuk ${d.proje_kaynagi || ""}`.trim();
+    algilananProje.textContent = d.proje_kaynagi === "manuel" ? `Manuel: ${d.proje}` : `Otomatik: ${d.proje}`;
+  } else {
+    algilananProje.hidden = true;
+    algilananProje.textContent = "";
+  }
+  projeRozetiniGuncelle(d.aktif_manuel_proje || "", d.proje || "", d.proje_kaynagi || "");
+
   const liste = $("sinyaller");
   liste.replaceChildren();
   for (const s of d.sinyaller || []) {
@@ -689,22 +700,93 @@ async function kartiKopyala() {
   }
 }
 
-// ---------- Süre nereden geldi? (renk kodlu uygulama dökümü) ----------
+// ---------- Ders / Proje Bazlı Takip ----------
 
-async function dokumuYenile() {
-  const bugun = new Date();
-  let ilk = bugun;
-  if ($("dokum-aralik").value === "hafta") {
-    ilk = new Date(bugun);
-    ilk.setDate(bugun.getDate() - ((bugun.getDay() + 6) % 7));
+let kayitliProjeEtiketleri = [];
+
+function projeRozetiniGuncelle(aktifManuel, algilanan, kaynak) {
+  const rozetEl = $("proje-durum-rozet");
+  const kapatDugme = $("proje-kapat");
+  if (aktifManuel) {
+    rozetEl.className = "proje-rozet manuel";
+    rozetEl.textContent = `Manuel aktif: ${aktifManuel}`;
+    kapatDugme.hidden = false;
+  } else if (algilanan && kaynak === "otomatik") {
+    rozetEl.className = "proje-rozet otomatik";
+    rozetEl.textContent = `Otomatik (IDE): ${algilanan}`;
+    kapatDugme.hidden = true;
+  } else {
+    rozetEl.className = "proje-rozet";
+    rozetEl.textContent = "Otomatik (IDE)";
+    kapatDugme.hidden = true;
   }
-  const gruplama = $("dokum-gruplama").value;
-  const d = await api(`/api/dokum?baslangic=${tarihMetni(ilk)}&bitis=${tarihMetni(bugun)}&gruplama=${gruplama}`);
+}
 
-  const kutu = $("dokum");
+function projeVerisiniCiz(p) {
+  kayitliProjeEtiketleri = p.etiketler || [];
+  projeRozetiniGuncelle(p.aktif_proje || "", p.algilanan_proje || "", p.proje_kaynagi || "");
+
+  const datalist = $("proje-secenekleri");
+  datalist.replaceChildren(...kayitliProjeEtiketleri.map((ad) => {
+    const secenek = el("option");
+    secenek.value = ad;
+    return secenek;
+  }));
+
+  const kutu = $("proje-etiketleri");
+  kutu.replaceChildren();
+  for (const ad of kayitliProjeEtiketleri) {
+    const aktifMi = p.aktif_proje && p.aktif_proje.toLowerCase() === ad.toLowerCase();
+    const cip = el("div", aktifMi ? "proje-cip aktif" : "proje-cip");
+    const sec = el("button", "proje-cip-sec", ad);
+    sec.type = "button";
+    sec.title = aktifMi ? "Tıklayınca manuel etiketi kapatıp otomatiğe döner" : `'${ad}' etiketini aktif et`;
+    sec.addEventListener("click", () => projeSec(aktifMi ? null : ad));
+
+    const sil = el("button", "proje-cip-sil", "×");
+    sil.type = "button";
+    sil.title = `'${ad}' etiketini hızlı listeden kaldır`;
+    sil.setAttribute("aria-label", `${ad} etiketini sil`);
+    sil.addEventListener("click", (olay) => {
+      olay.stopPropagation();
+      projeEtiketiSil(ad);
+    });
+    cip.append(sec, sil);
+    kutu.append(cip);
+  }
+}
+
+async function projeDurumuYenile() {
+  const p = await api("/api/proje");
+  projeVerisiniCiz(p);
+}
+
+async function projeSec(ad) {
+  const p = await apiGonder("/api/proje", "POST", { proje: ad, kaydet: true });
+  projeVerisiniCiz(p);
+  await Promise.all([durumuYenile(), projeDokumunuYenile(), dokumuYenile(), oturumlariYenile(true)]);
+}
+
+async function projeEtiketiSil(ad) {
+  await apiGonder(`/api/proje/etiketler/${encodeURIComponent(ad)}`, "DELETE");
+  await projeDurumuYenile();
+}
+
+function aralikTarihleri(aralik) {
+  const bugun = new Date();
+  let ilk = new Date(bugun);
+  if (aralik === "hafta") {
+    ilk.setDate(bugun.getDate() - ((bugun.getDay() + 6) % 7));
+  } else if (aralik === "ay") {
+    ilk = new Date(bugun.getFullYear(), bugun.getMonth(), 1);
+  }
+  return [tarihMetni(ilk), tarihMetni(bugun)];
+}
+
+function dokumListesiniCiz(kutu, d, bosMetin) {
   kutu.replaceChildren();
   if (!d.uygulamalar.length) {
-    kutu.append(el("div", "bos", "Bu aralıkta sayılan çalışma süresi henüz yok."));
+    kutu.append(el("div", "bos", bosMetin));
     return;
   }
   const enUzun = d.uygulamalar[0].sure_sn || 1;
@@ -712,7 +794,8 @@ async function dokumuYenile() {
     const satir = el("div", "dokum-satir");
     const ad = el("span", "ad", u.ad);
     ad.title = u.tur === "kategori" ? `${u.ad}: ${u.icerik.join(", ")}`
-      : u.tur === "site" ? `${u.ad} (web sitesi)` : u.ad;
+      : u.tur === "site" ? `${u.ad} (web sitesi)`
+      : u.tur === "proje" ? `${u.ad} (ders / proje)` : u.ad;
     const ray = el("div", "ray");
     const dolgu = el("div", `dolgu renk-${i % 6}`);
     dolgu.style.width = `${(u.sure_sn / enUzun) * 100}%`;
@@ -720,6 +803,21 @@ async function dokumuYenile() {
     satir.append(ad, ray, el("span", "deger soluk", `${sureBicimi(u.sure_sn)} · %${Math.round(u.oran * 100)}`));
     kutu.append(satir);
   });
+}
+
+// ---------- Süre nereden geldi? (renk kodlu uygulama dökümü) ----------
+
+async function dokumuYenile() {
+  const [ilk, son] = aralikTarihleri($("dokum-aralik").value);
+  const gruplama = $("dokum-gruplama").value;
+  const d = await api(`/api/dokum?baslangic=${ilk}&bitis=${son}&gruplama=${gruplama}`);
+  dokumListesiniCiz($("dokum"), d, "Bu aralıkta sayılan çalışma süresi henüz yok.");
+}
+
+async function projeDokumunuYenile() {
+  const [ilk, son] = aralikTarihleri($("proje-dokum-aralik").value);
+  const d = await api(`/api/dokum?baslangic=${ilk}&bitis=${son}&gruplama=proje`);
+  dokumListesiniCiz($("proje-dokum"), d, "Bu aralıkta kayıtlı ders veya proje süresi yok.");
 }
 
 // ---------- 3) Oturumlar ve zaman çizelgesi ----------
@@ -826,6 +924,7 @@ function oturumSatiri(o) {
   const ust = el("div", "ust-satir");
   ust.append(rozet(o.etkin_hukum), el("span", "ad", o.uygulama || KAYNAK_ADI[o.kaynak] || ""));
   if (o.alan_adi) ust.append(el("span", "soluk", o.alan_adi));
+  if (o.proje) ust.append(el("span", "proje-rozet kucuk", o.proje));
   if (o.duzeltme) {
     ust.append(el("span", "soluk", "(sen düzelttin)"));
     const geriAl = el("button", "dugme kucuk", "Geri al");
@@ -883,6 +982,34 @@ function oturumSatiri(o) {
   };
   dersti.addEventListener("click", () => gonder("ders"));
   degildi.addEventListener("click", () => gonder("ders_degil"));
+
+  // Geçmiş oturumun ders/proje etiketini sonradan düzenleme
+  const projeKutu = el("div", "oturum-proje-duzenle");
+  const projeGirdi = el("input");
+  projeGirdi.type = "text";
+  projeGirdi.maxLength = 120;
+  projeGirdi.setAttribute("list", "proje-secenekleri");
+  projeGirdi.value = o.proje || "";
+  projeGirdi.placeholder = "ders/proje etiketi";
+  const projeKaydet = el("button", "dugme kucuk", "Etiketi kaydet");
+  projeKaydet.type = "button";
+  projeKaydet.addEventListener("click", async () => {
+    projeKaydet.disabled = true;
+    await apiGonder(`/api/oturumlar/${o.id}/proje`, "POST", { proje: projeGirdi.value || null, listeye_ekle: true });
+    await Promise.all([projeDurumuYenile(), projeDokumunuYenile(), dokumuYenile(), oturumlariYenile(true)]);
+  });
+  projeKutu.append(projeGirdi, projeKaydet);
+  if (o.proje) {
+    const projeTemizle = el("button", "dugme kucuk", "Temizle");
+    projeTemizle.type = "button";
+    projeTemizle.addEventListener("click", async () => {
+      projeTemizle.disabled = true;
+      await apiGonder(`/api/oturumlar/${o.id}/proje`, "POST", { proje: null, listeye_ekle: false });
+      await Promise.all([projeDokumunuYenile(), dokumuYenile(), oturumlariYenile(true)]);
+    });
+    projeKutu.append(projeTemizle);
+  }
+  islemler.append(projeKutu);
 
   satir.append(zaman, bilgi, islemler);
   return satir;
@@ -1123,11 +1250,13 @@ async function hepsiniYenile(zorla) {
   try {
     await Promise.all([
       durumuYenile(),
+      projeDurumuYenile(),
       haftayiYenile(),
       zinciriYenile(),
       verimliSaatleriYenile(),
       isiHaritasiniYenile(),
       dokumuYenile(),
+      projeDokumunuYenile(),
       oturumlariYenile(zorla),
       bekleyenleriYenile(),
       kurallariYenile(),
@@ -1157,6 +1286,23 @@ $("bugun-dugme").addEventListener("click", () => {
 
 $("dokum-aralik").addEventListener("change", dokumuYenile);
 $("dokum-gruplama").addEventListener("change", dokumuYenile);
+$("proje-dokum-aralik").addEventListener("change", projeDokumunuYenile);
+$("proje-ekle-dugme").addEventListener("click", async () => {
+  const ad = $("proje-yeni-ad").value.trim();
+  if (!ad) return;
+  $("proje-yeni-ad").value = "";
+  await projeSec(ad);
+});
+$("proje-yeni-ad").addEventListener("keydown", async (olay) => {
+  if (olay.key === "Enter") {
+    olay.preventDefault();
+    const ad = $("proje-yeni-ad").value.trim();
+    if (!ad) return;
+    $("proje-yeni-ad").value = "";
+    await projeSec(ad);
+  }
+});
+$("proje-kapat").addEventListener("click", () => projeSec(null));
 $("saatler-aralik").addEventListener("change", verimliSaatleriYenile);
 $("zincir-otomatik").addEventListener("change", async (olay) => {
   const istenen = olay.target.checked;

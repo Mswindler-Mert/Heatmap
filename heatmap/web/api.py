@@ -7,6 +7,7 @@ Otomatik API dokümantasyonu: http://127.0.0.1:8765/api/docs
 
 import hashlib
 import json
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from collections.abc import Callable
@@ -29,6 +30,7 @@ from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo, gun_araligi
 from heatmap.kart import kart_ciz, kart_verisi
 from heatmap.ozet import GUN_ADLARI, Adlandirici, isi_haritasi, seri_hesapla, verimli_saatler, zaman_cizelgesi
+from heatmap.proje import PROJE_EN_UZUN, proje_temizle
 from heatmap.takipci import Takipci
 from heatmap.zincir import halka_tak_dogrula, zincir_durumu
 
@@ -100,6 +102,18 @@ class MiniSayacIstegi(BaseModel):
     acik: bool
 
 
+class ProjeSecimIstegi(BaseModel):
+    """Aktif manuel ders/proje etiketini seçme veya kapatma (null/boş = otomatik IDE modu)."""
+    proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
+    kaydet: bool = True
+
+
+class OturumProjeIstegi(BaseModel):
+    """Geçmiş bir oturumun ders/proje etiketini sonradan güncelleme (null/boş = kaldır)."""
+    proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
+    listeye_ekle: bool = True
+
+
 def _saat(epoch: float) -> str:
     """Epoch saniyesini okunur ISO metnine çevirir: 2026-11-16T14:05:00"""
     return datetime.fromtimestamp(epoch).isoformat(timespec="seconds")
@@ -120,6 +134,7 @@ def _oturum_json(oturum: dict, acik_oturum_id) -> dict:
         "baslik": oturum["baslik"],
         "suruyor": oturum["id"] == acik_oturum_id,
         "alan_adi": oturum.get("alan_adi") or "",  # eklenti kuruluysa site adı
+        "proje": oturum.get("proje") or "",
     }
 
 
@@ -303,11 +318,11 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/dokum")
     def dokum(baslangic: date | None = None, bitis: date | None = None,
-              gruplama: Literal["uygulama", "kategori"] = "uygulama"):
-        """Çalışma süresinin uygulamalara/sitelere (ya da kategorilere) dağılımı.
+              gruplama: Literal["uygulama", "kategori", "proje"] = "uygulama"):
+        """Çalışma süresinin uygulamalara/sitelere, kategorilere ya da ders/projelere dağılımı.
 
         Tarih verilmezse bugün; iki tarih de dahildir.
-        Örn: /api/dokum?baslangic=2026-11-16&bitis=2026-11-22&gruplama=kategori
+        Örn: /api/dokum?baslangic=2026-11-16&bitis=2026-11-22&gruplama=proje
         """
         ilk = baslangic or date.today()
         son = bitis or ilk
@@ -315,9 +330,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             raise HTTPException(400, "bitis, baslangic tarihinden önce olamaz")
         bas, _ = gun_araligi(ilk)
         _, bit = gun_araligi(son)
-        uygulamalar = depo.uygulama_dokumu(bas, bit, ortam.adlandirici.etiket)
-        if gruplama == "kategori":
-            uygulamalar = ortam.adlandirici.kategorilere_grupla(uygulamalar)
+        if gruplama == "proje":
+            uygulamalar = depo.proje_dokumu(bas, bit)
+        else:
+            uygulamalar = depo.uygulama_dokumu(bas, bit, ortam.adlandirici.etiket)
+            if gruplama == "kategori":
+                uygulamalar = ortam.adlandirici.kategorilere_grupla(uygulamalar)
         toplam = sum(u["sure_sn"] for u in uygulamalar)
         for u in uygulamalar:
             u["oran"] = round(u["sure_sn"] / toplam, 3) if toplam else 0  # 0-1 arası pay
@@ -612,6 +630,48 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def kurallar():
         """Düzeltmelerinden öğrenilen kurallar."""
         return depo.ogrenilen_kurallar()
+
+    def _proje_ozeti() -> dict:
+        d = takipci.durum()
+        return {
+            "aktif_proje": takipci.aktif_proje() or "",
+            "algilanan_proje": d.get("proje") or "",
+            "proje_kaynagi": d.get("proje_kaynagi") or "",
+            "etiketler": depo.proje_etiketleri(),
+        }
+
+    @app.get("/api/proje")
+    def proje_durumu():
+        """Aktif manuel ders/proje etiketi, IDE'den algılanan proje ve hızlı etiket listesi."""
+        return _proje_ozeti()
+
+    @app.post("/api/proje")
+    def proje_ayarla(istek: ProjeSecimIstegi):
+        """Aktif manuel ders/proje etiketini seçer, ekler ya da kapatır (boş = otomatik IDE)."""
+        temiz = proje_temizle(istek.proje)
+        if temiz and istek.kaydet:
+            temiz = depo.proje_etiketi_ekle(temiz)
+        takipci.aktif_projeyi_ayarla(temiz, time.time())
+        return _proje_ozeti()
+
+    @app.delete("/api/proje/etiketler/{ad}")
+    def proje_etiketi_sil(ad: str):
+        """Hızlı seçim listesinden bir ders/proje etiketini siler (geçmiş oturumları bozmaz)."""
+        if not depo.proje_etiketi_sil(ad):
+            raise HTTPException(404, "Etiket bulunamadı")
+        return {"tamam": True, "etiketler": depo.proje_etiketleri()}
+
+    @app.post("/api/oturumlar/{oturum_id}/proje")
+    def oturum_proje_guncelle_ucu(oturum_id: int, istek: OturumProjeIstegi):
+        """Geçmiş (veya süren) bir oturumun ders/proje etiketini sonradan değiştirir."""
+        oturum = depo.oturum_getir(oturum_id)
+        if oturum is None:
+            raise HTTPException(404, "Oturum bulunamadı")
+        temiz = proje_temizle(istek.proje)
+        if temiz and istek.listeye_ekle:
+            temiz = depo.proje_etiketi_ekle(temiz)
+        depo.oturum_proje_guncelle(oturum_id, temiz)
+        return {"tamam": True, "proje": temiz or ""}
 
     # ------------------------------------------------------------------
     #  Değiştiren uçlar

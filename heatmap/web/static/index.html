@@ -112,6 +112,24 @@
         <span class="soluk">Ayarlar sekmesinden veya tepsi menüsündeki "Ayar dosyasını aç" ile düzeltip Heatmap'i yeniden başlat.</span>
       </section>
 
+      <!-- Hızlı Ders / Proje Etiket Seçici (her sekmeden erişilebilir) -->
+      <section id="proje-cubuk" class="kart proje-cubuk" aria-label="Ders veya proje etiketi">
+        <div class="proje-cubuk-ust">
+          <div class="proje-cubuk-sol">
+            <span class="etiket">DERS / PROJE</span>
+            <span id="proje-durum-rozet" class="proje-rozet">Otomatik (IDE)</span>
+          </div>
+          <div class="araclar">
+            <input id="proje-yeni-ad" type="text" maxlength="120" list="proje-secenekleri"
+                   placeholder="Yeni ders veya proje (örn. Veri Yapıları)">
+            <datalist id="proje-secenekleri"></datalist>
+            <button id="proje-ekle-dugme" class="dugme kucuk vurgu" type="button">+ Başlat</button>
+            <button id="proje-kapat" class="dugme kucuk" type="button" hidden>✕ Otomatiğe dön</button>
+          </div>
+        </div>
+        <div id="proje-etiketleri" class="proje-etiketleri"></div>
+      </section>
+
       <!-- ================= 1) ÖZET SEKMESİ ================= -->
       <div id="sayfa-ozet" class="sayfa aktif">
         <div class="sayfa-ust">
@@ -138,6 +156,7 @@
               <div class="algilanan-satir">
                 <span class="etiket">ŞU AN</span>
                 <span id="algilanan-uygulama" class="uygulama">—</span>
+                <span id="algilanan-proje" class="proje-rozet kucuk" hidden></span>
               </div>
               <div id="algilanan-baslik" class="baslik-metin soluk"></div>
               <div id="algilanan-aciklama" class="soluk kucuk-yazi"></div>
@@ -254,16 +273,34 @@
                 <select id="dokum-gruplama" aria-label="Gruplama">
                   <option value="uygulama">Uygulama / site</option>
                   <option value="kategori">Kategori</option>
+                  <option value="proje">Ders / proje</option>
                 </select>
                 <select id="dokum-aralik" aria-label="Döküm aralığı">
                   <option value="bugun">Bugün</option>
                   <option value="hafta">Bu hafta</option>
+                  <option value="ay">Bu ay</option>
                 </select>
               </div>
             </div>
             <div id="dokum" class="dokum"></div>
           </section>
         </div>
+
+        <!-- Ders & Proje dağılımı (gün / hafta / ay) -->
+        <section class="kart" id="proje-dokum-kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Ders &amp; Proje Dağılımı</h3>
+              <span class="soluk">Otomatik yakalanan IDE projeleri ve seçtiğin ders etiketleri</span>
+            </div>
+            <select id="proje-dokum-aralik" aria-label="Ders/proje döküm aralığı">
+              <option value="bugun">Bugün</option>
+              <option value="hafta">Bu hafta</option>
+              <option value="ay">Bu ay</option>
+            </select>
+          </div>
+          <div id="proje-dokum" class="dokum"></div>
+        </section>
 
         <!-- En verimli saatlerin (24 saatlik dağılım) -->
         <section class="kart">

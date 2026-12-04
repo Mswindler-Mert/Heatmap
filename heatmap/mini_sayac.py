@@ -43,6 +43,10 @@ def sure_kisa(sn: int) -> str:
     return f"{saat} sa {dk} dk" if saat else f"{dk} dk"
 
 
+def _proje_kisalt(ad: str, en_uzun: int = 18) -> str:
+    return ad if len(ad) <= en_uzun else ad[: en_uzun - 1] + "…"
+
+
 def mini_gorunum_verisi(durum: dict, hedef_sn: int, odak_sn: int | None = None) -> dict:
     """Takipçi durumundan mini pencerede gösterilecek metin ve renkleri üretir (saf fonksiyon)."""
     sn = int(durum.get("bugun_ders_sn", 0))
@@ -72,7 +76,14 @@ def mini_gorunum_verisi(durum: dict, hedef_sn: int, odak_sn: int | None = None) 
         cubuk_renk = RENK_YESIL
         hedef_yazi = ""
 
-    alt_sol = f"Odak {saat_bicimi(odak_sn)}" if odak_sn is not None else durum_yazi
+    proje = durum.get("proje") or durum.get("aktif_manuel_proje") or ""
+    if odak_sn is not None:
+        alt_sol = f"Odak {saat_bicimi(odak_sn)}"
+    elif proje:
+        alt_sol = f"🏷 {_proje_kisalt(proje)}"
+    else:
+        alt_sol = durum_yazi
+
     return {
         "zaman": saat_bicimi(sn),
         "nokta_renk": nokta,
@@ -82,6 +93,7 @@ def mini_gorunum_verisi(durum: dict, hedef_sn: int, odak_sn: int | None = None) 
         "alt_sol": alt_sol,
         "alt_sag": hedef_yazi,
         "duraklatildi": bool(durum.get("duraklatildi")),
+        "manuel_proje": bool(durum.get("aktif_manuel_proje")),
     }
 
 
@@ -92,10 +104,14 @@ class MiniSayac:
     çağrıları thread güvenlidir.
     """
 
-    def __init__(self, takipci, hedef_kaynagi: Callable[[], int], adres: str):
+    def __init__(self, takipci, hedef_kaynagi: Callable[[], int], adres: str,
+                 proje_secici: Callable[[str | None], None] | None = None,
+                 etiket_kaynagi: Callable[[], list[str]] | None = None):
         self.takipci = takipci
         self.hedef_kaynagi = hedef_kaynagi
         self.adres = adres
+        self.proje_secici = proje_secici
+        self.etiket_kaynagi = etiket_kaynagi
         self._kilit = threading.Lock()
         self._thread: threading.Thread | None = None
         self._gorunur = False
@@ -221,6 +237,35 @@ class MiniSayac:
         odak_dugme = tk.Button(ust, text="⏱", command=odak_degistir, **dugme_stili)
         odak_dugme.pack(side="right", padx=(2, 0))
 
+        proje_dugme = None
+        if self.proje_secici is not None:
+            def proje_menusu_ac():
+                menu = tk.Menu(kok, tearoff=0, bg=RENK_ZEMIN, fg=RENK_YAZI,
+                               activebackground=RENK_RAY, activeforeground=RENK_YESIL)
+                aktif = self.takipci.aktif_proje() if hasattr(self.takipci, "aktif_proje") else None
+                menu.add_command(
+                    label=("✓ " if not aktif else "   ") + "Otomatik (Etiketi kapat)",
+                    command=lambda: self.proje_secici(None),
+                )
+                etiketler = self.etiket_kaynagi() if self.etiket_kaynagi else []
+                if etiketler:
+                    menu.add_separator()
+                    for ad in etiketler:
+                        isaret = "✓ " if aktif and aktif.lower() == ad.lower() else "   "
+                        menu.add_command(
+                            label=f"{isaret}{ad}",
+                            command=lambda secilen=ad: self.proje_secici(secilen),
+                        )
+                try:
+                    x_pos = proje_dugme.winfo_rootx()
+                    y_pos = proje_dugme.winfo_rooty() + proje_dugme.winfo_height()
+                    menu.tk_popup(x_pos, y_pos)
+                finally:
+                    menu.grab_release()
+
+            proje_dugme = tk.Button(ust, text="🏷", command=proje_menusu_ac, **dugme_stili)
+            proje_dugme.pack(side="right", padx=(2, 0))
+
         # Orta: ince günlük hedef ilerleme çubuğu
         cubuk_genislik = genislik - 26
         cubuk = tk.Canvas(ic, width=cubuk_genislik, height=5, bg=RENK_RAY, highlightthickness=0)
@@ -282,6 +327,8 @@ class MiniSayac:
                     alt_sol.configure(text=v["alt_sol"], fg=RENK_MAVI if odak["aktif"] else RENK_SOLUK)
                     alt_sag.configure(text=v["alt_sag"])
                     duraklat_dugme.configure(text="▶" if v["duraklatildi"] else "⏸")
+                    if proje_dugme is not None:
+                        proje_dugme.configure(fg=RENK_YESIL if v["manuel_proje"] else RENK_SOLUK)
                 except Exception:
                     pass
             kok.after(250, guncelle)

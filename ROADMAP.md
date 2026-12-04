@@ -124,7 +124,7 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
 4. ✅ **Karar Bekleyenler Hızlı Temizlik & Ayarlar Tablo Düzenleyici:**
    - Tahminleri tek seferlik toplu uygulama (seçilebilir eşik, önizleme + satır içi onay, çakışma kontrolü) ve klavye kısayolları (`↑`/`↓`, `C`/`D`).
    - `[adlar]`, `[siteler]`, `[kategoriler]` tablolarını da Ayarlar sayfasından düzenlemek (yorumları koruyarak ve yeniden başlatmadan).
-5. 🔲 **Ders / Proje Bazlı Takip:** VS Code proje adını yakalama + hızlı ders/proje etiketi ve dökümü.
+5. ✅ **Ders / Proje Bazlı Takip:** VS Code, Antigravity ve diğer editörlerden otomatik proje yakalama (`heatmap/proje.py`), web arayüzü ve mini sayaçtan hızlı manuel etiket seçici (yalnızca `bosta` hariç, kamera dahil; şema v6), geçmiş oturum etiketleme ve Özet sekmesinde gün/hafta/ay bazında dağılım.
 6. 🔲 **Brave/Chrome eklentisi:** Gerçek tarayıcıda kurulum ve doğrulama (kullanıcının katılımıyla).
 7. 🔲 **Kamera modülü:** Güvenlik/gizlilik doğrulamasıyla gerçek kamerayla ilk çalıştırma ve açı doğrulaması (kullanıcının katılımıyla).
 8. 🔲 **Görsel bütünlük ve ilk sürüm (`v0.4.0`):** `/dashboard` yenilemesi, paylaşım kartı temaları, lisans, güncel `Heatmap.exe`, README ekran görüntüleri ve GitHub Release.

@@ -212,7 +212,13 @@ def main() -> None:
         return int(calisan["ayarlar"].get("hedef", {}).get("gunluk_dk", 0) * 60)
 
     # Kayan mini masaüstü sayacı (kullanıcı istediği zaman tepsiden/arayüzden açar)
-    mini_sayac = MiniSayac(takipci, gunluk_hedef_sn, adres)
+    mini_sayac = MiniSayac(
+        takipci,
+        gunluk_hedef_sn,
+        adres,
+        proje_secici=lambda ad: takipci.aktif_projeyi_ayarla(ad, time.time()),
+        etiket_kaynagi=depo.proje_etiketleri,
+    )
     bildirimci = BildirimYoneticisi()
 
     def bildirimleri_kontrol_et() -> list[tuple[str, str]]:

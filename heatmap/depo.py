@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from heatmap.motor import Durum
+from heatmap.proje import ETIKETSIZ_PROJE, proje_temizle
 from heatmap.sema import semayi_guncelle
 from heatmap.sinyal import BELIRSIZ, DERS
 
@@ -67,12 +68,19 @@ class Depo:
         """Yeni oturum satırı ekler ve numarasını (id) döndürür."""
         with self._baglan() as vt:
             imlec = vt.execute(
-                "INSERT INTO oturumlar (baslangic, bitis, hukum, kaynak, aciklama, uygulama, baslik, alan_adi)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO oturumlar (baslangic, bitis, hukum, kaynak, aciklama, uygulama, baslik, alan_adi, proje)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (zaman, zaman, durum.hukum, durum.kaynak, durum.aciklama, durum.uygulama, durum.baslik,
-                 durum.alan_adi or None),
+                 durum.alan_adi or None, durum.proje or None),
             )
             return imlec.lastrowid
+
+    def oturum_proje_guncelle(self, oturum_id: int, proje: str | None) -> bool:
+        """Geçmiş (veya süren) bir oturumun ders/proje etiketini günceller (None = etiketi kaldır)."""
+        temiz = proje_temizle(proje)
+        with self._baglan() as vt:
+            imlec = vt.execute("UPDATE oturumlar SET proje = ? WHERE id = ?", (temiz, oturum_id))
+        return imlec.rowcount > 0
 
     def oturum_bitisini_guncelle(self, oturum_id: int, bitis: float) -> None:
         """Süren oturumun bitiş anını ileri taşır (ya da geçişte kesin bitişi yazar)."""
@@ -196,6 +204,53 @@ class Depo:
         dokum = [{"ad": ad, "tur": tur, "sure_sn": round(sure)} for (ad, tur), sure in toplamlar.items()]
         dokum.sort(key=lambda kayit: kayit["sure_sn"], reverse=True)
         return dokum
+
+    def proje_dokumu(self, baslangic: float, bitis: float) -> list[dict]:
+        """Verilen aralıktaki ders süresinin ders/proje etiketlerine dağılımı, çoktan aza."""
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                f"SELECT proje, baslangic, bitis FROM oturumlar"
+                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
+                (DERS, baslangic, bitis),
+            ).fetchall()
+
+        toplamlar: dict[str, float] = {}
+        for satir in satirlar:
+            ad = satir["proje"] or ETIKETSIZ_PROJE
+            sure = min(satir["bitis"], bitis) - max(satir["baslangic"], baslangic)
+            toplamlar[ad] = toplamlar.get(ad, 0.0) + sure
+
+        dokum = [{"ad": ad, "tur": "proje", "sure_sn": round(sure)} for ad, sure in toplamlar.items()]
+        dokum.sort(key=lambda kayit: (kayit["ad"] == ETIKETSIZ_PROJE, -kayit["sure_sn"]))
+        return dokum
+
+    # ------------------------------------------------------------------
+    #  Hızlı ders / proje etiketleri
+    # ------------------------------------------------------------------
+    def proje_etiketleri(self) -> list[str]:
+        """Kayıtlı hızlı ders/proje etiketlerini yeniden eskiye döndürür."""
+        with self._baglan() as vt:
+            satirlar = vt.execute("SELECT ad FROM proje_etiketleri ORDER BY olusturma DESC").fetchall()
+        return [s["ad"] for s in satirlar]
+
+    def proje_etiketi_ekle(self, ad: str, zaman: float | None = None) -> str | None:
+        """Etiketi hızlı listeye ekler (büyük/küçük harf aynıysa mevcut kaydı günceller)."""
+        temiz = proje_temizle(ad)
+        if not temiz:
+            return None
+        simdi = zaman if zaman is not None else time.time()
+        with self._baglan() as vt:
+            mevcut = vt.execute("SELECT ad FROM proje_etiketleri WHERE LOWER(ad) = LOWER(?)", (temiz,)).fetchone()
+            if mevcut:
+                vt.execute("UPDATE proje_etiketleri SET olusturma = ? WHERE ad = ?", (simdi, mevcut["ad"]))
+                return mevcut["ad"]
+            vt.execute("INSERT INTO proje_etiketleri (ad, olusturma) VALUES (?, ?)", (temiz, simdi))
+        return temiz
+
+    def proje_etiketi_sil(self, ad: str) -> bool:
+        with self._baglan() as vt:
+            imlec = vt.execute("DELETE FROM proje_etiketleri WHERE LOWER(ad) = LOWER(?)", (ad.strip(),))
+        return imlec.rowcount > 0
 
     def gunluk_sureler(self, ilk_gun: date, son_gun: date) -> list[dict]:
         """İki tarih arasındaki (ikisi de dahil) her gün için ders süresi.

@@ -53,10 +53,11 @@ class SemaTesti(unittest.TestCase):
     def guncel_mi(self) -> None:
         with self.vt() as vt:
             self.assertEqual(surumu_oku(vt), GUNCEL_SURUM)
-            self.assertIn("alan_adi", {s[1] for s in vt.execute("PRAGMA table_info(oturumlar)")})
+            oturum_sutunlari = {s[1] for s in vt.execute("PRAGMA table_info(oturumlar)")}
+            self.assertTrue({"alan_adi", "proje"} <= oturum_sutunlari)
             tablolar = {s[0] for s in vt.execute("SELECT name FROM sqlite_master")}
         self.assertTrue({"oturumlar", "ogrenilen_kurallar", "saglik_gunluk",
-                         "zincir_halkalari", "oturumlar_bitis"} <= tablolar)
+                         "zincir_halkalari", "proje_etiketleri", "oturumlar_bitis"} <= tablolar)
 
     def test_yeni_dosya(self):
         self.assertEqual(semayi_guncelle(self.db, self.yedekler), [n for n, _, _ in GOCLER])

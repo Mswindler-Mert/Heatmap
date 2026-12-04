@@ -8,6 +8,7 @@ Program açılınca bu numaraya bakılır ve eksik taşımalar SIRAYLA uygulanı
     sürüm 2  ->  3 : saglik_gunluk tablosu
     sürüm 3  ->  4 : oturumlar(bitis) dizini (tarih aralığı sorguları hızlansın)
     sürüm 4  ->  5 : zincir_halkalari tablosu (Zinciri Kırma halkaları ve kalkanları)
+    sürüm 5  ->  6 : oturumlar.proje sütunu ve proje_etiketleri tablosu (Ders / Proje takibi)
 
 Kurallar:
   * Var olan bir taşıma ASLA değiştirilmez; şema değişecekse listenin sonuna YENİ bir
@@ -87,12 +88,23 @@ def _g5_zincir_halkalari(vt) -> None:
         )""")
 
 
+def _g6_proje_etiketi(vt) -> None:
+    if "proje" not in _sutunlar(vt, "oturumlar"):
+        vt.execute("ALTER TABLE oturumlar ADD COLUMN proje TEXT")
+    vt.execute("""
+        CREATE TABLE IF NOT EXISTS proje_etiketleri (
+            ad        TEXT PRIMARY KEY,   -- Hızlı seçicide gösterilecek ders/proje etiketi
+            olusturma REAL NOT NULL
+        )""")
+
+
 GOCLER: list[tuple[int, str, Callable]] = [
     (1, "İlk tablolar: oturumlar, öğrenilen kurallar", _g1_ilk_tablolar),
     (2, "oturumlar.alan_adi sütunu (tarayıcı eklentisi)", _g2_alan_adi),
     (3, "saglik_gunluk tablosu (adım, egzersiz, uyku)", _g3_saglik),
     (4, "oturumlar(bitis) dizini", _g4_bitis_dizini),
     (5, "zincir_halkalari tablosu (Zinciri Kırma)", _g5_zincir_halkalari),
+    (6, "oturumlar.proje sütunu ve proje_etiketleri tablosu", _g6_proje_etiketi),
 ]
 GUNCEL_SURUM = GOCLER[-1][0]
 

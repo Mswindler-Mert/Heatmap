@@ -27,6 +27,7 @@ class Durum:
     uygulama: str = ""  # Süreç adı, örn. "chrome.exe"
     baslik: str = ""    # Pencere / sekme başlığı
     alan_adi: str = ""  # Tarayıcıdaysa sitenin adı (eklenti kuruluysa), örn. "youtube.com"
+    proje: str = ""     # Aktif ders / proje etiketi (manuel ya da IDE'den otomatik)
     # Bu durum aslında kaç saniye ÖNCE başladı? Örn. kamera "masada değil" kararını yüz
     # 30 sn görünmeyince verir; ama kişi 30 sn önce kalkmıştır. Motor geçişi o ana çeker,
     # böylece o 30 sn çalışma sayılmaz. (Karşılaştırmalarda dikkate alınmaz.)
@@ -165,6 +166,10 @@ class KararMotoru:
         self._mevcut_baslangic = zaman
         self._adaylari_temizle()
         return Gecis(yeni, zaman)
+
+    def durumu_degistir(self, yeni: Durum, zaman: float) -> Gecis:
+        """Dışarıdan tetiklenen bağlam/etiket değişiminde mevcut durumu anında günceller."""
+        return self._gecis_yap(yeni, zaman)
 
     def guncelle(self, anlik: Durum, simdi: float) -> Gecis | None:
         """Her taramada çağrılır. Durum değiştiyse Gecis, değişmediyse None döndürür."""
