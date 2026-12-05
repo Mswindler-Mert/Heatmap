@@ -115,20 +115,18 @@ class Tepsi:
         """pystray bunu ayrı bir thread'de çalıştırır: her saniye ikon rengini ve ipucunu yeniler."""
         ikon.visible = True
         onceki = None
-        sayac = 0
         while self._calisiyor:
             anahtar, ipucu = ikon_durumu(self.takipci.durum())
             if anahtar != onceki:  # Resmi sadece değişince yenile
                 ikon.icon = self._ikonlar[anahtar]
                 onceki = anahtar
             ikon.title = ipucu
-            if self.bildirim_kontrol is not None and sayac % 15 == 0:
+            if self.bildirim_kontrol is not None:
                 try:
                     for baslik, mesaj in self.bildirim_kontrol():
                         ikon.notify(mesaj, baslik)
                 except Exception:
                     pass
-            sayac += 1
             time.sleep(1)
 
     def calistir(self):

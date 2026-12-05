@@ -146,6 +146,34 @@ class ApiTesti(unittest.TestCase):
         temasiz = re.sub(r"/\*[\s\S]*?\*/", "", temasiz)
         self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(", temasiz))
 
+    def test_ana_arayuz_css_ve_guvenlik(self):
+        import re
+        static = Path(__file__).parent.parent / "heatmap" / "web" / "static"
+        html = (static / "index.html").read_text(encoding="utf-8")
+        js = (static / "uygulama.js").read_text(encoding="utf-8")
+        css = (static / "stil.css").read_text(encoding="utf-8")
+
+        self.assertNotIn("innerHTML", html)
+        js_yorumsuz = re.sub(r"//.*|/\*[\s\S]*?\*/", "", js)
+        self.assertNotIn("innerHTML", js_yorumsuz)
+        self.assertNotIn("insertAdjacentHTML", js_yorumsuz)
+
+        for tema in ("gece", "kagit", "orman", "karbon", "gruvbox"):
+            self.assertIn(f'data-tema="{tema}"', html)
+        # v0.5.0 yeni CSS bloklarında ham renk kodu olmamalı (yalnızca CSS değişkenleri)
+        yeni_css = css.split("/* ================= Kenar Çubuğu Odak Durumu ================= */", 1)[1]
+        yeni_css_yorumsuz = re.sub(r"/\*[\s\S]*?\*/", "", yeni_css)
+        self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(", yeni_css_yorumsuz))
+
+    def test_ozet_kiyaslama_ucu(self):
+        self.oturum_ekle("Code.exe", "pencere", "x", 30)
+        y = self.istemci.get("/api/ozet/kiyaslama")
+        self.assertEqual(y.status_code, 200)
+        veri = y.json()
+        self.assertEqual(veri["bu_hafta"]["toplam_sn"], 1800)
+        self.assertEqual(veri["bu_hafta"]["en_uzun_blok_sn"], 1800)
+        self.assertIn("gecen_hafta", veri)
+
     def test_kart_png_ve_gelecek_tarih(self):
         self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 20)
         for tur in ("gunluk", "haftalik", "aylik", "yillik"):

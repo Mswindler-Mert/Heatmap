@@ -2,6 +2,20 @@
 
 Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve arayüzün en altında görünür.
 
+## 0.5.0 (2026-12-05)
+
+- **Ders / Proje haftalık hedefleri & geri sayım (şema v7):** Kayıtlı her ders/proje
+  etiketi için isteğe bağlı haftalık saat hedefi ve yaklaşan sınav/teslim tarihi
+  tanımlanabilir (`POST /api/proje/hedef`, `GET /api/proje/hedefler`); Özet sekmesinde
+  haftalık ilerleme çubukları ve kalan gün geri sayım rozetleri gösterilir.
+- **Odak Zamanlayıcısı (Pomodoro / Derin Çalışma):** Web arayüzü ve kayan Mini Sayaç
+  arasında ortak çalışan, aktif ders/proje etiketiyle bağlantılı başlat/duraklat/devam/sıfırla/atla
+  destekli zamanlayıcı (`heatmap/odak.py`, `GET/POST /api/odak`; 25/5, 50/10 ve özel süre);
+  odak ve mola bitiminde sessiz Windows bildirimi gösterir.
+- **Haftalık Kıyaslama Özeti:** Özet sekmesinde geçen hafta ile bu haftanın toplam çalışma
+  süresi değişimini (%), en uzun kesintisiz odak bloğunu ve en aktif ders/projeyi gösteren
+  kıyaslama kartı (`GET /api/ozet/kiyaslama`).
+
 ## 0.4.0 (2026-12-05)
 
 - **Beş göz yormayan tema ve tam görsel bütünlük:** Gece Mürekkebi, Sıcak Kâğıt, Orman & Yosun,

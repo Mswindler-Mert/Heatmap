@@ -10,6 +10,7 @@ import re
 from datetime import date, timedelta
 
 from heatmap.dedektorler.baslik import alan_eslesir_mi, son_gecis_yeri
+from heatmap.proje import ETIKETSIZ_PROJE
 
 GUN_ADLARI = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 DIGER_WEB = "Diğer web"
@@ -242,4 +243,87 @@ def verimli_saatler(depo, bugun: date, gun_sayisi: int = 30) -> dict:
         "en_verimli_saat": en_verimli_saat,
         "en_verimli_dilim": en_iyi_dilim,
         "saatler": saatler,
+    }
+
+
+def proje_hedef_ozeti(depo, bugun: date) -> list[dict]:
+    """Kayıtlı ders/proje etiketlerinin haftalık hedef ilerlemesi ve sınav/teslim geri sayımı."""
+    from heatmap.depo import gun_araligi
+
+    pazartesi = bugun - timedelta(days=bugun.weekday())
+    pazar = pazartesi + timedelta(days=6)
+    bas, _ = gun_araligi(pazartesi)
+    _, bit = gun_araligi(pazar)
+
+    haftalik_sureler: dict[str, int] = {}
+    for kayit in depo.proje_dokumu(bas, bit):
+        anahtar = kayit["ad"].lower()
+        haftalik_sureler[anahtar] = haftalik_sureler.get(anahtar, 0) + kayit["sure_sn"]
+
+    sonuc = []
+    for etiket in depo.proje_etiket_detaylari():
+        hedef_dk = etiket.get("haftalik_hedef_dk")
+        hedef_sn = int(hedef_dk) * 60 if hedef_dk and hedef_dk > 0 else 0
+        bu_hafta_sn = haftalik_sureler.get(etiket["ad"].lower(), 0)
+        teslim = etiket.get("teslim_tarihi") or None
+        kalan_gun = None
+        if teslim:
+            try:
+                kalan_gun = (date.fromisoformat(teslim) - bugun).days
+            except ValueError:
+                teslim = None
+        sonuc.append({
+            "ad": etiket["ad"],
+            "haftalik_hedef_dk": int(hedef_dk) if hedef_sn > 0 else None,
+            "haftalik_hedef_sn": hedef_sn,
+            "bu_hafta_sn": bu_hafta_sn,
+            "ilerleme_orani": round(bu_hafta_sn / hedef_sn, 3) if hedef_sn > 0 else None,
+            "hedef_tamam": bool(hedef_sn > 0 and bu_hafta_sn >= hedef_sn),
+            "teslim_tarihi": teslim,
+            "kalan_gun": kalan_gun,
+        })
+    return sonuc
+
+
+def _tek_hafta_ozeti(depo, ilk_gun: date, son_gun: date) -> dict:
+    from heatmap.depo import gun_araligi
+
+    bas, _ = gun_araligi(ilk_gun)
+    _, bit = gun_araligi(son_gun)
+    toplam_sn = round(depo.ders_suresi(bas, bit))
+    en_uzun_blok_sn = depo.en_uzun_ders_blogu(bas, bit)
+    projeler = [p for p in depo.proje_dokumu(bas, bit) if p["ad"] != ETIKETSIZ_PROJE and p["sure_sn"] > 0]
+    en_aktif = {"ad": projeler[0]["ad"], "sure_sn": projeler[0]["sure_sn"]} if projeler else None
+    return {
+        "baslangic": ilk_gun.isoformat(),
+        "bitis": son_gun.isoformat(),
+        "toplam_sn": toplam_sn,
+        "en_uzun_blok_sn": en_uzun_blok_sn,
+        "en_aktif_proje": en_aktif,
+    }
+
+
+def haftalik_kiyaslama(depo, bugun: date) -> dict:
+    """Bu hafta (Pzt-Paz) ile geçen haftanın toplam süre, en uzun odak bloğu ve en aktif proje kıyası."""
+    bu_pazartesi = bugun - timedelta(days=bugun.weekday())
+    bu_pazar = bu_pazartesi + timedelta(days=6)
+    gecen_pazartesi = bu_pazartesi - timedelta(days=7)
+    gecen_pazar = bu_pazartesi - timedelta(days=1)
+
+    bu = _tek_hafta_ozeti(depo, bu_pazartesi, bu_pazar)
+    gecen = _tek_hafta_ozeti(depo, gecen_pazartesi, gecen_pazar)
+    fark_sn = bu["toplam_sn"] - gecen["toplam_sn"]
+    if gecen["toplam_sn"] > 0:
+        degisim_yuzde: int | None = round(fark_sn / gecen["toplam_sn"] * 100)
+    elif bu["toplam_sn"] == 0:
+        degisim_yuzde = 0
+    else:
+        degisim_yuzde = None
+
+    return {
+        "bu_hafta": bu,
+        "gecen_hafta": gecen,
+        "fark_sn": fark_sn,
+        "degisim_yuzde": degisim_yuzde,
+        "blok_fark_sn": bu["en_uzun_blok_sn"] - gecen["en_uzun_blok_sn"],
     }

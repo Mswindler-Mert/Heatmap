@@ -28,6 +28,7 @@ from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.mini_sayac import MiniSayac
 from heatmap.motor import KararMotoru
+from heatmap.odak import OdakZamanlayici
 from heatmap.tahmin import Tahminci
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
@@ -215,25 +216,40 @@ def main() -> None:
     def gunluk_hedef_sn() -> int:
         return int(calisan["ayarlar"].get("hedef", {}).get("gunluk_dk", 0) * 60)
 
+    odak_zamanlayici = OdakZamanlayici()
+
+    def mini_proje_sec(ad: str | None) -> None:
+        secilen = takipci.aktif_projeyi_ayarla(ad, time.time())
+        odak_zamanlayici.proje_bagla(secilen)
+
     # Kayan mini masaüstü sayacı (kullanıcı istediği zaman tepsiden/arayüzden açar)
     mini_sayac = MiniSayac(
         takipci,
         gunluk_hedef_sn,
         adres,
-        proje_secici=lambda ad: takipci.aktif_projeyi_ayarla(ad, time.time()),
+        proje_secici=mini_proje_sec,
         etiket_kaynagi=depo.proje_etiketleri,
+        odak_zamanlayici=odak_zamanlayici,
     )
     bildirimci = BildirimYoneticisi()
+    son_gunluk_bildirim_kontrol = {"zaman": 0.0}
 
     def bildirimleri_kontrol_et() -> list[tuple[str, str]]:
-        simdi_dt = datetime.now()
-        hedef = gunluk_hedef_sn()
-        z_ayar = calisan["ayarlar"].get("zincir", {})
-        kurtarma = int(z_ayar.get("kurtarma_dk", 30) * 60)
-        otomatik = bool(z_ayar.get("otomatik_tak", False))
-        z = zincir_durumu(depo, hedef, kurtarma, otomatik, simdi_dt.date(), gorunen_gun=1)
-        return bildirimci.kontrol_et(simdi_dt, takipci.durum()["bugun_ders_sn"], hedef,
-                                     z["zincir_uzunlugu"], calisan["ayarlar"])
+        simdi_mono = time.monotonic()
+        bildirimler = odak_zamanlayici.tik(simdi_mono)
+        if simdi_mono - son_gunluk_bildirim_kontrol["zaman"] >= 15.0:
+            son_gunluk_bildirim_kontrol["zaman"] = simdi_mono
+            simdi_dt = datetime.now()
+            hedef = gunluk_hedef_sn()
+            z_ayar = calisan["ayarlar"].get("zincir", {})
+            kurtarma = int(z_ayar.get("kurtarma_dk", 30) * 60)
+            otomatik = bool(z_ayar.get("otomatik_tak", False))
+            z = zincir_durumu(depo, hedef, kurtarma, otomatik, simdi_dt.date(), gorunen_gun=1)
+            bildirimler.extend(bildirimci.kontrol_et(
+                simdi_dt, takipci.durum()["bugun_ders_sn"], hedef,
+                z["zincir_uzunlugu"], calisan["ayarlar"],
+            ))
+        return bildirimler
 
     def ayarlari_yeniden_yukle():
         """config.toml'u yeniden okur ve takipçiye, tepsiye, yedekçiye uygular.
@@ -262,7 +278,8 @@ def main() -> None:
     sunucu = uvicorn.Server(uvicorn.Config(
         uygulama_olustur(takipci, depo, ayarlar, tarayici, kamera,
                          ayar_dosyasi=KISISEL_DOSYA, yedek_klasoru=VERI_KLASORU / "yedek", tahminci=tahminci,
-                         yeniden_yukleyici=ayarlari_yeniden_yukle, mini_sayac=mini_sayac),
+                         yeniden_yukleyici=ayarlari_yeniden_yukle, mini_sayac=mini_sayac,
+                         odak_zamanlayici=odak_zamanlayici),
         host="127.0.0.1", port=port, log_level="warning",
     ))
     sunucu_thread = threading.Thread(target=sunucu.run, name="web", daemon=True)

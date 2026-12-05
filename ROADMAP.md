@@ -128,4 +128,5 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
 6. 🔲 **Brave/Chrome eklentisi:** Gerçek tarayıcıda kurulum ve doğrulama (kullanıcının katılımıyla).
 7. 🔲 **Kamera modülü:** Güvenlik/gizlilik doğrulamasıyla gerçek kamerayla ilk çalıştırma ve açı doğrulaması (kullanıcının katılımıyla).
 8. ✅ **Görsel bütünlük ve ilk sürüm (`v0.4.0`):** `/dashboard` yenilemesi (5 tema + Ders/Proje), 1080×1920 paylaşım kartı temaları, MIT `LICENSE`, güncel `Heatmap.exe` derlemesi ve `0.4.0` sürüm hazırlığı tamamlandı (GitHub Release etiketi canlı testlerin ardından yayınlanacak).
-9. 🔲 **İleride:** Health Connect dışa aktarım içe aktarıcısı (gerçek dosya gelince) ve tahmin modeline ses/alan adı ağırlığı ekleme.
+9. ✅ **Odak, Hedef ve Kıyaslama Paketi (`v0.5.0`):** Ders/proje haftalık saat hedefleri ve sınav/teslim geri sayımı (şema v7), web + Mini Sayaç ortak odak zamanlayıcısı (25/5, 50/10, özel süre, Windows bildirimi) ve geçen hafta vs. bu hafta kıyaslama özeti kartı eklendi.
+10. 🔲 **İleride:** Health Connect dışa aktarım içe aktarıcısı (gerçek dosya gelince) ve tahmin modeline ses/alan adı ağırlığı ekleme.

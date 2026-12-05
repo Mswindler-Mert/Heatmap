@@ -28,6 +28,8 @@ const TEMA_ADLARI = {
 };
 
 let kartTemasiElleSecildi = false;
+let aktifSayfa = "ozet";
+let kartIlkAcildi = false;
 
 function temaUygula(ad) {
   const gecerli = Object.prototype.hasOwnProperty.call(TEMA_ADLARI, ad) ? ad : "gece";
@@ -90,6 +92,13 @@ function saatBicimi(sn) {
   return `${ikiHane(Math.floor(sn / 3600))}:${ikiHane(Math.floor((sn % 3600) / 60))}:${ikiHane(sn % 60)}`;
 }
 
+// 1500 -> "25:00", 3660 -> "01:01:00"
+function dakikaBicimi(sn) {
+  const guvenli = Math.max(0, Math.round(sn));
+  if (guvenli >= 3600) return saatBicimi(guvenli);
+  return `${ikiHane(Math.floor(guvenli / 60))}:${ikiHane(guvenli % 60)}`;
+}
+
 // 3725 -> "1 sa 2 dk"
 function sureBicimi(sn) {
   if (sn < 60) return `${sn} sn`;
@@ -108,9 +117,6 @@ function rozet(hukum) {
 }
 
 // ---------- Sol menü sekme yönetimi ----------
-
-let aktifSayfa = "ozet";
-let kartIlkAcildi = false;
 
 function sayfaAc(ad) {
   aktifSayfa = ad;
@@ -710,9 +716,10 @@ async function kartiKopyala() {
   }
 }
 
-// ---------- Ders / Proje Bazlı Takip ----------
+// ---------- Ders / Proje Bazlı Takip, Hedefler & Geri Sayım ----------
 
 let kayitliProjeEtiketleri = [];
+let kayitliProjeHedefleri = [];
 
 function projeRozetiniGuncelle(aktifManuel, algilanan, kaynak) {
   const rozetEl = $("proje-durum-rozet");
@@ -730,6 +737,119 @@ function projeRozetiniGuncelle(aktifManuel, algilanan, kaynak) {
     rozetEl.textContent = "Otomatik (IDE)";
     kapatDugme.hidden = true;
   }
+}
+
+function projeHedefFormunuDoldur(ad) {
+  const kayit = kayitliProjeHedefleri.find((h) => h.ad.toLowerCase() === (ad || "").toLowerCase());
+  $("proje-hedef-saat").value = kayit && kayit.haftalik_hedef_dk
+    ? String(Number((kayit.haftalik_hedef_dk / 60).toFixed(2)))
+    : "";
+  $("proje-hedef-tarih").value = (kayit && kayit.teslim_tarihi) || "";
+}
+
+function geriSayimMetni(kalanGun) {
+  if (kalanGun < 0) return { metin: `${Math.abs(kalanGun)} gün geçti`, sinif: "geri-sayim-rozet gecti" };
+  if (kalanGun === 0) return { metin: "Bugün!", sinif: "geri-sayim-rozet yakin" };
+  if (kalanGun === 1) return { metin: "Yarın", sinif: "geri-sayim-rozet yakin" };
+  if (kalanGun <= 3) return { metin: `${kalanGun} gün kaldı`, sinif: "geri-sayim-rozet yakin" };
+  return { metin: `${kalanGun} gün kaldı`, sinif: "geri-sayim-rozet" };
+}
+
+function projeHedefleriniCiz(etiketler, hedefler) {
+  kayitliProjeHedefleri = hedefler || [];
+
+  // Odak zamanlayıcısı ve hedef formu seçim kutularını güncelle
+  const secim = $("proje-hedef-sec");
+  const oncekiHedefSecim = secim.value;
+  secim.replaceChildren();
+  if (!etiketler.length) {
+    const bosSec = el("option", "", "Önce ders/proje etiketi ekle");
+    bosSec.value = "";
+    secim.append(bosSec);
+    secim.disabled = true;
+    $("proje-hedef-kaydet").disabled = true;
+    $("proje-hedef-temizle").disabled = true;
+  } else {
+    secim.disabled = false;
+    $("proje-hedef-kaydet").disabled = false;
+    $("proje-hedef-temizle").disabled = false;
+    for (const ad of etiketler) {
+      const opt = el("option", "", ad);
+      opt.value = ad;
+      secim.append(opt);
+    }
+    secim.value = etiketler.includes(oncekiHedefSecim) ? oncekiHedefSecim : etiketler[0];
+    if (!oncekiHedefSecim) projeHedefFormunuDoldur(secim.value);
+  }
+
+  const odakSecim = $("odak-proje-secim");
+  const oncekiOdakSecim = odakSecim.value;
+  odakSecim.replaceChildren(el("option", "", "Otomatik / Genel"));
+  odakSecim.firstChild.value = "";
+  for (const ad of etiketler) {
+    const opt = el("option", "", ad);
+    opt.value = ad;
+    odakSecim.append(opt);
+  }
+  if (oncekiOdakSecim && etiketler.includes(oncekiOdakSecim)) {
+    odakSecim.value = oncekiOdakSecim;
+  }
+
+  const liste = $("proje-hedef-liste");
+  const tanimlilar = kayitliProjeHedefleri.filter(
+    (h) => (h.haftalik_hedef_sn && h.haftalik_hedef_sn > 0) || h.teslim_tarihi,
+  );
+  if (!tanimlilar.length) {
+    liste.replaceChildren(el(
+      "div",
+      "bos",
+      etiketler.length
+        ? "Henüz haftalık hedef veya sınav/teslim tarihi tanımlanmadı."
+        : "Hedef eklemek için önce yukarıdaki Ders / Proje çubuğundan bir etiket ekle.",
+    ));
+    return;
+  }
+
+  liste.replaceChildren(...tanimlilar.map((h) => {
+    const satir = el("div", "proje-hedef-satir");
+    const ust = el("div", "proje-hedef-ust");
+    const adGrup = el("div", "proje-hedef-ad-grup");
+    adGrup.append(el("span", "proje-hedef-ad", h.ad));
+    if (h.teslim_tarihi && h.kalan_gun != null) {
+      const gs = geriSayimMetni(h.kalan_gun);
+      const rozetEl = el("span", gs.sinif, `${gs.metin} (${h.teslim_tarihi})`);
+      adGrup.append(rozetEl);
+    }
+    const duzenle = el("button", "dugme kucuk", "Düzenle");
+    duzenle.type = "button";
+    duzenle.addEventListener("click", () => {
+      secim.value = h.ad;
+      projeHedefFormunuDoldur(h.ad);
+      $("proje-hedef-saat").focus();
+    });
+    ust.append(adGrup, duzenle);
+    satir.append(ust);
+
+    if (h.haftalik_hedef_sn > 0) {
+      const yuzde = Math.round((h.ilerleme_orani || 0) * 100);
+      const ray = el("div", "proje-hedef-ray");
+      const dolgu = el("div", h.hedef_tamam ? "proje-hedef-dolgu tamam" : "proje-hedef-dolgu");
+      dolgu.style.width = `${Math.min(100, Math.max(0, yuzde))}%`;
+      ray.append(dolgu);
+
+      const alt = el("div", "proje-hedef-alt");
+      alt.append(
+        el("span", "soluk", `Bu hafta: ${sureBicimi(h.bu_hafta_sn)} / ${sureBicimi(h.haftalik_hedef_sn)}`),
+        el("span", h.hedef_tamam ? "rozet ders" : "soluk", h.hedef_tamam ? `Hedef tamam (%${yuzde})` : `%${yuzde}`),
+      );
+      satir.append(ray, alt);
+    } else {
+      const alt = el("div", "proje-hedef-alt");
+      alt.append(el("span", "soluk", `Bu hafta: ${sureBicimi(h.bu_hafta_sn)} (haftalık saat hedefi yok)`));
+      satir.append(alt);
+    }
+    return satir;
+  }));
 }
 
 function projeVerisiniCiz(p) {
@@ -764,6 +884,8 @@ function projeVerisiniCiz(p) {
     cip.append(sec, sil);
     kutu.append(cip);
   }
+
+  projeHedefleriniCiz(kayitliProjeEtiketleri, p.hedefler || []);
 }
 
 async function projeDurumuYenile() {
@@ -774,12 +896,206 @@ async function projeDurumuYenile() {
 async function projeSec(ad) {
   const p = await apiGonder("/api/proje", "POST", { proje: ad, kaydet: true });
   projeVerisiniCiz(p);
-  await Promise.all([durumuYenile(), projeDokumunuYenile(), dokumuYenile(), oturumlariYenile(true)]);
+  await Promise.all([durumuYenile(), odakYenile(), projeDokumunuYenile(), dokumuYenile(), oturumlariYenile(true)]);
 }
 
 async function projeEtiketiSil(ad) {
   await apiGonder(`/api/proje/etiketler/${encodeURIComponent(ad)}`, "DELETE");
   await projeDurumuYenile();
+}
+
+async function projeHedefKaydet(olay) {
+  olay.preventDefault();
+  const ad = $("proje-hedef-sec").value;
+  if (!ad) return;
+  const saatMetin = $("proje-hedef-saat").value.trim();
+  const saat = saatMetin === "" ? null : Number(saatMetin);
+  if (saat !== null && (Number.isNaN(saat) || saat < 0 || saat > 168)) {
+    $("proje-hedef-mesaj").textContent = "Haftalık hedef 0 ile 168 saat arasında olmalı.";
+    return;
+  }
+  const dk = saat && saat > 0 ? Math.round(saat * 60) : null;
+  const tarih = $("proje-hedef-tarih").value || null;
+  try {
+    const p = await apiGonder("/api/proje/hedef", "POST", {
+      ad,
+      haftalik_hedef_dk: dk,
+      teslim_tarihi: tarih,
+    });
+    projeVerisiniCiz(p);
+    $("proje-hedef-mesaj").textContent = "Kaydedildi.";
+  } catch {
+    $("proje-hedef-mesaj").textContent = "Hedef kaydedilemedi.";
+  }
+}
+
+async function projeHedefTemizle() {
+  const ad = $("proje-hedef-sec").value;
+  if (!ad) return;
+  $("proje-hedef-saat").value = "";
+  $("proje-hedef-tarih").value = "";
+  try {
+    const p = await apiGonder("/api/proje/hedef", "POST", {
+      ad,
+      haftalik_hedef_dk: null,
+      teslim_tarihi: null,
+    });
+    projeVerisiniCiz(p);
+    $("proje-hedef-mesaj").textContent = "Hedef temizlendi.";
+  } catch {
+    $("proje-hedef-mesaj").textContent = "Hedef temizlenemedi.";
+  }
+}
+
+// ---------- Odak Zamanlayıcısı (Pomodoro / Derin Çalışma) ----------
+
+let sonOdakDurumu = null;
+let odakOzelGorunur = false;
+
+function odakVerisiniCiz(o) {
+  sonOdakDurumu = o;
+  const kart = $("odak-zamanlayici-kart");
+  kart.classList.toggle("mola", o.asama === "mola");
+  kart.classList.toggle("duraklatildi", o.durum === "duraklatildi");
+
+  $("odak-sure").textContent = dakikaBicimi(o.kalan_sn);
+  const oran = o.toplam_sn > 0 ? Math.min(1, Math.max(0, (o.toplam_sn - o.kalan_sn) / o.toplam_sn)) : 0;
+  $("odak-cubuk-dolgu").style.width = `${Math.round(oran * 100)}%`;
+
+  const asamaRozet = $("odak-asama-rozet");
+  if (o.durum === "duraklatildi") {
+    asamaRozet.className = "rozet belirsiz";
+    asamaRozet.textContent = o.asama === "mola" ? "MOLA · DURAKLATILDI" : "ODAK · DURAKLATILDI";
+  } else if (o.asama === "mola") {
+    asamaRozet.className = "rozet bilgi";
+    asamaRozet.textContent = "MOLA";
+  } else {
+    asamaRozet.className = "rozet ders";
+    asamaRozet.textContent = "ODAK";
+  }
+
+  $("odak-tur").textContent = `${o.tamamlanan_tur} tur`;
+
+  const projeRozet = $("odak-proje-rozet");
+  if (o.proje) {
+    projeRozet.hidden = false;
+    projeRozet.textContent = `Bağlı: ${o.proje}`;
+  } else {
+    projeRozet.hidden = true;
+    projeRozet.textContent = "";
+  }
+
+  const odakSecim = $("odak-proje-secim");
+  if (document.activeElement !== odakSecim && o.proje && kayitliProjeEtiketleri.includes(o.proje)) {
+    odakSecim.value = o.proje;
+  } else if (document.activeElement !== odakSecim && !o.proje) {
+    odakSecim.value = "";
+  }
+
+  const aktifMod = odakOzelGorunur ? "ozel" : o.mod;
+  for (const dugme of document.querySelectorAll("#odak-mod-secici .dugme")) {
+    dugme.classList.toggle("aktif", dugme.dataset.mod === aktifMod);
+  }
+  $("odak-ozel-alan").hidden = aktifMod !== "ozel";
+  if (document.activeElement !== $("odak-ozel-dk") && document.activeElement !== $("odak-mola-dk")) {
+    $("odak-ozel-dk").value = String(o.odak_dk);
+    $("odak-mola-dk").value = String(o.mola_dk);
+  }
+
+  const baslatDugme = $("odak-baslat-dugme");
+  if (o.durum === "calisiyor") {
+    baslatDugme.textContent = "Duraklat";
+  } else if (o.durum === "duraklatildi") {
+    baslatDugme.textContent = "Devam et";
+  } else {
+    baslatDugme.textContent = o.asama === "mola" ? "Molayı başlat" : "Başlat";
+  }
+
+  const olayEl = $("odak-olay");
+  if (o.son_olay) {
+    olayEl.textContent = o.son_olay;
+    olayEl.hidden = false;
+  } else {
+    olayEl.hidden = true;
+    olayEl.textContent = "";
+  }
+
+  // Kenar çubuğu canlı odak göstergesi
+  const miniOdak = $("mini-odak");
+  if (o.durum === "calisiyor" || o.durum === "duraklatildi") {
+    const onEk = o.durum === "duraklatildi" ? "⏸ " : "";
+    const asamaAd = o.asama === "mola" ? "Mola" : "Odak";
+    miniOdak.textContent = o.proje && o.asama === "odak"
+      ? `${onEk}${asamaAd} ${dakikaBicimi(o.kalan_sn)} · ${o.proje}`
+      : `${onEk}${asamaAd} ${dakikaBicimi(o.kalan_sn)}`;
+    miniOdak.className = `mini-odak ${o.asama === "mola" ? "mola" : ""} ${o.durum === "duraklatildi" ? "duraklatildi" : ""}`.trim();
+    miniOdak.hidden = false;
+  } else {
+    miniOdak.hidden = true;
+    miniOdak.textContent = "";
+  }
+}
+
+async function odakYenile() {
+  try {
+    const o = await api("/api/odak");
+    odakVerisiniCiz(o);
+  } catch { /* bağlantı uyarısı durumuYenile tarafından gösterilir */ }
+}
+
+async function odakIslem(govde) {
+  const o = await apiGonder("/api/odak", "POST", govde);
+  odakVerisiniCiz(o);
+  if (govde.proje !== undefined) {
+    await Promise.all([durumuYenile(), projeDurumuYenile()]);
+  }
+}
+
+// ---------- Haftalık Kıyaslama Özeti ----------
+
+function isaretliSure(sn) {
+  if (!sn) return "0 dk";
+  return sn > 0 ? `+${sureBicimi(sn)}` : `-${sureBicimi(Math.abs(sn))}`;
+}
+
+async function kiyaslamayiYenile() {
+  const k = await api("/api/ozet/kiyaslama");
+  const bu = k.bu_hafta;
+  const gecen = k.gecen_hafta;
+  $("kiyaslama-aralik").textContent = `${bu.baslangic} – ${bu.bitis} · geçen haftayla kıyas`;
+
+  const rozetEl = $("kiyaslama-rozet");
+  if (k.degisim_yuzde == null) {
+    rozetEl.className = "rozet ders";
+    rozetEl.textContent = "Yeni başlangıç";
+  } else if (k.degisim_yuzde > 0) {
+    rozetEl.className = "rozet ders";
+    rozetEl.textContent = `▲ %${k.degisim_yuzde}`;
+  } else if (k.degisim_yuzde < 0) {
+    rozetEl.className = "rozet ders_degil";
+    rozetEl.textContent = `▼ %${Math.abs(k.degisim_yuzde)}`;
+  } else {
+    rozetEl.className = "rozet";
+    rozetEl.textContent = "%0";
+  }
+
+  const farkEl = $("kiyaslama-sure-fark");
+  farkEl.textContent = isaretliSure(k.fark_sn);
+  farkEl.className = `kiyaslama-deger ${k.fark_sn > 0 ? "artis" : k.fark_sn < 0 ? "azalis" : ""}`.trim();
+  $("kiyaslama-sure-alt").textContent =
+    `Bu hafta ${sureBicimi(bu.toplam_sn)} · Geçen hafta ${sureBicimi(gecen.toplam_sn)}`;
+
+  $("kiyaslama-blok").textContent = bu.en_uzun_blok_sn ? sureBicimi(bu.en_uzun_blok_sn) : "0 dk";
+  const blokFark = k.blok_fark_sn ? ` (${isaretliSure(k.blok_fark_sn)})` : "";
+  $("kiyaslama-blok-alt").textContent =
+    `Geçen hafta: ${gecen.en_uzun_blok_sn ? sureBicimi(gecen.en_uzun_blok_sn) : "0 dk"}${blokFark}`;
+
+  $("kiyaslama-proje").textContent = bu.en_aktif_proje ? bu.en_aktif_proje.ad : "Etiketli kayıt yok";
+  const buProjeMetin = bu.en_aktif_proje ? sureBicimi(bu.en_aktif_proje.sure_sn) : "—";
+  const gecenProjeMetin = gecen.en_aktif_proje
+    ? `${gecen.en_aktif_proje.ad} (${sureBicimi(gecen.en_aktif_proje.sure_sn)})`
+    : "yok";
+  $("kiyaslama-proje-alt").textContent = `Bu hafta ${buProjeMetin} · Geçen hafta: ${gecenProjeMetin}`;
 }
 
 function aralikTarihleri(aralik) {
@@ -1260,8 +1576,10 @@ async function hepsiniYenile(zorla) {
   try {
     await Promise.all([
       durumuYenile(),
+      odakYenile(),
       projeDurumuYenile(),
       haftayiYenile(),
+      kiyaslamayiYenile(),
       zinciriYenile(),
       verimliSaatleriYenile(),
       isiHaritasiniYenile(),
@@ -1313,6 +1631,56 @@ $("proje-yeni-ad").addEventListener("keydown", async (olay) => {
   }
 });
 $("proje-kapat").addEventListener("click", () => projeSec(null));
+$("proje-hedef-sec").addEventListener("change", (olay) => {
+  $("proje-hedef-mesaj").textContent = "";
+  projeHedefFormunuDoldur(olay.target.value);
+});
+$("proje-hedef-form").addEventListener("submit", projeHedefKaydet);
+$("proje-hedef-temizle").addEventListener("click", projeHedefTemizle);
+
+for (const dugme of document.querySelectorAll("#odak-mod-secici .dugme")) {
+  dugme.addEventListener("click", async () => {
+    const mod = dugme.dataset.mod;
+    odakOzelGorunur = mod === "ozel";
+    if (mod === "ozel") {
+      for (const d of document.querySelectorAll("#odak-mod-secici .dugme")) {
+        d.classList.toggle("aktif", d.dataset.mod === "ozel");
+      }
+      $("odak-ozel-alan").hidden = false;
+      return;
+    }
+    await odakIslem({ islem: "ayarla", mod });
+  });
+}
+$("odak-ozel-uygula").addEventListener("click", async () => {
+  const odakDk = Math.max(1, Math.min(240, Number($("odak-ozel-dk").value) || 25));
+  const molaDk = Math.max(0, Math.min(120, Number($("odak-mola-dk").value) || 0));
+  odakOzelGorunur = true;
+  await odakIslem({ islem: "ayarla", mod: "ozel", odak_dk: odakDk, mola_dk: molaDk });
+});
+$("odak-proje-secim").addEventListener("change", async (olay) => {
+  await odakIslem({ islem: "ayarla", proje: olay.target.value });
+});
+$("odak-baslat-dugme").addEventListener("click", async () => {
+  const durum = sonOdakDurumu ? sonOdakDurumu.durum : "hazir";
+  if (durum === "calisiyor") {
+    await odakIslem({ islem: "duraklat" });
+  } else if (durum === "duraklatildi") {
+    await odakIslem({ islem: "devam" });
+  } else {
+    const secilenProje = $("odak-proje-secim").value;
+    if (odakOzelGorunur) {
+      const odakDk = Math.max(1, Math.min(240, Number($("odak-ozel-dk").value) || 25));
+      const molaDk = Math.max(0, Math.min(120, Number($("odak-mola-dk").value) || 0));
+      await odakIslem({ islem: "baslat", mod: "ozel", odak_dk: odakDk, mola_dk: molaDk, proje: secilenProje });
+    } else {
+      await odakIslem({ islem: "baslat", proje: secilenProje });
+    }
+  }
+});
+$("odak-sifirla-dugme").addEventListener("click", () => odakIslem({ islem: "sifirla" }));
+$("odak-atla-dugme").addEventListener("click", () => odakIslem({ islem: "atla" }));
+
 $("saatler-aralik").addEventListener("change", verimliSaatleriYenile);
 $("zincir-otomatik").addEventListener("change", async (olay) => {
   const istenen = olay.target.checked;
@@ -1699,5 +2067,8 @@ api("/api/ayar-uyarilari").then((uyarilar) => {
   $("ayar-uyari-listesi").replaceChildren(...uyarilar.map((u) => el("li", "", u)));
 }).catch(() => {});
 
-setInterval(durumuYenile, 1000);                 // Sayaç her saniye
+setInterval(() => {
+  durumuYenile();
+  odakYenile();
+}, 1000);                                        // Sayaç ve odak zamanlayıcısı her saniye
 setInterval(() => hepsiniYenile(false), 15000);  // Listeler 15 saniyede bir

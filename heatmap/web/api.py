@@ -29,7 +29,11 @@ from heatmap.disa_aktar import gunluk_csv, oturumlar_csv
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo, gun_araligi
 from heatmap.kart import kart_ciz, kart_verisi
-from heatmap.ozet import GUN_ADLARI, Adlandirici, isi_haritasi, seri_hesapla, verimli_saatler, zaman_cizelgesi
+from heatmap.odak import OdakZamanlayici
+from heatmap.ozet import (
+    GUN_ADLARI, Adlandirici, haftalik_kiyaslama, isi_haritasi, proje_hedef_ozeti,
+    seri_hesapla, verimli_saatler, zaman_cizelgesi,
+)
 from heatmap.proje import PROJE_EN_UZUN, proje_temizle
 from heatmap.takipci import Takipci
 from heatmap.zincir import halka_tak_dogrula, zincir_durumu
@@ -114,6 +118,22 @@ class OturumProjeIstegi(BaseModel):
     listeye_ekle: bool = True
 
 
+class ProjeHedefIstegi(BaseModel):
+    """Kayıtlı bir ders/proje etiketi için haftalık hedef (dk) ve sınav/teslim tarihi."""
+    ad: str = Field(min_length=1, max_length=PROJE_EN_UZUN)
+    haftalik_hedef_dk: int | None = Field(default=None, ge=0, le=7 * 24 * 60)
+    teslim_tarihi: date | None = None
+
+
+class OdakIstegi(BaseModel):
+    """Odak zamanlayıcısı (Pomodoro / Derin Çalışma) kontrol isteği."""
+    islem: Literal["baslat", "duraklat", "devam", "sifirla", "ayarla", "atla"]
+    mod: Literal["25_5", "50_10", "ozel"] | None = None
+    odak_dk: int | None = Field(default=None, ge=1, le=240)
+    mola_dk: int | None = Field(default=None, ge=0, le=120)
+    proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
+
+
 def _saat(epoch: float) -> str:
     """Epoch saniyesini okunur ISO metnine çevirir: 2026-11-16T14:05:00"""
     return datetime.fromtimestamp(epoch).isoformat(timespec="seconds")
@@ -163,7 +183,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                      yedek_klasoru: Path | None = None,
                      yeniden_yukleyici: Callable | None = None,
                      tahminci=None,
-                     mini_sayac=None) -> FastAPI:
+                     mini_sayac=None,
+                     odak_zamanlayici: OdakZamanlayici | None = None) -> FastAPI:
     """Web uygulamasını kurar.
 
     ayar_dosyasi     : arayüzden kaydedilen ayarların yazılacağı config.toml. None ise (testler)
@@ -174,6 +195,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     tahminci         : heatmap.tahmin.Tahminci; öneriler için. Düzeltme yapılınca yeniden eğitilir.
     """
     ortam = Ortam(ayarlar, tarayici, kamera)
+    odak = odak_zamanlayici if odak_zamanlayici is not None else OdakZamanlayici()
 
     def oneri(baslik: str | None, alan_adi: str | None) -> dict | None:
         """Belirsiz bir tarayıcı oturumu için modelin önerisi (yeterince eminse)."""
@@ -276,6 +298,11 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             gun["gun_adi"] = GUN_ADLARI[sira]
             gun["bugun"] = gun["tarih"] == bugun.isoformat()
         return {"gunler": gunler, "toplam_sn": sum(g["ders_sn"] for g in gunler)}
+
+    @app.get("/api/ozet/kiyaslama")
+    def ozet_kiyaslama():
+        """Geçen hafta ile bu haftanın toplam süre, en uzun odak bloğu ve en aktif proje kıyası."""
+        return haftalik_kiyaslama(depo, date.today())
 
     @app.get("/api/gunluk")
     def gunluk(baslangic: date, bitis: date):
@@ -665,11 +692,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             "algilanan_proje": d.get("proje") or "",
             "proje_kaynagi": d.get("proje_kaynagi") or "",
             "etiketler": depo.proje_etiketleri(),
+            "hedefler": proje_hedef_ozeti(depo, date.today()),
         }
 
     @app.get("/api/proje")
     def proje_durumu():
-        """Aktif manuel ders/proje etiketi, IDE'den algılanan proje ve hızlı etiket listesi."""
+        """Aktif manuel ders/proje etiketi, IDE'den algılanan proje, hızlı etiket ve hedefler."""
         return _proje_ozeti()
 
     @app.post("/api/proje")
@@ -678,8 +706,63 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         temiz = proje_temizle(istek.proje)
         if temiz and istek.kaydet:
             temiz = depo.proje_etiketi_ekle(temiz)
-        takipci.aktif_projeyi_ayarla(temiz, time.time())
+        secilen = takipci.aktif_projeyi_ayarla(temiz, time.time())
+        odak.proje_bagla(secilen)
         return _proje_ozeti()
+
+    @app.get("/api/proje/hedefler")
+    def proje_hedefleri_getir():
+        """Kayıtlı ders/proje etiketlerinin haftalık hedef ilerlemesi ve sınav/teslim geri sayımı."""
+        bugun = date.today()
+        pazartesi = bugun - timedelta(days=bugun.weekday())
+        return {
+            "hafta_baslangic": pazartesi.isoformat(),
+            "hafta_bitis": (pazartesi + timedelta(days=6)).isoformat(),
+            "projeler": proje_hedef_ozeti(depo, bugun),
+        }
+
+    @app.post("/api/proje/hedef")
+    def proje_hedef_kaydet(istek: ProjeHedefIstegi):
+        """Kayıtlı bir ders/proje etiketi için haftalık hedef (dk) ve yaklaşan tarih kaydeder."""
+        tarih_metni = istek.teslim_tarihi.isoformat() if istek.teslim_tarihi else None
+        guncel = depo.proje_hedef_guncelle(istek.ad, istek.haftalik_hedef_dk, tarih_metni)
+        if guncel is None:
+            raise HTTPException(404, "Ders/proje etiketi kayıtlı listede bulunamadı")
+        return _proje_ozeti()
+
+    @app.get("/api/odak")
+    def odak_durumu():
+        """Ortak odak zamanlayıcısının (Pomodoro / Derin Çalışma) güncel durumu."""
+        sonuc = odak.durum()
+        if not sonuc["proje"] and sonuc["durum"] == "hazir":
+            sonuc["proje"] = takipci.aktif_proje() or takipci.durum().get("proje") or ""
+        return sonuc
+
+    @app.post("/api/odak")
+    def odak_kontrol(istek: OdakIstegi):
+        """Odak zamanlayıcısını başlatır, duraklatır, devam ettirir, sıfırlar veya ayarlar."""
+        simdi = time.time()
+        proje = istek.proje
+        if proje is not None:
+            temiz = proje_temizle(proje)
+            if temiz:
+                temiz = depo.proje_etiketi_ekle(temiz)
+            takipci.aktif_projeyi_ayarla(temiz, simdi)
+            proje = temiz or ""
+        elif istek.islem == "baslat":
+            proje = takipci.aktif_proje() or takipci.durum().get("proje") or ""
+
+        if istek.islem == "baslat":
+            return odak.baslat(mod=istek.mod, odak_dk=istek.odak_dk, mola_dk=istek.mola_dk, proje=proje)
+        if istek.islem == "duraklat":
+            return odak.duraklat()
+        if istek.islem == "devam":
+            return odak.devam()
+        if istek.islem == "sifirla":
+            return odak.sifirla(mod=istek.mod, odak_dk=istek.odak_dk, mola_dk=istek.mola_dk)
+        if istek.islem == "atla":
+            return odak.atla()
+        return odak.ayarla(mod=istek.mod, odak_dk=istek.odak_dk, mola_dk=istek.mola_dk, proje=proje)
 
     @app.delete("/api/proje/etiketler/{ad}")
     def proje_etiketi_sil(ad: str):

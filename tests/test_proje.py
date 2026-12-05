@@ -3,7 +3,7 @@
 import os
 import tempfile
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -14,6 +14,7 @@ from heatmap.dedektorler.pencere import PencereDedektoru
 from heatmap.depo import Depo
 from heatmap.mini_sayac import mini_gorunum_verisi
 from heatmap.motor import Durum, KararMotoru
+from heatmap.ozet import proje_hedef_ozeti
 from heatmap.proje import ETIKETSIZ_PROJE, proje_ayristir, proje_temizle
 from heatmap.sinyal import DERS, FIKRIM_YOK, Dedektor, Sinyal
 from heatmap.takipci import Takipci
@@ -205,6 +206,69 @@ class ProjeApiTesti(unittest.TestCase):
         sil = self.istemci.delete("/api/proje/etiketler/Algoritmalar", headers=BASLIK)
         self.assertEqual(sil.status_code, 200)
         self.assertNotIn("Algoritmalar", sil.json()["etiketler"])
+
+    def test_proje_haftalik_hedef_ve_geri_sayim(self):
+        bugun = date.today()
+        # Etiket oluştur ve bu haftaya 90 dk çalışma oturumu ekle
+        self.istemci.post("/api/proje", json={"proje": "Veri Yapıları"}, headers=BASLIK)
+        self.istemci.post("/api/proje", json={"proje": None}, headers=BASLIK)
+        bas = datetime(bugun.year, bugun.month, bugun.day, 11, 0).timestamp()
+        oid = self.depo.oturum_baslat(
+            Durum(DERS, "Code.exe", "pencere", "", "Code.exe", "", "", "veri yapıları"),
+            bas,
+        )
+        self.depo.oturum_bitisini_guncelle(oid, bas + 5400)
+
+        # X-Heatmap başlığı olmadan reddedilir
+        self.assertEqual(
+            self.istemci.post("/api/proje/hedef", json={"ad": "Veri Yapıları", "haftalik_hedef_dk": 180}).status_code,
+            403,
+        )
+        # Kayıtlı olmayan etiket 404 döner
+        self.assertEqual(
+            self.istemci.post(
+                "/api/proje/hedef",
+                json={"ad": "Yok", "haftalik_hedef_dk": 180},
+                headers=BASLIK,
+            ).status_code,
+            404,
+        )
+
+        teslim = (bugun + timedelta(days=5)).isoformat()
+        yanit = self.istemci.post(
+            "/api/proje/hedef",
+            json={"ad": "Veri Yapıları", "haftalik_hedef_dk": 180, "teslim_tarihi": teslim},
+            headers=BASLIK,
+        )
+        self.assertEqual(yanit.status_code, 200)
+        hedefler = yanit.json()["hedefler"]
+        self.assertEqual(len(hedefler), 1)
+        kayit = hedefler[0]
+        self.assertEqual(kayit["haftalik_hedef_dk"], 180)
+        self.assertEqual(kayit["bu_hafta_sn"], 5400)
+        self.assertAlmostEqual(kayit["ilerleme_orani"], 0.5)
+        self.assertFalse(kayit["hedef_tamam"])
+        self.assertEqual(kayit["teslim_tarihi"], teslim)
+        self.assertEqual(kayit["kalan_gun"], 5)
+
+        # GET /api/proje/hedefler ve farklı geri sayım günleri
+        hedef_api = self.istemci.get("/api/proje/hedefler").json()
+        self.assertEqual(hedef_api["projeler"][0]["ad"], "Veri Yapıları")
+
+        self.depo.proje_hedef_guncelle("Veri Yapıları", 60, (bugun - timedelta(days=2)).isoformat())
+        ozet_gecmis = proje_hedef_ozeti(self.depo, bugun)[0]
+        self.assertTrue(ozet_gecmis["hedef_tamam"])
+        self.assertEqual(ozet_gecmis["kalan_gun"], -2)
+
+        # Hedefi temizleme
+        temiz = self.istemci.post(
+            "/api/proje/hedef",
+            json={"ad": "Veri Yapıları", "haftalik_hedef_dk": None, "teslim_tarihi": None},
+            headers=BASLIK,
+        ).json()["hedefler"][0]
+        self.assertIsNone(temiz["haftalik_hedef_dk"])
+        self.assertIsNone(temiz["teslim_tarihi"])
+        self.assertIsNone(temiz["kalan_gun"])
 
 
 if __name__ == "__main__":

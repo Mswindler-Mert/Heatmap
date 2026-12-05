@@ -53,6 +53,7 @@
           <span id="mini-sayac" class="mini-sayac">00:00:00</span>
         </div>
         <div id="mini-etiket" class="mini-etiket">bağlanıyor…</div>
+        <div id="mini-odak" class="mini-odak" hidden></div>
         <div class="mini-dugmeler">
           <button id="duraklat-dugme" class="dugme tam" type="button">Takibi duraklat</button>
           <button id="mini-sayac-dugme" class="dugme tam kucuk" type="button" hidden
@@ -208,6 +209,52 @@
           </div>
         </section>
 
+        <!-- Odak Zamanlayıcısı (Pomodoro / Derin Çalışma) -->
+        <section class="kart odak-zamanlayici-kart" id="odak-zamanlayici-kart">
+          <div class="kart-baslik">
+            <div class="odak-baslik-sol">
+              <h3>Odak Zamanlayıcısı</h3>
+              <span id="odak-asama-rozet" class="rozet ders">ODAK</span>
+              <span id="odak-proje-rozet" class="proje-rozet kucuk" hidden></span>
+              <span id="odak-tur" class="soluk">0 tur</span>
+            </div>
+            <div class="odak-mod-grup" id="odak-mod-secici" role="group" aria-label="Zamanlayıcı kipi">
+              <button class="dugme kucuk aktif" data-mod="25_5" type="button">25/5</button>
+              <button class="dugme kucuk" data-mod="50_10" type="button">50/10</button>
+              <button class="dugme kucuk" data-mod="ozel" type="button">Özel</button>
+            </div>
+          </div>
+
+          <div class="odak-govde">
+            <div class="odak-sayac-kutu">
+              <div id="odak-sure" class="odak-sure">25:00</div>
+              <div class="odak-ray">
+                <div id="odak-cubuk-dolgu" class="odak-cubuk-dolgu"></div>
+              </div>
+            </div>
+
+            <div class="odak-kontroller">
+              <div class="odak-alanlar">
+                <label class="odak-alan-etiket" for="odak-proje-secim">Ders / proje</label>
+                <select id="odak-proje-secim" aria-label="Odak zamanlayıcısı ders veya proje">
+                  <option value="">Otomatik / Genel</option>
+                </select>
+              </div>
+              <div id="odak-ozel-alan" class="odak-ozel-alan" hidden>
+                <label>Odak (dk) <input id="odak-ozel-dk" type="number" min="1" max="240" step="1" value="35"></label>
+                <label>Mola (dk) <input id="odak-mola-dk" type="number" min="0" max="120" step="1" value="5"></label>
+                <button id="odak-ozel-uygula" class="dugme kucuk" type="button">Uygula</button>
+              </div>
+              <div class="araclar">
+                <button id="odak-baslat-dugme" class="dugme vurgu" type="button">Başlat</button>
+                <button id="odak-atla-dugme" class="dugme kucuk" type="button">Aşamayı atla</button>
+                <button id="odak-sifirla-dugme" class="dugme kucuk" type="button">Sıfırla</button>
+              </div>
+            </div>
+          </div>
+          <div id="odak-olay" class="odak-olay" role="status" hidden></div>
+        </section>
+
         <!-- 3'lü Karakterli Özet Şeridi -->
         <section class="kpi-izgara">
           <div class="kpi-kart vurgu-mavi">
@@ -225,6 +272,34 @@
             <div class="kpi-deger" id="kpi-bekleyen">0</div>
             <div class="kpi-alt">İncelemek için tıkla →</div>
           </button>
+        </section>
+
+        <!-- Haftalık Kıyaslama Özeti (Geçen hafta vs. Bu hafta) -->
+        <section class="kart kiyaslama-kart" id="kiyaslama-kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Haftalık Kıyaslama</h3>
+              <span id="kiyaslama-aralik" class="soluk">Geçen hafta vs. bu hafta</span>
+            </div>
+            <span id="kiyaslama-rozet" class="rozet">%0</span>
+          </div>
+          <div class="kiyaslama-izgara">
+            <div class="kiyaslama-kutu">
+              <div class="kpi-etiket">TOPLAM SÜRE FARKI</div>
+              <div id="kiyaslama-sure-fark" class="kiyaslama-deger">0 dk</div>
+              <div id="kiyaslama-sure-alt" class="kpi-alt">—</div>
+            </div>
+            <div class="kiyaslama-kutu">
+              <div class="kpi-etiket">EN UZUN ODAK BLOĞU</div>
+              <div id="kiyaslama-blok" class="kiyaslama-deger">0 dk</div>
+              <div id="kiyaslama-blok-alt" class="kpi-alt">—</div>
+            </div>
+            <div class="kiyaslama-kutu">
+              <div class="kpi-etiket">EN AKTİF DERS / PROJE</div>
+              <div id="kiyaslama-proje" class="kiyaslama-deger">—</div>
+              <div id="kiyaslama-proje-alt" class="kpi-alt">—</div>
+            </div>
+          </div>
         </section>
 
         <!-- Zinciri Kırma kartı: gerçek iç içe geçmiş SVG zincir halkaları -->
@@ -300,6 +375,33 @@
             </select>
           </div>
           <div id="proje-dokum" class="dokum"></div>
+        </section>
+
+        <!-- Ders & Proje Haftalık Hedefleri ve Sınav/Teslim Geri Sayımı -->
+        <section class="kart" id="proje-hedef-kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Ders &amp; Proje Hedefleri &amp; Geri Sayım</h3>
+              <span class="soluk">Kayıtlı etiketler için haftalık saat hedefi ve yaklaşan sınav / teslim tarihi</span>
+            </div>
+          </div>
+          <form id="proje-hedef-form" class="proje-hedef-form">
+            <label>Ders / Proje
+              <select id="proje-hedef-sec" aria-label="Hedef tanımlanacak ders veya proje"></select>
+            </label>
+            <label>Haftalık hedef (saat)
+              <input id="proje-hedef-saat" type="number" min="0" max="168" step="0.5" placeholder="örn. 8">
+            </label>
+            <label>Sınav / Teslim tarihi
+              <input id="proje-hedef-tarih" type="date">
+            </label>
+            <div class="araclar">
+              <button id="proje-hedef-kaydet" class="dugme kucuk vurgu" type="submit">Kaydet</button>
+              <button id="proje-hedef-temizle" class="dugme kucuk" type="button">Hedefi temizle</button>
+              <span id="proje-hedef-mesaj" class="soluk" role="status"></span>
+            </div>
+          </form>
+          <div id="proje-hedef-liste" class="proje-hedef-liste"></div>
         </section>
 
         <!-- En verimli saatlerin (24 saatlik dağılım) -->

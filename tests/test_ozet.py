@@ -8,7 +8,8 @@ from datetime import date, datetime, timedelta
 from heatmap.depo import Depo
 from heatmap.motor import Durum
 from heatmap.ozet import (
-    BILGISAYAR_DISI, DIGER_WEB, Adlandirici, en_uzun_seri, isi_haritasi, seri_hesapla, seviye,
+    BILGISAYAR_DISI, DIGER_WEB, Adlandirici, en_uzun_seri, haftalik_kiyaslama,
+    isi_haritasi, seri_hesapla, seviye,
 )
 
 AYARLAR = {
@@ -141,6 +142,57 @@ class IsiHaritasiTestleri(unittest.TestCase):
     def test_en_uzun_seri(self):
         gunler = [{"ders_sn": s} for s in (100, 200, 200, 0, 200, 200, 200)]
         self.assertEqual(en_uzun_seri(gunler, 150), 3)
+
+
+class HaftalikKiyaslamaTestleri(unittest.TestCase):
+    def setUp(self):
+        self.klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(self.klasor.cleanup)
+        self.depo = Depo(os.path.join(self.klasor.name, "test.db"))
+        self.bugun = date(2026, 11, 19)  # Perşembe (bu hafta Pzt = 16, geçen hafta Pzt = 9)
+
+    def ekle(self, gun: date, saat: float, dakika: int, hukum: str = "ders", proje: str = ""):
+        bas = datetime.combine(gun, datetime.min.time()).timestamp() + saat * 3600
+        oid = self.depo.oturum_baslat(Durum(hukum, "Code.exe", "pencere", "", "Code.exe", "", "", proje), bas)
+        self.depo.oturum_bitisini_guncelle(oid, bas + dakika * 60)
+
+    def test_bos_veride_sifir_kiyaslama(self):
+        k = haftalik_kiyaslama(self.depo, self.bugun)
+        self.assertEqual(k["fark_sn"], 0)
+        self.assertEqual(k["degisim_yuzde"], 0)
+        self.assertEqual(k["bu_hafta"]["en_uzun_blok_sn"], 0)
+        self.assertIsNone(k["bu_hafta"]["en_aktif_proje"])
+
+    def test_gecen_hafta_sifirsa_degisim_yuzde_none(self):
+        self.ekle(date(2026, 11, 17), 10.0, 60, proje="Veri Yapıları")
+        k = haftalik_kiyaslama(self.depo, self.bugun)
+        self.assertIsNone(k["degisim_yuzde"])
+        self.assertEqual(k["fark_sn"], 3600)
+        self.assertEqual(k["bu_hafta"]["en_aktif_proje"], {"ad": "Veri Yapıları", "sure_sn": 3600})
+
+    def test_kesintisiz_blok_birlesir_ve_yuzde_hesaplanir(self):
+        # Geçen hafta: 100 dk toplam, en uzun blok 60 dk, en aktif proje Algoritmalar (60 dk)
+        gecen_pzt = date(2026, 11, 9)
+        self.ekle(gecen_pzt, 9.0, 60, proje="Algoritmalar")
+        self.ekle(gecen_pzt + timedelta(days=1), 14.0, 40, proje="Web")
+
+        # Bu hafta: 150 dk toplam (%50 artış), 30 + 60 dk bitişik blok = 90 dk kesintisiz odak!
+        bu_pzt = date(2026, 11, 16)
+        self.ekle(bu_pzt, 10.0, 30, proje="Veri Yapıları")
+        self.ekle(bu_pzt, 10.5, 60, proje="Veri Yapıları")          # hemen ardışık -> 90 dk blok
+        self.ekle(bu_pzt, 11.5, 10, hukum="ders_degil")             # ara veriliyor -> bloğu keser
+        self.ekle(bu_pzt + timedelta(days=1), 15.0, 60, proje="")   # etiketsiz, en aktif seçilmemeli
+
+        k = haftalik_kiyaslama(self.depo, self.bugun)
+        self.assertEqual(k["gecen_hafta"]["toplam_sn"], 6000)
+        self.assertEqual(k["bu_hafta"]["toplam_sn"], 9000)
+        self.assertEqual(k["fark_sn"], 3000)
+        self.assertEqual(k["degisim_yuzde"], 50)
+        self.assertEqual(k["bu_hafta"]["en_uzun_blok_sn"], 5400)
+        self.assertEqual(k["gecen_hafta"]["en_uzun_blok_sn"], 3600)
+        self.assertEqual(k["blok_fark_sn"], 1800)
+        self.assertEqual(k["bu_hafta"]["en_aktif_proje"], {"ad": "Veri Yapıları", "sure_sn": 5400})
+        self.assertEqual(k["gecen_hafta"]["en_aktif_proje"], {"ad": "Algoritmalar", "sure_sn": 3600})
 
 
 if __name__ == "__main__":

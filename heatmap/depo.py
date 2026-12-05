@@ -233,6 +233,15 @@ class Depo:
             satirlar = vt.execute("SELECT ad FROM proje_etiketleri ORDER BY olusturma DESC").fetchall()
         return [s["ad"] for s in satirlar]
 
+    def proje_etiket_detaylari(self) -> list[dict]:
+        """Kayıtlı ders/proje etiketlerini haftalık hedef ve sınav/teslim tarihleriyle döndürür."""
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                "SELECT ad, olusturma, haftalik_hedef_dk, teslim_tarihi"
+                " FROM proje_etiketleri ORDER BY olusturma DESC"
+            ).fetchall()
+        return [dict(s) for s in satirlar]
+
     def proje_etiketi_ekle(self, ad: str, zaman: float | None = None) -> str | None:
         """Etiketi hızlı listeye ekler (büyük/küçük harf aynıysa mevcut kaydı günceller)."""
         temiz = proje_temizle(ad)
@@ -247,10 +256,64 @@ class Depo:
             vt.execute("INSERT INTO proje_etiketleri (ad, olusturma) VALUES (?, ?)", (temiz, simdi))
         return temiz
 
+    def proje_hedef_guncelle(self, ad: str, haftalik_hedef_dk: int | None,
+                             teslim_tarihi: str | None) -> dict | None:
+        """Kayıtlı bir ders/proje etiketi için haftalık hedef (dk) ve yaklaşan tarih kaydeder."""
+        temiz = proje_temizle(ad)
+        if not temiz:
+            return None
+        hedef = haftalik_hedef_dk if haftalik_hedef_dk and haftalik_hedef_dk > 0 else None
+        tarih = teslim_tarihi.strip() if teslim_tarihi and teslim_tarihi.strip() else None
+        with self._baglan() as vt:
+            mevcut = vt.execute("SELECT ad FROM proje_etiketleri WHERE LOWER(ad) = LOWER(?)", (temiz,)).fetchone()
+            if not mevcut:
+                return None
+            vt.execute(
+                "UPDATE proje_etiketleri SET haftalik_hedef_dk = ?, teslim_tarihi = ? WHERE ad = ?",
+                (hedef, tarih, mevcut["ad"]),
+            )
+            guncel = vt.execute(
+                "SELECT ad, olusturma, haftalik_hedef_dk, teslim_tarihi FROM proje_etiketleri WHERE ad = ?",
+                (mevcut["ad"],),
+            ).fetchone()
+        return dict(guncel) if guncel else None
+
     def proje_etiketi_sil(self, ad: str) -> bool:
         with self._baglan() as vt:
             imlec = vt.execute("DELETE FROM proje_etiketleri WHERE LOWER(ad) = LOWER(?)", (ad.strip(),))
         return imlec.rowcount > 0
+
+    def en_uzun_ders_blogu(self, baslangic: float, bitis: float, bosluk_tolerans_sn: float = 2.0) -> int:
+        """Verilen aralıktaki en uzun kesintisiz çalışma bloğu (saniye).
+
+        Arka arkaya gelen (aradaki boşluk `bosluk_tolerans_sn`'yi geçmeyen) çalışma
+        oturumları tek bir kesintisiz odak bloğu olarak birleştirilir.
+        """
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                f"SELECT baslangic, bitis FROM oturumlar"
+                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?"
+                f" ORDER BY baslangic ASC",
+                (DERS, baslangic, bitis),
+            ).fetchall()
+        en_uzun = 0.0
+        blok_bas: float | None = None
+        blok_bit: float | None = None
+        for satir in satirlar:
+            bas = max(satir["baslangic"], baslangic)
+            bit = min(satir["bitis"], bitis)
+            if bit <= bas:
+                continue
+            if blok_bas is None:
+                blok_bas, blok_bit = bas, bit
+            elif bas <= blok_bit + bosluk_tolerans_sn:
+                blok_bit = max(blok_bit, bit)
+            else:
+                en_uzun = max(en_uzun, blok_bit - blok_bas)
+                blok_bas, blok_bit = bas, bit
+        if blok_bas is not None and blok_bit is not None:
+            en_uzun = max(en_uzun, blok_bit - blok_bas)
+        return round(en_uzun)
 
     def gunluk_sureler(self, ilk_gun: date, son_gun: date) -> list[dict]:
         """İki tarih arasındaki (ikisi de dahil) her gün için ders süresi.

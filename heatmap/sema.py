@@ -9,6 +9,7 @@ Program açılınca bu numaraya bakılır ve eksik taşımalar SIRAYLA uygulanı
     sürüm 3  ->  4 : oturumlar(bitis) dizini (tarih aralığı sorguları hızlansın)
     sürüm 4  ->  5 : zincir_halkalari tablosu (Zinciri Kırma halkaları ve kalkanları)
     sürüm 5  ->  6 : oturumlar.proje sütunu ve proje_etiketleri tablosu (Ders / Proje takibi)
+    sürüm 6  ->  7 : proje_etiketleri haftalık hedef (dk) ve sınav/teslim tarihi sütunları
 
 Kurallar:
   * Var olan bir taşıma ASLA değiştirilmez; şema değişecekse listenin sonuna YENİ bir
@@ -98,6 +99,14 @@ def _g6_proje_etiketi(vt) -> None:
         )""")
 
 
+def _g7_proje_hedefleri(vt) -> None:
+    sutunlar = _sutunlar(vt, "proje_etiketleri")
+    if "haftalik_hedef_dk" not in sutunlar:
+        vt.execute("ALTER TABLE proje_etiketleri ADD COLUMN haftalik_hedef_dk INTEGER")
+    if "teslim_tarihi" not in sutunlar:
+        vt.execute("ALTER TABLE proje_etiketleri ADD COLUMN teslim_tarihi TEXT")
+
+
 GOCLER: list[tuple[int, str, Callable]] = [
     (1, "İlk tablolar: oturumlar, öğrenilen kurallar", _g1_ilk_tablolar),
     (2, "oturumlar.alan_adi sütunu (tarayıcı eklentisi)", _g2_alan_adi),
@@ -105,6 +114,7 @@ GOCLER: list[tuple[int, str, Callable]] = [
     (4, "oturumlar(bitis) dizini", _g4_bitis_dizini),
     (5, "zincir_halkalari tablosu (Zinciri Kırma)", _g5_zincir_halkalari),
     (6, "oturumlar.proje sütunu ve proje_etiketleri tablosu", _g6_proje_etiketi),
+    (7, "proje_etiketleri haftalık hedef ve teslim tarihi sütunları", _g7_proje_hedefleri),
 ]
 GUNCEL_SURUM = GOCLER[-1][0]
 

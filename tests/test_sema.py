@@ -55,6 +55,8 @@ class SemaTesti(unittest.TestCase):
             self.assertEqual(surumu_oku(vt), GUNCEL_SURUM)
             oturum_sutunlari = {s[1] for s in vt.execute("PRAGMA table_info(oturumlar)")}
             self.assertTrue({"alan_adi", "proje"} <= oturum_sutunlari)
+            proje_sutunlari = {s[1] for s in vt.execute("PRAGMA table_info(proje_etiketleri)")}
+            self.assertTrue({"ad", "olusturma", "haftalik_hedef_dk", "teslim_tarihi"} <= proje_sutunlari)
             tablolar = {s[0] for s in vt.execute("SELECT name FROM sqlite_master")}
         self.assertTrue({"oturumlar", "ogrenilen_kurallar", "saglik_gunluk",
                          "zincir_halkalari", "proje_etiketleri", "oturumlar_bitis"} <= tablolar)
@@ -122,6 +124,21 @@ class SemaTesti(unittest.TestCase):
     def test_numaralar_sirali_ve_benzersiz(self):
         numaralar = [n for n, _, _ in GOCLER]
         self.assertEqual(numaralar, list(range(1, len(GOCLER) + 1)))
+
+    def test_v6_dan_v7_ye_gecis_mevcut_etiketleri_korur(self):
+        semayi_guncelle(self.db, gocler=GOCLER[:6])
+        with self.vt() as vt:
+            vt.execute("INSERT INTO proje_etiketleri (ad, olusturma) VALUES ('Algoritmalar', 100.0)")
+            vt.commit()
+        uygulanan = semayi_guncelle(self.db, self.yedekler)
+        self.assertEqual(uygulanan, [7])
+        self.guncel_mi()
+        depo = Depo(self.db)
+        detaylar = depo.proje_etiket_detaylari()
+        self.assertEqual(len(detaylar), 1)
+        self.assertEqual(detaylar[0]["ad"], "Algoritmalar")
+        self.assertIsNone(detaylar[0]["haftalik_hedef_dk"])
+        self.assertIsNone(detaylar[0]["teslim_tarihi"])
 
 
 if __name__ == "__main__":
