@@ -52,7 +52,7 @@ def oturumlar_csv(depo: Depo, adlandirici: Adlandirici, ilk_gun: date, son_gun: 
 
     satirlar = []
     for o in reversed(depo.oturumlari_getir(bas, bit)):  # oturumlari_getir yeniden eskiye verir
-        ad, tur = adlandirici.etiket(o) if o["kaynak"] in ("pencere", "baslik") else ("", "")
+        ad, tur = adlandirici.etiket(o) if o["kaynak"] in ("pencere", "baslik", "manuel") else ("", "")
         satir = [
             datetime.fromtimestamp(o["baslangic"]).isoformat(sep=" ", timespec="seconds"),
             datetime.fromtimestamp(o["bitis"]).isoformat(sep=" ", timespec="seconds"),

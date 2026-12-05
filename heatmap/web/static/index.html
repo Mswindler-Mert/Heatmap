@@ -274,6 +274,28 @@
           </button>
         </section>
 
+        <!-- Çalışma Serisi & Aylık Hedef Oranı -->
+        <section class="seri-ozet-izgara" aria-label="Çalışma serisi ve aylık hedef oranı">
+          <div class="kpi-kart vurgu-yesil">
+            <div class="kpi-etiket">MEVCUT SERİ</div>
+            <div class="kpi-deger" id="seri-mevcut">0 gün</div>
+            <div class="kpi-alt" id="seri-mevcut-alt">Günlük hedefe göre</div>
+          </div>
+          <div class="kpi-kart vurgu-mor">
+            <div class="kpi-etiket">EN UZUN SERİ</div>
+            <div class="kpi-deger" id="seri-en-uzun">0 gün</div>
+            <div class="kpi-alt" id="seri-en-uzun-alt">Son 12 ayda kesintisiz</div>
+          </div>
+          <div class="kpi-kart vurgu-turuncu">
+            <div class="kpi-etiket">BU AY HEDEF ORANI</div>
+            <div class="kpi-deger" id="ay-hedef-oran">0 / 0 gün</div>
+            <div class="ay-hedef-ray" aria-hidden="true">
+              <div id="ay-hedef-dolgu" class="ay-hedef-dolgu"></div>
+            </div>
+            <div class="kpi-alt" id="ay-hedef-alt">Bu ay tamamlanan gün</div>
+          </div>
+        </section>
+
         <!-- Haftalık Kıyaslama Özeti (Geçen hafta vs. Bu hafta) -->
         <section class="kart kiyaslama-kart" id="kiyaslama-kart">
           <div class="kart-baslik">
@@ -497,20 +519,63 @@
           </div>
         </section>
 
+        <section class="kart manuel-ekle-kart" id="manuel-calisma-kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Manuel Çalışma Ekle</h3>
+              <span class="soluk">Bilgisayar dışında çalıştığın süreler (kütüphane, defter, fiziksel kitap) tüm özet, ısı haritası ve hedeflere dahil olur.</span>
+            </div>
+          </div>
+          <form id="manuel-calisma-form" class="manuel-calisma-form">
+            <label>Tarih
+              <input id="manuel-tarih" type="date" required>
+            </label>
+            <label>Süre (dk)
+              <input id="manuel-sure" type="number" min="1" max="1440" step="1" placeholder="60" required>
+            </label>
+            <label>Başlangıç (isteğe bağlı)
+              <input id="manuel-saat" type="time" title="Boş bırakırsan o günkü uygun bir boşluğa otomatik yerleştirilir.">
+            </label>
+            <label>Ders / Proje etiketi
+              <input id="manuel-proje" type="text" maxlength="120" list="proje-secenekleri" placeholder="örn. Veri Yapıları">
+            </label>
+            <label class="manuel-not-alan">Not
+              <input id="manuel-not" type="text" maxlength="240" placeholder="örn. Kütüphane, defter veya fiziksel kitap">
+            </label>
+            <div class="manuel-eylemler">
+              <button id="manuel-ekle-dugme" class="dugme vurgu" type="submit">+ Çalışma Ekle</button>
+              <span id="manuel-mesaj" class="soluk" role="status"></span>
+            </div>
+          </form>
+        </section>
+
         <section class="kart">
           <div class="kart-baslik">
-            <h3>Kayıtlı oturumlar</h3>
+            <div>
+              <h3>Kayıtlı oturumlar</h3>
+              <span id="oturum-sonuc-bilgi" class="soluk kucuk-yazi"></span>
+            </div>
             <div class="araclar">
-              <select id="filtre" aria-label="Oturum filtresi">
-                <option value="hepsi">Hepsi</option>
-                <option value="belirsiz">Yalnızca karar bekleyenler</option>
-              </select>
               <label class="salter" title="1 dakikadan kısa oturumlar listede gösterilmez (süreleri yine sayılır).">
                 <input id="kisalari-gizle" type="checkbox" checked>
                 <span class="salter-ray"></span>
                 <span>Kısaları gizle</span>
               </label>
             </div>
+          </div>
+          <div class="oturum-filtre-cubuk" id="oturum-filtre-cubuk">
+            <input id="oturum-ara" type="search" placeholder="Hızlı ara: ders/proje, kategori, uygulama veya not…" aria-label="Oturumlarda ara">
+            <select id="filtre" aria-label="Oturum durum filtresi">
+              <option value="hepsi">Tüm durumlar</option>
+              <option value="belirsiz">Yalnızca karar bekleyenler</option>
+            </select>
+            <select id="filtre-proje" aria-label="Ders veya proje filtresi">
+              <option value="">Tüm ders / projeler</option>
+            </select>
+            <select id="filtre-kategori" aria-label="Kategori filtresi">
+              <option value="">Tüm kategoriler</option>
+            </select>
+            <button id="oturum-filtre-temizle" class="dugme kucuk" type="button" hidden>Temizle</button>
           </div>
           <p class="soluk ipucu">
             Program emin olamadığı süreyi saymaz. “Çalışmaydı” veya “Çalışma değildi” diye işaretlediğinde

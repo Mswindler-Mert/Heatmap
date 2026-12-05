@@ -1,11 +1,15 @@
 """Kayan mini sayaç görünüm mantığı, pencere yok sayma ve masaüstü bildirim testleri."""
 
+import os
+import tempfile
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 
 from heatmap.bildirim import BildirimYoneticisi
 from heatmap.dedektorler.pencere import PencereDedektoru
+from heatmap.depo import Depo
 from heatmap.mini_sayac import MINI_SAYAC_BASLIK, RENK_SARI, RENK_YESIL, mini_gorunum_verisi
+from heatmap.motor import Durum
 from heatmap.sinyal import DEVAM
 
 
@@ -39,7 +43,13 @@ class MiniSayacMantikTesti(unittest.TestCase):
 
 class BildirimTesti(unittest.TestCase):
     def _ayar(self, **ek):
-        b = {"hedef_tamam": True, "aksam_hatirlatma": True, "hatirlatma_saati": 22}
+        b = {
+            "hedef_tamam": True,
+            "aksam_hatirlatma": True,
+            "hatirlatma_saati": 22,
+            "uzun_odak_bildirim": True,
+            "uzun_odak_dk": 60,
+        }
         b.update(ek)
         return {"bildirim": b, "zincir": {"otomatik_tak": False}}
 
@@ -81,10 +91,49 @@ class BildirimTesti(unittest.TestCase):
 
     def test_kapali_ayarda_bildirim_yok(self):
         y = BildirimYoneticisi()
-        ayar = self._ayar(hedef_tamam=False, aksam_hatirlatma=False)
+        ayar = self._ayar(hedef_tamam=False, aksam_hatirlatma=False, uzun_odak_bildirim=False)
         y.kontrol_et(datetime(2026, 11, 21, 10, 0), 0, 7200, 4, ayar)
         self.assertEqual(y.kontrol_et(datetime(2026, 11, 21, 22, 30), 1000, 7200, 4, ayar), [])
         self.assertEqual(y.kontrol_et(datetime(2026, 11, 21, 23, 0), 7200, 7200, 4, ayar), [])
+
+    def test_uzun_odak_blogu_bitince_tek_seferlik_bildirir(self):
+        y = BildirimYoneticisi()
+        eski_blok = {"baslangic": 1000.0, "bitis": 5000.0, "sure_sn": 4000}
+        # Açılışta var olan eski blok bildirilmez
+        self.assertEqual(y.kontrol_et(datetime(2026, 11, 21, 10, 0), 0, 0, 0, self._ayar(), eski_blok), [])
+        self.assertEqual(y.kontrol_et(datetime(2026, 11, 21, 10, 5), 0, 0, 0, self._ayar(), eski_blok), [])
+
+        # Yeni tamamlanan 65 dk'lık blok (hedef_sn=0 olsa bile) tek sefer bildirilir
+        yeni_blok = {"baslangic": 6000.0, "bitis": 9900.0, "sure_sn": 3900}
+        b = y.kontrol_et(datetime(2026, 11, 21, 11, 10), 3900, 0, 0, self._ayar(), yeni_blok)
+        self.assertEqual(len(b), 1)
+        self.assertIn("Uzun odak tamamlandı", b[0][0])
+        # Aynı blok tekrar bildirilmez
+        self.assertEqual(y.kontrol_et(datetime(2026, 11, 21, 11, 15), 3900, 0, 0, self._ayar(), yeni_blok), [])
+
+        # Eşiğin altındaki (45 dk) veya kapalı ayardaki blok bildirilmez
+        kisa_blok = {"baslangic": 10000.0, "bitis": 12700.0, "sure_sn": 2700}
+        self.assertEqual(y.kontrol_et(datetime(2026, 11, 21, 12, 0), 6600, 0, 0, self._ayar(), kisa_blok), [])
+
+    def test_depo_son_tamamlanan_ders_blogu(self):
+        with tempfile.TemporaryDirectory() as klasor:
+            depo = Depo(os.path.join(klasor, "blok.db"))
+            gun = date(2026, 11, 21)
+            bas = datetime(2026, 11, 21, 9, 0).timestamp()
+            # İki ardışık bilgisayar oturumu birleşip 70 dk odak bloğu oluşturur
+            o1 = depo.oturum_baslat(Durum("ders", "Code.exe", "pencere", "", "Code.exe", "a.py"), bas)
+            depo.oturum_bitisini_guncelle(o1, bas + 30 * 60)
+            o2 = depo.oturum_baslat(Durum("ders", "brave.exe", "baslik", "", "brave.exe", "Docs"), bas + 30 * 60)
+            depo.oturum_bitisini_guncelle(o2, bas + 70 * 60)
+            # Manuel oturum uzun odak bildirim bloğuna katılmaz
+            depo.manuel_oturum_ekle(gun, 90, proje="Matematik", not_metni="Kütüphane")
+
+            # Hâlâ çalışıyorken açık oturum bloğu tamamlanmış sayılmaz
+            self.assertIsNone(depo.son_tamamlanan_ders_blogu(gun, acik_oturum_id=o2, calisiyor=True))
+            # Çalışma durunca tamamlanan 70 dk blok döner
+            blok = depo.son_tamamlanan_ders_blogu(gun, acik_oturum_id=o2, calisiyor=False)
+            self.assertIsNotNone(blok)
+            self.assertEqual(blok["sure_sn"], 70 * 60)
 
 
 if __name__ == "__main__":

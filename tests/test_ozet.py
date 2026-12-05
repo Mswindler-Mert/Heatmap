@@ -9,7 +9,7 @@ from heatmap.depo import Depo
 from heatmap.motor import Durum
 from heatmap.ozet import (
     BILGISAYAR_DISI, DIGER_WEB, Adlandirici, en_uzun_seri, haftalik_kiyaslama,
-    isi_haritasi, saat_gun_matrisi, seri_hesapla, seviye,
+    isi_haritasi, proje_hedef_ozeti, saat_gun_matrisi, seri_hesapla, seri_ozeti, seviye,
 )
 
 AYARLAR = {
@@ -232,6 +232,68 @@ class SaatGunMatrisiTestleri(unittest.TestCase):
         self.assertEqual(per_satir["dilimler"][4]["ders_sn"], 1800)  # 08:00–10:00
         self.assertEqual(per_satir["dilimler"][5]["ders_sn"], 1800)  # 10:00–12:00
         self.assertEqual(m["satirlar"][1]["dilimler"][10]["seviye"], 4)  # Salı 20–22 maksimum
+
+
+class SeriOzetiVeManuelCalismaTestleri(unittest.TestCase):
+    def setUp(self):
+        self.klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(self.klasor.cleanup)
+        self.depo = Depo(os.path.join(self.klasor.name, "test.db"))
+        self.bugun = date(2026, 11, 16)  # Pazartesi; bu ay 16 gün geçti, Kasım 30 gün
+
+    def test_seri_ozeti_ve_aylik_oran(self):
+        # Geçmişte 3 günlük uzun seri
+        for gun in (date(2026, 11, 2), date(2026, 11, 3), date(2026, 11, 4)):
+            self.depo.manuel_oturum_ekle(gun, 130)
+        # Güncel 2 günlük seri (dün + bugün)
+        self.depo.manuel_oturum_ekle(date(2026, 11, 15), 120)
+        self.depo.manuel_oturum_ekle(self.bugun, 125)
+
+        o = seri_ozeti(self.depo, 120 * 60, self.bugun)
+        self.assertEqual(o["mevcut_seri"], 2)
+        self.assertEqual(o["en_uzun_seri"], 3)
+        self.assertTrue(o["bugun_hedefe_ulasildi"])
+        self.assertEqual(o["bu_ay"]["hedeflenen_gun"], 16)
+        self.assertEqual(o["bu_ay"]["ay_toplam_gun"], 30)
+        self.assertEqual(o["bu_ay"]["tamamlanan_gun"], 5)
+        self.assertAlmostEqual(o["bu_ay"]["oran"], round(5 / 16, 3))
+
+        kapali = seri_ozeti(self.depo, 0, self.bugun)
+        self.assertEqual(kapali["mevcut_seri"], 0)
+        self.assertEqual(kapali["bu_ay"]["oran"], 0.0)
+
+    def test_manuel_oturum_tum_hesaplara_dahil_ve_cakismaz(self):
+        from heatmap.depo import gun_araligi
+
+        # Bilgisayar oturumu 10:00–11:00
+        bas = datetime(2026, 11, 16, 10, 0).timestamp()
+        oid = self.depo.oturum_baslat(Durum("ders", "Code.exe", "pencere", "", "Code.exe", ""), bas)
+        self.depo.oturum_bitisini_guncelle(oid, bas + 3600)
+
+        # Aynı güne iki manuel oturum (çakışmadan yerleşir ve gün sınırını aşmaz)
+        m1 = self.depo.manuel_oturum_ekle(self.bugun, 60, proje="Veri Yapıları", not_metni="Kütüphane defter")
+        m2 = self.depo.manuel_oturum_ekle(self.bugun, 30, proje="Veri Yapıları", baslangic_saat="14:00")
+        gun_bas, gun_bit = gun_araligi(self.bugun)
+        for m in (m1, m2):
+            self.assertEqual(m["kaynak"], "manuel")
+            self.assertGreaterEqual(m["baslangic"], gun_bas)
+            self.assertLessEqual(m["bitis"], gun_bit)
+        self.assertTrue(m1["bitis"] <= bas or m1["baslangic"] >= bas + 3600)
+
+        # Özet / ısı haritası / döküm / proje hedefi hesaplarına tam dahil olmalı
+        self.assertEqual(self.depo.ders_suresi(gun_bas, gun_bit), (60 + 60 + 30) * 60)
+        isi = isi_haritasi(self.depo, 120 * 60, self.bugun)
+        self.assertEqual(isi["hedef_gunu"], 1)
+        dokum = self.depo.uygulama_dokumu(gun_bas, gun_bit, Adlandirici({}).etiket)
+        self.assertEqual({d["ad"]: d["sure_sn"] for d in dokum}[BILGISAYAR_DISI], 90 * 60)
+        self.depo.proje_hedef_guncelle("Veri Yapıları", 120, None)
+        hedefler = proje_hedef_ozeti(self.depo, self.bugun)
+        self.assertEqual(hedefler[0]["bu_hafta_sn"], 90 * 60)
+
+        # Yalnızca manuel oturum silinebilir
+        self.assertFalse(self.depo.manuel_oturum_sil(oid))
+        self.assertTrue(self.depo.manuel_oturum_sil(m2["id"]))
+        self.assertEqual(self.depo.ders_suresi(gun_bas, gun_bit), 120 * 60)
 
 
 if __name__ == "__main__":

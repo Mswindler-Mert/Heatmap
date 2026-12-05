@@ -160,7 +160,10 @@ class ApiTesti(unittest.TestCase):
 
         for tema in ("gece", "kagit", "orman", "karbon", "gruvbox"):
             self.assertIn(f'data-tema="{tema}"', html)
-        # v0.5.0 yeni CSS bloklarında ham renk kodu olmamalı (yalnızca CSS değişkenleri)
+        for kimlik in ("seri-mevcut", "seri-en-uzun", "ay-hedef-oran", "manuel-calisma-form", "oturum-ara",
+                       "filtre-proje", "filtre-kategori"):
+            self.assertIn(f'id="{kimlik}"', html)
+        # v0.5.0+ yeni CSS bloklarında ham renk kodu olmamalı (yalnızca CSS değişkenleri)
         yeni_css = css.split("/* ================= Kenar Çubuğu Odak Durumu ================= */", 1)[1]
         yeni_css_yorumsuz = re.sub(r"/\*[\s\S]*?\*/", "", yeni_css)
         self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(", yeni_css_yorumsuz))
@@ -270,6 +273,85 @@ class ApiTesti(unittest.TestCase):
         self.assertEqual(y.json()["ogrenilenler"], [{"tur": "alan", "desen": "geeksforgeeks.org"}])
         kurallar = self.istemci.get("/api/kurallar").json()
         self.assertEqual([(k["tur"], k["desen"], k["hukum"]) for k in kurallar], [("alan", "geeksforgeeks.org", "ders")])
+
+    # --- Manuel çalışma, oturum kategorisi ve seri özeti ------------------
+    def test_manuel_oturum_ekle_sil_ve_gizlilik(self):
+        bugun_str = self.bugun.isoformat()
+        yarin_str = (self.bugun + timedelta(days=1)).isoformat()
+
+        # X-Heatmap başlığı zorunlu
+        self.assertEqual(
+            self.istemci.post("/api/oturumlar/manuel", json={"tarih": bugun_str, "sure_dk": 30}).status_code,
+            403,
+        )
+        # Gelecek tarih veya geçersiz saat reddedilir
+        self.assertEqual(
+            self.istemci.post("/api/oturumlar/manuel", json={"tarih": yarin_str, "sure_dk": 30}, headers=BASLIK).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.istemci.post(
+                "/api/oturumlar/manuel",
+                json={"tarih": bugun_str, "sure_dk": 120, "baslangic_saat": "23:30"},
+                headers=BASLIK,
+            ).status_code,
+            400,
+        )
+
+        # Otomatik oturum + manuel oturum ekle
+        pc_id = self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 60)
+        manuel_yanit = self.istemci.post(
+            "/api/oturumlar/manuel",
+            json={
+                "tarih": bugun_str,
+                "sure_dk": 60,
+                "proje": "Veri Yapıları",
+                "not_metni": f"{GIZLI} kütüphane çalışması",
+            },
+            headers=BASLIK,
+        )
+        self.assertEqual(manuel_yanit.status_code, 200)
+        manuel_oturum = manuel_yanit.json()["oturum"]
+        self.assertEqual(manuel_oturum["kaynak"], "manuel")
+        self.assertEqual(manuel_oturum["gorunen_ad"], "Bilgisayar dışı")
+        self.assertEqual(manuel_oturum["proje"], "Veri Yapıları")
+        self.assertIn(GIZLI, manuel_oturum["aciklama"])
+
+        # Toplam özet, seri, ısı haritası ve dışa aktarım manuel süreyi içerir ama notu sızdırmaz
+        self.assertEqual(self.istemci.get("/api/ozet/bugun").json()["ders_sn"], 7200)
+        seri = self.istemci.get("/api/seri").json()
+        self.assertTrue(seri["bugun_hedefe_ulasildi"])
+        self.assertEqual(seri["mevcut_seri"], 1)
+        self.assertEqual(seri["en_uzun_seri"], 1)
+        self.assertEqual(seri["bu_ay"]["tamamlanan_gun"], 1)
+        self.assertEqual(seri["bu_ay"]["hedeflenen_gun"], self.bugun.day)
+
+        dash = self.istemci.get("/api/dashboard")
+        self.assertNotIn(GIZLI, dash.text)
+        md = self.istemci.get(f"/api/disa-aktar/ozet.md?baslangic={bugun_str}&bitis={bugun_str}")
+        self.assertNotIn(GIZLI, md.text)
+        self.assertIn("Bilgisayar dışı", md.text)
+        self.assertIn("Veri Yapıları", md.text)
+
+        # Yalnızca manuel oturum silinebilir
+        self.assertEqual(self.istemci.delete(f"/api/oturumlar/{pc_id}", headers=BASLIK).status_code, 400)
+        self.assertEqual(self.istemci.delete(f"/api/oturumlar/{manuel_oturum['id']}", headers=BASLIK).status_code, 200)
+        self.assertEqual(self.istemci.get("/api/ozet/bugun").json()["ders_sn"], 3600)
+
+    def test_oturumlar_gorunen_ad_ve_kategori_doner(self):
+        app = uygulama_olustur(
+            Takipci(AYARLAR, self.depo, [], KararMotoru(5, 15)),
+            self.depo,
+            {**AYARLAR, "kategoriler": {"Kod": ["VS Code"], "Video ve kurs": ["YouTube"]}},
+        )
+        istemci = TestClient(app, base_url="http://127.0.0.1")
+        self.oturum_ekle("Code.exe", "pencere", "main.py", 20)
+        self.oturum_ekle("brave.exe", "baslik", "Ders - YouTube", 15, alan_adi="youtube.com")
+        satirlar = istemci.get(f"/api/oturumlar?tarih={self.bugun.isoformat()}").json()
+        esleme = {s["gorunen_ad"]: s["kategori"] for s in satirlar}
+        self.assertEqual(esleme["VS Code"], "Kod")
+        self.assertEqual(esleme["YouTube"], "Video ve kurs")
+        istemci.close()
 
 
 class KameraApiTesti(unittest.TestCase):

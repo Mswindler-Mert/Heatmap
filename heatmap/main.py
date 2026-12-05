@@ -245,9 +245,16 @@ def main() -> None:
             kurtarma = int(z_ayar.get("kurtarma_dk", 30) * 60)
             otomatik = bool(z_ayar.get("otomatik_tak", False))
             z = zincir_durumu(depo, hedef, kurtarma, otomatik, simdi_dt.date(), gorunen_gun=1)
+            durum = takipci.durum()
+            tamamlanan_blok = depo.son_tamamlanan_ders_blogu(
+                simdi_dt.date(),
+                acik_oturum_id=durum.get("oturum_id"),
+                calisiyor=bool(durum.get("calisiyor")),
+            )
             bildirimler.extend(bildirimci.kontrol_et(
-                simdi_dt, takipci.durum()["bugun_ders_sn"], hedef,
+                simdi_dt, durum["bugun_ders_sn"], hedef,
                 z["zincir_uzunlugu"], calisan["ayarlar"],
+                tamamlanan_blok=tamamlanan_blok,
             ))
         return bildirimler
 

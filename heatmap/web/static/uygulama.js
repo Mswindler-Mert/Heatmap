@@ -11,7 +11,7 @@ const HUKUM_ADI = {
   fikrim_yok: "fikri yok",
   devam: "yok sayılıyor",
 };
-const KAYNAK_ADI = { pencere: "Pencere", tarayici: "Tarayıcı", baslik: "Başlık", bosta: "Boşta", kamera: "Kamera", motor: "Motor" };
+const KAYNAK_ADI = { pencere: "Pencere", tarayici: "Tarayıcı", baslik: "Başlık", bosta: "Boşta", kamera: "Kamera", motor: "Motor", manuel: "Manuel" };
 const KURAL_TURU = { surec: "Uygulama", baslik: "Tam başlık", kelime: "Kelime", alan: "Site" };
 const HALKA_CEVRE = 2 * Math.PI * 64;  // SVG r=64 çember çevresi (~402.12)
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -322,6 +322,32 @@ async function haftayiYenile() {
 
   $("seri").textContent = s.hedef_sn ? `Hedef: ${sureBicimi(s.hedef_sn)}` : "";
   $("kpi-seri").textContent = `${s.seri_gun} gün`;
+
+  const mevcutSeri = s.mevcut_seri ?? s.seri_gun ?? 0;
+  const enUzunSeri = s.en_uzun_seri ?? 0;
+  $("seri-mevcut").textContent = `${mevcutSeri} gün`;
+  if (!s.hedef_sn) {
+    $("seri-mevcut-alt").textContent = "Günlük hedef kapalı";
+  } else if (s.bugun_hedefe_ulasildi) {
+    $("seri-mevcut-alt").textContent = "Bugünkü hedef tamamlandı";
+  } else {
+    const kalan = Math.max(0, s.hedef_sn - (s.bugun_sn || 0));
+    $("seri-mevcut-alt").textContent = `Bugün hedefe ${sureBicimi(kalan)} kaldı`;
+  }
+  $("seri-en-uzun").textContent = `${enUzunSeri} gün`;
+  $("seri-en-uzun-alt").textContent = s.hedef_sn
+    ? "Son 12 ayda kesintisiz hedef"
+    : "Günlük hedef belirlenince ölçülür";
+
+  const buAy = s.bu_ay || {};
+  const tamamlananAy = buAy.tamamlanan_gun || 0;
+  const hedeflenenAy = buAy.hedeflenen_gun || 0;
+  const ayYuzde = Math.round((buAy.oran || 0) * 100);
+  $("ay-hedef-oran").textContent = s.hedef_sn ? `${tamamlananAy} / ${hedeflenenAy} gün` : "—";
+  $("ay-hedef-dolgu").style.width = s.hedef_sn ? `${Math.min(100, Math.max(0, ayYuzde))}%` : "0%";
+  $("ay-hedef-alt").textContent = s.hedef_sn
+    ? `%${ayYuzde} tamamlandı · bu ay toplam ${buAy.ay_toplam_gun || hedeflenenAy} gün`
+    : "Günlük hedef kapalı";
 }
 
 // ---------- Kamera (yalnızca modül etkinse) ----------
@@ -1152,11 +1178,19 @@ async function projeDokumunuYenile() {
   dokumListesiniCiz($("proje-dokum"), d, "Bu aralıkta kayıtlı ders veya proje süresi yok.");
 }
 
-// ---------- 3) Oturumlar ve zaman çizelgesi ----------
+// ---------- 3) Oturumlar, manuel ekleme, hızlı arama ve zaman çizelgesi ----------
+
+let sonOturumlar = [];
 
 function kullaniciYaziyor() {
   const a = document.activeElement;
-  return a && a.tagName === "INPUT" && a.type === "text";
+  if (!a) return false;
+  if (a.tagName === "INPUT" && ["text", "search", "number", "date", "time"].includes(a.type)) return true;
+  return Boolean(a.closest && a.closest("#sayfa-oturumlar") && (a.tagName === "SELECT" || a.tagName === "TEXTAREA"));
+}
+
+function trKucult(metin) {
+  return String(metin || "").toLocaleLowerCase("tr-TR");
 }
 
 const HUKUM_YAZI = { ders: "Çalışma", ders_degil: "Çalışma değil", belirsiz: "Belirsiz" };
@@ -1217,29 +1251,113 @@ async function cizelgeyiYenile() {
     : "Bu gün için kayıt yok.";
 }
 
-async function oturumlariYenile(zorla) {
-  if (!zorla && kullaniciYaziyor()) return;
-  const tarih = $("tarih").value;
-  cizelgeyiYenile().catch(() => {});
-  let oturumlar = await api(`/api/oturumlar?tarih=${tarih}`);
-  if ($("filtre").value === "belirsiz") {
+function oturumFiltreSecenekleriniDoldur(liste) {
+  const projeSecim = $("filtre-proje");
+  const oncekiProje = projeSecim.value;
+  const projeler = [...new Set(liste.map((o) => o.proje).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "tr-TR"));
+  projeSecim.replaceChildren();
+  const tumProjelerOpt = el("option", "", "Tüm ders / projeler");
+  tumProjelerOpt.value = "";
+  const etiketsizOpt = el("option", "", "Etiketsiz");
+  etiketsizOpt.value = "__etiketsiz__";
+  projeSecim.append(tumProjelerOpt, etiketsizOpt);
+  for (const p of projeler) {
+    const opt = el("option", "", p);
+    opt.value = p;
+    projeSecim.append(opt);
+  }
+  if (oncekiProje === "__etiketsiz__" || projeler.includes(oncekiProje)) {
+    projeSecim.value = oncekiProje;
+  } else {
+    projeSecim.value = "";
+  }
+
+  const katSecim = $("filtre-kategori");
+  const oncekiKat = katSecim.value;
+  const kategoriler = [...new Set(liste.map((o) => o.kategori).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "tr-TR"));
+  katSecim.replaceChildren();
+  const tumKatOpt = el("option", "", "Tüm kategoriler");
+  tumKatOpt.value = "";
+  katSecim.append(tumKatOpt);
+  for (const k of kategoriler) {
+    const opt = el("option", "", k);
+    opt.value = k;
+    katSecim.append(opt);
+  }
+  katSecim.value = kategoriler.includes(oncekiKat) ? oncekiKat : "";
+}
+
+function oturumlariSuzVeCiz() {
+  const durumFiltre = $("filtre").value;
+  const projeFiltre = $("filtre-proje").value;
+  const katFiltre = $("filtre-kategori").value;
+  const arama = trKucult(($("oturum-ara").value || "").trim());
+  const kisalariGizle = $("kisalari-gizle").checked;
+
+  let oturumlar = [...sonOturumlar];
+  if (durumFiltre === "belirsiz") {
     oturumlar = oturumlar.filter((o) => o.etkin_hukum === "belirsiz");
   }
-  const gizlenen = $("kisalari-gizle").checked
+  if (projeFiltre === "__etiketsiz__") {
+    oturumlar = oturumlar.filter((o) => !o.proje);
+  } else if (projeFiltre) {
+    const arananProje = trKucult(projeFiltre);
+    oturumlar = oturumlar.filter((o) => trKucult(o.proje) === arananProje);
+  }
+  if (katFiltre) {
+    const arananKat = trKucult(katFiltre);
+    oturumlar = oturumlar.filter((o) => trKucult(o.kategori) === arananKat);
+  }
+  if (arama) {
+    oturumlar = oturumlar.filter((o) => [
+      o.gorunen_ad,
+      o.uygulama,
+      o.alan_adi,
+      o.proje,
+      o.kategori,
+      o.baslik,
+      o.aciklama,
+      KAYNAK_ADI[o.kaynak],
+    ].some((alan) => alan && trKucult(alan).includes(arama)));
+  }
+
+  const gizlenen = kisalariGizle
     ? oturumlar.filter((o) => o.sure_sn < 60 && !o.suruyor).length : 0;
   if (gizlenen) oturumlar = oturumlar.filter((o) => o.sure_sn >= 60 || o.suruyor);
+
+  const aktifFiltreVar = Boolean(arama || durumFiltre !== "hepsi" || projeFiltre || katFiltre);
+  $("oturum-filtre-temizle").hidden = !aktifFiltreVar;
+  $("oturum-sonuc-bilgi").textContent = sonOturumlar.length
+    ? (aktifFiltreVar
+      ? `${oturumlar.length} / ${sonOturumlar.length} oturum gösteriliyor`
+      : `${sonOturumlar.length} oturum`)
+    : "";
 
   const kutu = $("oturumlar");
   kutu.replaceChildren();
   if (!oturumlar.length) {
-    kutu.append(el("div", "bos", $("filtre").value === "belirsiz"
-      ? "Bu gün için karar bekleyen oturum yok."
-      : "Bu gün için kayıt yok."));
+    const bosMesaj = aktifFiltreVar
+      ? "Arama veya filtreyle eşleşen oturum yok."
+      : durumFiltre === "belirsiz"
+        ? "Bu gün için karar bekleyen oturum yok."
+        : "Bu gün için kayıt yok.";
+    kutu.append(el("div", "bos", bosMesaj));
     if (gizlenen) kutu.append(el("div", "soluk", `${gizlenen} kısa oturum gizlendi.`));
     return;
   }
   for (const o of oturumlar) kutu.append(oturumSatiri(o));
   if (gizlenen) kutu.append(el("div", "soluk", `${gizlenen} kısa oturum gizlendi.`));
+}
+
+async function oturumlariYenile(zorla) {
+  if (!zorla && kullaniciYaziyor()) return;
+  const tarih = $("tarih").value;
+  cizelgeyiYenile().catch(() => {});
+  sonOturumlar = await api(`/api/oturumlar?tarih=${tarih}`);
+  oturumFiltreSecenekleriniDoldur(sonOturumlar);
+  oturumlariSuzVeCiz();
 }
 
 function oturumSatiri(o) {
@@ -1254,7 +1372,10 @@ function oturumSatiri(o) {
 
   const bilgi = el("div");
   const ust = el("div", "ust-satir");
-  ust.append(rozet(o.etkin_hukum), el("span", "ad", o.uygulama || KAYNAK_ADI[o.kaynak] || ""));
+  const baslikAd = o.gorunen_ad || o.uygulama || KAYNAK_ADI[o.kaynak] || "";
+  ust.append(rozet(o.etkin_hukum), el("span", "ad", baslikAd));
+  if (o.kaynak === "manuel") ust.append(el("span", "manuel-rozet", "Manuel"));
+  if (o.kategori) ust.append(el("span", "kategori-rozet", o.kategori));
   if (o.alan_adi) ust.append(el("span", "soluk", o.alan_adi));
   if (o.proje) ust.append(el("span", "proje-rozet kucuk", o.proje));
   if (o.duzeltme) {
@@ -1271,49 +1392,60 @@ function oturumSatiri(o) {
   bilgi.append(ust, el("div", "baslik-metin", o.baslik || ""), el("div", "soluk", o.aciklama || ""));
 
   const islemler = el("div", "islemler");
-  const dersti = el("button", "dugme ders" + (o.duzeltme === "ders" ? " secili" : ""), "Çalışmaydı");
-  const degildi = el("button", "dugme degil" + (o.duzeltme === "ders_degil" ? " secili" : ""), "Çalışma değildi");
-  islemler.append(dersti, degildi);
-  if (o.oneri) (o.oneri.hukum === "ders" ? dersti : degildi).classList.add("onerilen");
-
-  let ogrenKutusu = null;
-  let kelimeKutusu = null;
-  let siteKutusu = null;
-  if (o.kaynak === "pencere" || o.kaynak === "baslik") {
-    const etiket = el("label");
-    ogrenKutusu = el("input");
-    ogrenKutusu.type = "checkbox";
-    ogrenKutusu.checked = o.hukum === "belirsiz";
-    etiket.append(ogrenKutusu, document.createTextNode("bundan sonra da böyle say"));
-    islemler.append(etiket);
-  }
-  if (o.kaynak === "baslik" && o.alan_adi) {
-    const etiket = el("label");
-    siteKutusu = el("input");
-    siteKutusu.type = "checkbox";
-    etiket.append(siteKutusu, document.createTextNode(`${o.alan_adi} sitesini hep böyle say`));
-    islemler.append(etiket);
-  }
-  if (o.kaynak === "baslik") {
-    kelimeKutusu = el("input");
-    kelimeKutusu.type = "text";
-    kelimeKutusu.maxLength = 80;
-    kelimeKutusu.placeholder = "anahtar kelime ekle (isteğe bağlı)";
-    kelimeKutusu.title = "Örn. kanal ya da konu adı. Bu kelime geçen bütün başlıklar aynı şekilde sayılır.";
-    islemler.append(kelimeKutusu);
-  }
-
-  const gonder = async (hukum) => {
-    await apiGonder(`/api/oturumlar/${o.id}/duzelt`, "POST", {
-      hukum,
-      ogren: ogrenKutusu ? ogrenKutusu.checked : false,
-      kelime: kelimeKutusu ? kelimeKutusu.value : null,
-      site_ogren: siteKutusu ? siteKutusu.checked : false,
+  if (o.kaynak === "manuel") {
+    const silDugme = el("button", "dugme kucuk degil", "Manuel kaydı sil");
+    silDugme.type = "button";
+    silDugme.addEventListener("click", async () => {
+      silDugme.disabled = true;
+      await apiGonder(`/api/oturumlar/${o.id}`, "DELETE");
+      await hepsiniYenile(true);
     });
-    await hepsiniYenile(true);
-  };
-  dersti.addEventListener("click", () => gonder("ders"));
-  degildi.addEventListener("click", () => gonder("ders_degil"));
+    islemler.append(silDugme);
+  } else {
+    const dersti = el("button", "dugme ders" + (o.duzeltme === "ders" ? " secili" : ""), "Çalışmaydı");
+    const degildi = el("button", "dugme degil" + (o.duzeltme === "ders_degil" ? " secili" : ""), "Çalışma değildi");
+    islemler.append(dersti, degildi);
+    if (o.oneri) (o.oneri.hukum === "ders" ? dersti : degildi).classList.add("onerilen");
+
+    let ogrenKutusu = null;
+    let kelimeKutusu = null;
+    let siteKutusu = null;
+    if (o.kaynak === "pencere" || o.kaynak === "baslik") {
+      const etiket = el("label");
+      ogrenKutusu = el("input");
+      ogrenKutusu.type = "checkbox";
+      ogrenKutusu.checked = o.hukum === "belirsiz";
+      etiket.append(ogrenKutusu, document.createTextNode("bundan sonra da böyle say"));
+      islemler.append(etiket);
+    }
+    if (o.kaynak === "baslik" && o.alan_adi) {
+      const etiket = el("label");
+      siteKutusu = el("input");
+      siteKutusu.type = "checkbox";
+      etiket.append(siteKutusu, document.createTextNode(`${o.alan_adi} sitesini hep böyle say`));
+      islemler.append(etiket);
+    }
+    if (o.kaynak === "baslik") {
+      kelimeKutusu = el("input");
+      kelimeKutusu.type = "text";
+      kelimeKutusu.maxLength = 80;
+      kelimeKutusu.placeholder = "anahtar kelime ekle (isteğe bağlı)";
+      kelimeKutusu.title = "Örn. kanal ya da konu adı. Bu kelime geçen bütün başlıklar aynı şekilde sayılır.";
+      islemler.append(kelimeKutusu);
+    }
+
+    const gonder = async (hukum) => {
+      await apiGonder(`/api/oturumlar/${o.id}/duzelt`, "POST", {
+        hukum,
+        ogren: ogrenKutusu ? ogrenKutusu.checked : false,
+        kelime: kelimeKutusu ? kelimeKutusu.value : null,
+        site_ogren: siteKutusu ? siteKutusu.checked : false,
+      });
+      await hepsiniYenile(true);
+    };
+    dersti.addEventListener("click", () => gonder("ders"));
+    degildi.addEventListener("click", () => gonder("ders_degil"));
+  }
 
   // Geçmiş oturumun ders/proje etiketini sonradan düzenleme
   const projeKutu = el("div", "oturum-proje-duzenle");
@@ -1659,14 +1791,71 @@ $("tarih").addEventListener("change", () => {
   oturumDisaAktarLinkleriniGuncelle();
   oturumlariYenile(true);
 });
-$("filtre").addEventListener("change", () => oturumlariYenile(true));
-$("kisalari-gizle").addEventListener("change", () => oturumlariYenile(true));
+$("filtre").addEventListener("change", oturumlariSuzVeCiz);
+$("filtre-proje").addEventListener("change", oturumlariSuzVeCiz);
+$("filtre-kategori").addEventListener("change", oturumlariSuzVeCiz);
+$("oturum-ara").addEventListener("input", oturumlariSuzVeCiz);
+$("oturum-filtre-temizle").addEventListener("click", () => {
+  $("oturum-ara").value = "";
+  $("filtre").value = "hepsi";
+  $("filtre-proje").value = "";
+  $("filtre-kategori").value = "";
+  oturumlariSuzVeCiz();
+});
+$("kisalari-gizle").addEventListener("change", oturumlariSuzVeCiz);
 $("onceki-gun").addEventListener("click", () => gunKaydir(-1));
 $("sonraki-gun").addEventListener("click", () => gunKaydir(1));
 $("bugun-dugme").addEventListener("click", () => {
   $("tarih").value = tarihMetni(new Date());
   oturumDisaAktarLinkleriniGuncelle();
   oturumlariYenile(true);
+});
+
+$("manuel-tarih").value = $("manuel-tarih").max = tarihMetni(new Date());
+$("manuel-calisma-form").addEventListener("submit", async (olay) => {
+  olay.preventDefault();
+  const mesaj = $("manuel-mesaj");
+  const tarih = $("manuel-tarih").value;
+  const sureDk = Math.round(Number($("manuel-sure").value));
+  const saat = ($("manuel-saat").value || "").trim() || null;
+  const proje = ($("manuel-proje").value || "").trim() || null;
+  const notMetni = ($("manuel-not").value || "").trim();
+  if (!tarih || !Number.isFinite(sureDk) || sureDk < 1 || sureDk > 1440) {
+    mesaj.textContent = "Lütfen geçerli bir tarih ve 1–1440 dk arasında süre gir.";
+    return;
+  }
+  const dugme = $("manuel-ekle-dugme");
+  dugme.disabled = true;
+  mesaj.textContent = "Ekleniyor…";
+  try {
+    const yanit = await fetch("/api/oturumlar/manuel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify({
+        tarih,
+        sure_dk: sureDk,
+        baslangic_saat: saat,
+        proje,
+        not_metni: notMetni,
+      }),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "Manuel çalışma eklenemedi.";
+      return;
+    }
+    $("manuel-sure").value = "";
+    $("manuel-saat").value = "";
+    $("manuel-not").value = "";
+    mesaj.textContent = "Manuel çalışma eklendi.";
+    $("tarih").value = tarih;
+    oturumDisaAktarLinkleriniGuncelle();
+    await hepsiniYenile(true);
+  } catch {
+    mesaj.textContent = "Eklenemedi: Heatmap'e ulaşılamıyor.";
+  } finally {
+    dugme.disabled = false;
+  }
 });
 
 function oturumDisaAktarLinkleriniGuncelle() {

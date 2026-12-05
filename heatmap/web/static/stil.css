@@ -1666,6 +1666,89 @@ kbd {
   flex-wrap: wrap;
 }
 
+/* ================= Çalışma Serisi & Aylık Hedef Oranı ================= */
+.seri-ozet-izgara {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.kpi-kart.vurgu-mor { border-top-color: var(--mor); }
+.ay-hedef-ray {
+  height: 7px;
+  margin: 8px 0 6px;
+  background: var(--kart-ic);
+  border: 1.5px solid var(--cizgi);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.ay-hedef-dolgu {
+  height: 100%;
+  width: 0%;
+  background: var(--turuncu);
+  border-radius: 999px;
+  transition: width .35s ease;
+}
+
+/* ================= Manuel Çalışma Ekleme & Hızlı Filtre ================= */
+.manuel-calisma-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 14px;
+  align-items: end;
+}
+.manuel-calisma-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--soluk);
+}
+.manuel-calisma-form .manuel-not-alan {
+  grid-column: span 2;
+}
+.manuel-eylemler {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.oturum-filtre-cubuk {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.5fr) auto auto auto auto;
+  gap: 8px 10px;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--kart-ic);
+  border: 1.5px solid var(--cizgi-ince);
+  border-radius: 10px;
+}
+.oturum-filtre-cubuk input[type="search"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.manuel-rozet, .kategori-rozet {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 700 11px var(--mono);
+  border: 1.5px solid var(--cizgi);
+  white-space: nowrap;
+}
+.manuel-rozet {
+  background: var(--mor);
+  color: var(--kart);
+}
+.kategori-rozet {
+  background: var(--kart-ic);
+  color: var(--soluk);
+}
+
 /* ================= Duyarlı (Dar ekran) ================= */
 @media (max-width: 980px) {
   .kabuk { grid-template-columns: 1fr; }
@@ -1687,14 +1770,20 @@ kbd {
   .bento-hero { grid-template-columns: 1fr; }
   .odak-govde { grid-template-columns: 1fr; }
   .kpi-izgara { grid-template-columns: repeat(3, 1fr); }
+  .seri-ozet-izgara { grid-template-columns: repeat(3, 1fr); }
   .kiyaslama-izgara { grid-template-columns: 1fr; }
   .iki-sutun { grid-template-columns: 1fr; }
   .kart-atolye { grid-template-columns: 1fr; }
+  .oturum-filtre-cubuk { grid-template-columns: 1fr 1fr; }
+  .oturum-filtre-cubuk input[type="search"] { grid-column: 1 / -1; }
 }
 
 @media (max-width: 680px) {
   .sayac { font-size: 42px; }
   .kpi-izgara { grid-template-columns: 1fr; }
+  .seri-ozet-izgara { grid-template-columns: 1fr; }
+  .manuel-calisma-form .manuel-not-alan { grid-column: span 1; }
+  .oturum-filtre-cubuk { grid-template-columns: 1fr; }
   .ayar-alan { grid-template-columns: 1fr; }
   .ayar-alan > label { padding-top: 0; }
   .dokum-satir { grid-template-columns: 105px 1fr 95px; gap: 8px; }

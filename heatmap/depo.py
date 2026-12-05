@@ -14,11 +14,12 @@ basit ve güvenli olanı: takip döngüsü ile web sunucusu ayrı thread'lerde
 çalıştığı için ortak bir bağlantıyı paylaşmak sorun çıkarabilirdi.
 """
 
+import re
 import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 
 from heatmap.motor import Durum
@@ -38,6 +39,40 @@ def gun_araligi(gun: date) -> tuple[float, float]:
     baslangic = datetime.combine(gun, datetime.min.time())
     bitis = baslangic + timedelta(days=1)
     return baslangic.timestamp(), bitis.timestamp()
+
+
+def _bos_aralik_bul(mesgul: list[tuple[float, float]], sinir_bas: float, sinir_bit: float,
+                    sure_sn: float, sondan: bool = False) -> tuple[float, float] | None:
+    """[sinir_bas, sinir_bit] içinde mevcut oturumlarla çakışmayan `sure_sn` uzunluğunda aralık bulur."""
+    if sinir_bit - sinir_bas < sure_sn:
+        return None
+    birlesik: list[tuple[float, float]] = []
+    for bas, bit in sorted(mesgul):
+        bas = max(bas, sinir_bas)
+        bit = min(bit, sinir_bit)
+        if bit <= bas:
+            continue
+        if not birlesik or bas > birlesik[-1][1]:
+            birlesik.append((bas, bit))
+        else:
+            birlesik[-1] = (birlesik[-1][0], max(birlesik[-1][1], bit))
+
+    bosluklar: list[tuple[float, float]] = []
+    imlec = sinir_bas
+    for bas, bit in birlesik:
+        if bas - imlec >= sure_sn:
+            bosluklar.append((imlec, bas))
+        imlec = max(imlec, bit)
+    if sinir_bit - imlec >= sure_sn:
+        bosluklar.append((imlec, sinir_bit))
+
+    if not bosluklar:
+        return None
+    if sondan:
+        secilen = bosluklar[-1]
+        return secilen[1] - sure_sn, secilen[1]
+    secilen = bosluklar[0]
+    return secilen[0], secilen[0] + sure_sn
 
 
 class Depo:
@@ -80,6 +115,74 @@ class Depo:
         temiz = proje_temizle(proje)
         with self._baglan() as vt:
             imlec = vt.execute("UPDATE oturumlar SET proje = ? WHERE id = ?", (temiz, oturum_id))
+        return imlec.rowcount > 0
+
+    def manuel_oturum_ekle(
+        self,
+        gun: date,
+        sure_dk: int,
+        proje: str | None = None,
+        not_metni: str = "",
+        baslangic_saat: str | None = None,
+        simdi: float | None = None,
+    ) -> dict:
+        """Bilgisayar dışı (manuel) çalışma oturumunu seçilen güne güvenli biçimde ekler."""
+        if not 1 <= sure_dk <= 1440:
+            raise ValueError("Süre 1 ile 1440 dakika arasında olmalı.")
+        sure_sn = float(sure_dk * 60)
+        gun_bas, gun_bit = gun_araligi(gun)
+        if sure_sn > gun_bit - gun_bas:
+            raise ValueError("Seçilen süre bu günün toplam uzunluğunu aşıyor.")
+
+        saat_metni = (baslangic_saat or "").strip()
+        if saat_metni:
+            eslesme = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", saat_metni)
+            if not eslesme:
+                raise ValueError("Başlangıç saati SS:DD biçiminde olmalı (örn. 14:30).")
+            saat, dakika = int(eslesme.group(1)), int(eslesme.group(2))
+            bas = datetime.combine(gun, dt_time(saat, dakika)).timestamp()
+            bit = bas + sure_sn
+            if bas < gun_bas or bit > gun_bit:
+                raise ValueError("Başlangıç saati ve süre seçilen günün dışına taşıyor.")
+        else:
+            mevcut = [
+                (max(o["baslangic"], gun_bas), min(o["bitis"], gun_bit))
+                for o in self.oturumlari_getir(gun_bas, gun_bit)
+            ]
+            secilen = None
+            if simdi is not None and gun_bas < simdi < gun_bit:
+                secilen = _bos_aralik_bul(mevcut, gun_bas, simdi, sure_sn, sondan=True)
+            if secilen is None:
+                sabah_bas = min(gun_bit, gun_bas + 9 * 3600)
+                secilen = _bos_aralik_bul(mevcut, sabah_bas, gun_bit, sure_sn, sondan=False)
+            if secilen is None:
+                secilen = _bos_aralik_bul(mevcut, gun_bas, gun_bit, sure_sn, sondan=False)
+            if secilen is not None:
+                bas, bit = secilen
+            else:
+                bas = gun_bas
+                bit = min(gun_bit, gun_bas + sure_sn)
+
+        temiz_proje = proje_temizle(proje)
+        if temiz_proje:
+            temiz_proje = self.proje_etiketi_ekle(temiz_proje, zaman=simdi)
+
+        temiz_not = re.sub(r"\s+", " ", (not_metni or "").strip())[:240]
+        aciklama = f"Manuel: {temiz_not}" if temiz_not else "Manuel çalışma kaydı"
+
+        with self._baglan() as vt:
+            imlec = vt.execute(
+                "INSERT INTO oturumlar (baslangic, bitis, hukum, kaynak, aciklama, uygulama, baslik, alan_adi, proje)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (bas, bit, DERS, "manuel", aciklama, "", None, None, temiz_proje),
+            )
+            oid = imlec.lastrowid
+        return self.oturum_getir(oid)
+
+    def manuel_oturum_sil(self, oturum_id: int) -> bool:
+        """Yalnızca `kaynak = 'manuel'` olan oturum kaydını siler."""
+        with self._baglan() as vt:
+            imlec = vt.execute("DELETE FROM oturumlar WHERE id = ? AND kaynak = 'manuel'", (oturum_id,))
         return imlec.rowcount > 0
 
     def oturum_bitisini_guncelle(self, oturum_id: int, bitis: float) -> None:
@@ -314,6 +417,56 @@ class Depo:
         if blok_bas is not None and blok_bit is not None:
             en_uzun = max(en_uzun, blok_bit - blok_bas)
         return round(en_uzun)
+
+    def son_tamamlanan_ders_blogu(
+        self,
+        gun: date,
+        acik_oturum_id: int | None = None,
+        calisiyor: bool = False,
+        bosluk_tolerans_sn: float = 2.0,
+    ) -> dict | None:
+        """Bugün (gece yarısını geçenler dahil) en son tamamlanan kesintisiz bilgisayar odak bloğu.
+
+        Bildirim kontrolü için kullanılır: `manuel` kaynaklı oturumları kapsamaz ve
+        hâlâ devam eden açık oturum bloğunu tamamlanmış saymaz.
+        """
+        baslangic, _ = gun_araligi(gun - timedelta(days=1))
+        _, bitis = gun_araligi(gun)
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                f"SELECT id, baslangic, bitis FROM oturumlar"
+                f" WHERE {_ETKIN_HUKUM} = ? AND COALESCE(kaynak, '') != 'manuel'"
+                f" AND bitis > ? AND baslangic < ?"
+                f" ORDER BY baslangic ASC",
+                (DERS, baslangic, bitis),
+            ).fetchall()
+
+        bloklar: list[dict] = []
+        for satir in satirlar:
+            bas = max(satir["baslangic"], baslangic)
+            bit = min(satir["bitis"], bitis)
+            if bit <= bas:
+                continue
+            if not bloklar or bas > bloklar[-1]["bitis"] + bosluk_tolerans_sn:
+                bloklar.append({"baslangic": bas, "bitis": bit, "son_id": satir["id"]})
+            else:
+                bloklar[-1]["bitis"] = max(bloklar[-1]["bitis"], bit)
+                bloklar[-1]["son_id"] = satir["id"]
+
+        if not bloklar:
+            return None
+        son = bloklar[-1]
+        if calisiyor and acik_oturum_id is not None and son["son_id"] == acik_oturum_id:
+            secilen = bloklar[-2] if len(bloklar) >= 2 else None
+        else:
+            secilen = son
+        if secilen is None:
+            return None
+        return {
+            "baslangic": secilen["baslangic"],
+            "bitis": secilen["bitis"],
+            "sure_sn": round(secilen["bitis"] - secilen["baslangic"]),
+        }
 
     def gunluk_sureler(self, ilk_gun: date, son_gun: date) -> list[dict]:
         """İki tarih arasındaki (ikisi de dahil) her gün için ders süresi.

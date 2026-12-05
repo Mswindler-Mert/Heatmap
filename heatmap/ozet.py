@@ -6,6 +6,7 @@ Dökümde ve paylaşım kartında bunların yerine okunabilir adlar gösteririz:
     "... - YouTube" başlıklı sekme -> "YouTube"     (ayar dosyası: [siteler])
 """
 
+import calendar
 import re
 from datetime import date, timedelta
 
@@ -161,6 +162,49 @@ def en_uzun_seri(gunler: list[dict], hedef_sn: int) -> int:
         simdiki = simdiki + 1 if gun["ders_sn"] >= hedef_sn else 0
         en_uzun = max(en_uzun, simdiki)
     return en_uzun
+
+
+def seri_ozeti(depo, hedef_sn: int, bugun: date) -> dict:
+    """Mevcut seri, son 12 aydaki en uzun seri ve bu ay hedeflenen/tamamlanan gün oranı."""
+    ay_bas = bugun.replace(day=1)
+    ay_toplam_gun = calendar.monthrange(bugun.year, bugun.month)[1]
+    yillik_bas = bugun - timedelta(days=365)
+    gunler = depo.gunluk_sureler(min(yillik_bas, ay_bas), bugun)
+    yillik_bas_str = yillik_bas.isoformat()
+    ay_bas_str = ay_bas.isoformat()
+    yillik_gunler = [g for g in gunler if g["tarih"] >= yillik_bas_str]
+    ay_gunler = [g for g in gunler if g["tarih"] >= ay_bas_str]
+
+    mevcut = 0
+    if hedef_sn > 0:
+        for sira, gun in enumerate(reversed(yillik_gunler)):
+            if gun["ders_sn"] >= hedef_sn:
+                mevcut += 1
+            elif sira != 0:
+                break
+
+    en_uzun = en_uzun_seri(yillik_gunler, hedef_sn)
+    bugun_sn = ay_gunler[-1]["ders_sn"] if ay_gunler else 0
+    hedeflenen_gun = bugun.day
+    tamamlanan_gun = sum(1 for g in ay_gunler if hedef_sn > 0 and g["ders_sn"] >= hedef_sn)
+    oran = round(tamamlanan_gun / hedeflenen_gun, 3) if (hedef_sn > 0 and hedeflenen_gun > 0) else 0.0
+
+    return {
+        "hedef_sn": hedef_sn,
+        "seri_gun": mevcut,
+        "mevcut_seri": mevcut,
+        "en_uzun_seri": en_uzun,
+        "bugun_sn": bugun_sn,
+        "bugun_hedefe_ulasildi": bool(hedef_sn) and bugun_sn >= hedef_sn,
+        "bu_ay": {
+            "baslangic": ay_bas_str,
+            "bugun": bugun.isoformat(),
+            "hedeflenen_gun": hedeflenen_gun,
+            "ay_toplam_gun": ay_toplam_gun,
+            "tamamlanan_gun": tamamlanan_gun,
+            "oran": oran,
+        },
+    }
 
 
 def seviye(sure_sn: int, hedef_sn: int) -> int:

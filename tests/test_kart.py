@@ -154,6 +154,16 @@ class KartTesti(unittest.TestCase):
         self.assertNotIn(GIZLI, json.dumps(v, ensure_ascii=False))
         self.assertEqual(Image.open(io.BytesIO(kart_ciz(v, tema="kagit"))).size, (1080, 1920))
 
+    def test_manuel_oturum_notu_karta_sizmaz(self):
+        self.depo.manuel_oturum_ekle(BUGUN, 45, proje="Algoritmalar", not_metni=f"{GIZLI} kütüphane notu")
+        for tur in ("gunluk", "haftalik"):
+            veri_app = kart_verisi(self.depo, self.adlandirici, 120 * 60, tur, BUGUN, bugun=BUGUN)
+            veri_proje = kart_verisi(self.depo, self.adlandirici, 120 * 60, tur, BUGUN, bugun=BUGUN, projeye_gore=True)
+            self.assertIn("Bilgisayar dışı", [u["ad"] for u in veri_app["uygulamalar"]])
+            self.assertIn("Algoritmalar", [u["ad"] for u in veri_proje["uygulamalar"]])
+            self.assertNotIn(GIZLI, json.dumps(veri_app, ensure_ascii=False))
+            self.assertNotIn(GIZLI, json.dumps(veri_proje, ensure_ascii=False))
+
 
 if __name__ == "__main__":
     unittest.main()

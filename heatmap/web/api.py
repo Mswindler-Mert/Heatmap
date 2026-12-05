@@ -31,8 +31,8 @@ from heatmap.depo import Depo, gun_araligi
 from heatmap.kart import kart_ciz, kart_verisi
 from heatmap.odak import OdakZamanlayici
 from heatmap.ozet import (
-    GUN_ADLARI, Adlandirici, haftalik_kiyaslama, isi_haritasi, proje_hedef_ozeti,
-    saat_gun_matrisi, seri_hesapla, verimli_saatler, zaman_cizelgesi,
+    BILGISAYAR_DISI, GUN_ADLARI, Adlandirici, haftalik_kiyaslama, isi_haritasi, proje_hedef_ozeti,
+    saat_gun_matrisi, seri_ozeti, verimli_saatler, zaman_cizelgesi,
 )
 from heatmap.proje import PROJE_EN_UZUN, proje_temizle
 from heatmap.takipci import Takipci
@@ -118,6 +118,15 @@ class OturumProjeIstegi(BaseModel):
     listeye_ekle: bool = True
 
 
+class ManuelOturumIstegi(BaseModel):
+    """Bilgisayar dışı (manuel) çalışma oturumu ekleme isteği."""
+    tarih: date
+    sure_dk: int = Field(ge=1, le=1440)
+    proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
+    not_metni: str = Field(default="", max_length=240)
+    baslangic_saat: str | None = Field(default=None, max_length=5)
+
+
 class ProjeHedefIstegi(BaseModel):
     """Kayıtlı bir ders/proje etiketi için haftalık hedef (dk) ve sınav/teslim tarihi."""
     ad: str = Field(min_length=1, max_length=PROJE_EN_UZUN)
@@ -139,7 +148,21 @@ def _saat(epoch: float) -> str:
     return datetime.fromtimestamp(epoch).isoformat(timespec="seconds")
 
 
-def _oturum_json(oturum: dict, acik_oturum_id) -> dict:
+def _oturum_json(oturum: dict, acik_oturum_id, adlandirici: Adlandirici | None = None) -> dict:
+    gorunen_ad = oturum.get("uygulama") or ""
+    kategori = ""
+    if adlandirici is not None:
+        kaynak = oturum.get("kaynak")
+        if kaynak in ("pencere", "baslik"):
+            gorunen_ad, _ = adlandirici.etiket(oturum)
+        elif kaynak == "bosta":
+            gorunen_ad = "Bilgisayar başında değil"
+        elif kaynak == "manuel":
+            gorunen_ad = BILGISAYAR_DISI
+        else:
+            gorunen_ad = adlandirici.uygulama_adi(oturum.get("uygulama") or "")
+        if kaynak != "bosta":
+            kategori = adlandirici.kategori(gorunen_ad)
     return {
         "id": oturum["id"],
         "baslangic": _saat(oturum["baslangic"]),
@@ -151,6 +174,8 @@ def _oturum_json(oturum: dict, acik_oturum_id) -> dict:
         "kaynak": oturum["kaynak"],
         "aciklama": oturum["aciklama"],
         "uygulama": oturum["uygulama"],
+        "gorunen_ad": gorunen_ad,
+        "kategori": kategori,
         "baslik": oturum["baslik"],
         "suruyor": oturum["id"] == acik_oturum_id,
         "alan_adi": oturum.get("alan_adi") or "",  # eklenti kuruluysa site adı
@@ -456,15 +481,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/seri")
     def seri():
-        """Günlük hedef ve seri: hedefe üst üste kaç gündür ulaşıldı."""
-        bugun = date.today()
-        bugun_sn = depo.gunluk_sureler(bugun, bugun)[0]["ders_sn"]
-        return {
-            "hedef_sn": ortam.hedef_sn,
-            "seri_gun": seri_hesapla(depo, ortam.hedef_sn, bugun),
-            "bugun_sn": bugun_sn,
-            "bugun_hedefe_ulasildi": bool(ortam.hedef_sn) and bugun_sn >= ortam.hedef_sn,
-        }
+        """Günlük hedef, mevcut seri, en uzun seri ve bu ay hedeflenen/tamamlanan gün oranı."""
+        return seri_ozeti(depo, ortam.hedef_sn, date.today())
 
     @app.get("/api/isi-haritasi")
     def isi_haritasi_ucu(bitis: date | None = None, hafta: int = 53):
@@ -599,11 +617,41 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         acik = takipci.durum().get("oturum_id")
         sonuc = []
         for o in depo.oturumlari_getir(bas, bit):
-            satir = _oturum_json(o, acik)
+            satir = _oturum_json(o, acik, ortam.adlandirici)
             if satir["etkin_hukum"] == "belirsiz" and o["kaynak"] == "baslik":
                 satir["oneri"] = oneri(o["baslik"], o.get("alan_adi"))
             sonuc.append(satir)
         return sonuc
+
+    @app.post("/api/oturumlar/manuel")
+    def manuel_oturum_ekle(istek: ManuelOturumIstegi):
+        """Bilgisayar dışı (manuel) çalışma oturumunu veritabanına ekler."""
+        if istek.tarih > date.today():
+            raise HTTPException(400, "Gelecekteki bir gün için manuel çalışma eklenemez")
+        try:
+            kayit = depo.manuel_oturum_ekle(
+                gun=istek.tarih,
+                sure_dk=istek.sure_dk,
+                proje=istek.proje,
+                not_metni=istek.not_metni,
+                baslangic_saat=istek.baslangic_saat,
+                simdi=time.time(),
+            )
+        except ValueError as hata:
+            raise HTTPException(400, str(hata)) from hata
+        acik = takipci.durum().get("oturum_id")
+        return {"tamam": True, "oturum": _oturum_json(kayit, acik, ortam.adlandirici)}
+
+    @app.delete("/api/oturumlar/{oturum_id}")
+    def manuel_oturum_sil(oturum_id: int):
+        """Yalnızca manuel eklenen bir çalışma oturumunu siler."""
+        oturum = depo.oturum_getir(oturum_id)
+        if oturum is None:
+            raise HTTPException(404, "Oturum bulunamadı")
+        if oturum["kaynak"] != "manuel":
+            raise HTTPException(400, "Yalnızca manuel eklenen oturumlar silinebilir")
+        depo.manuel_oturum_sil(oturum_id)
+        return {"tamam": True}
 
     @app.get("/api/tahmin")
     def tahmin_bilgisi():

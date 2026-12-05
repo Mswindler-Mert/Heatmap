@@ -245,6 +245,8 @@ kurtarma_dk = 30          # Yoğun/hasta günlerde zinciri bronz halkayla kurtar
 hedef_tamam = true        # Günlük hedefe ulaştığında bildir
 aksam_hatirlatma = true   # Zincir devam ediyorsa akşam hedefe kalan süreyi hatırlat
 hatirlatma_saati = 22     # Akşam hatırlatma saati (0-23)
+uzun_odak_bildirim = true # Kesintisiz uzun odak bloğu bitirildiğinde bildir
+uzun_odak_dk = 60         # Uzun odak bloğu eşiği (dakika)
 
 # ---------------------------------------------------------------------
 #  Öğrenen tahmin: düzelttiğin (ve kuralların karar verdiği) tarayıcı başlıklarındaki

@@ -2,6 +2,17 @@
 
 Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve arayüzün en altında görünür.
 
+## 0.7.0 (2026-12-05)
+
+- **Çalışma Serisi (Streak) & Uzun Odak Bildirimi:**
+  - Kesintisiz uzun odak bloğu (varsayılan 60 dk) bitirildiğinde tek seferlik nazik Windows bildirimi (`[bildirim] uzun_odak_bildirim`, `uzun_odak_dk`; Ayarlar'dan açılıp kapatılabilir ve süresi düzenlenebilir).
+  - Özet sekmesinde **Mevcut Seri**, **En Uzun Seri** ve **Bu Ay Hedef Oranı** (`tamamlanan / hedeflenen gün`) kartları (`ozet.seri_ozeti`, `GET /api/seri`).
+- **Oturum Birleştirme & Manuel Çalışma Ekleme:**
+  - Oturumlar sekmesinde bilgisayar dışında çalışılan süreler (kütüphane, defter, fiziksel kitap) için **Manuel Çalışma Ekle** formu (tarih, süre, isteğe bağlı başlangıç saati, ders/proje etiketi, not).
+  - Veritabanına mevcut oturumlarla çakışmayacak şekilde `manuel` kaynağıyla işlenir (`POST /api/oturumlar/manuel`, `DELETE /api/oturumlar/{id}`); tüm özet, ısı haritası, seri, ders/proje hedefleri ve dışa aktarma hesaplarına otomatik dahil olur.
+- **Hızlı Arama & Filtreleme (Oturumlar):**
+  - Oturumlar sekmesinde ders/proje, kategori, durum veya uygulama/site/not metnine göre anlık istemci taraflı arama ve filtreleme; `/api/oturumlar` yanıtına `gorunen_ad` ve `kategori` alanları eklendi.
+
 ## 0.6.0 (2026-12-05)
 
 - **Saat × Gün Verimlilik Isı Haritası:** Özet sekmesinde haftanın günleri (Pzt–Paz) × 2'şer
