@@ -507,6 +507,84 @@
       color: var(--soluk);
       font-size: 13px;
     }
+
+    .hafta-hedef-kutu[hidden] { display: none; }
+    .hafta-hedef-kutu {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--cizgi-ince);
+    }
+
+    .odak-kutu[hidden] { display: none; }
+    .odak-kutu {
+      background: var(--panel-ic);
+      border: 1.5px solid var(--cizgi);
+      border-radius: 14px;
+      padding: 12px 15px;
+      box-shadow: var(--golge-kucuk);
+    }
+    .odak-ust {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .odak-asama {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--proje-manuel-zemin);
+      border: 1px solid var(--turuncu);
+      color: var(--yazi);
+    }
+    .odak-kutu.mola .odak-asama {
+      background: var(--proje-oto-zemin);
+      border-color: var(--yesil);
+    }
+    .odak-kutu.duraklatildi .odak-asama {
+      border-color: var(--sari);
+    }
+    .odak-orta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .odak-geri-sayim {
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--yazi);
+    }
+    .odak-kutu .hedef-dolgu {
+      background: var(--turuncu);
+    }
+    .odak-kutu.mola .hedef-dolgu {
+      background: var(--yesil);
+    }
+    .odak-kutu.duraklatildi .hedef-dolgu {
+      background: var(--sari);
+    }
+
+    .proje-hedef-bolum[hidden] { display: none; }
+    .hedef-satir-rozet {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--turuncu);
+      margin-left: 6px;
+    }
+    .satir .ray b.tamam {
+      background: var(--turuncu);
+    }
   </style>
 </head>
 <body>
@@ -537,6 +615,25 @@
         <span id="hedef-yazi"></span>
         <span class="seri-vurgu" id="seri"></span>
       </div>
+      <div class="hafta-hedef-kutu" id="hafta-hedef-kutu" hidden>
+        <div class="hedef-ray"><div class="hedef-dolgu" id="hafta-hedef-dolgu"></div></div>
+        <div class="hedef-alt">
+          <span id="hafta-hedef-yazi"></span>
+          <span id="hafta-hedef-yuzde"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="odak-kutu" id="odak-kutu" hidden>
+      <div class="odak-ust">
+        <span class="odak-asama" id="odak-asama">ODAK</span>
+        <span class="etiket" id="odak-proje"></span>
+      </div>
+      <div class="odak-orta">
+        <span class="odak-geri-sayim" id="odak-sure">25:00</span>
+        <span class="etiket" id="odak-tur">0 tur</span>
+      </div>
+      <div class="hedef-ray"><div class="hedef-dolgu" id="odak-dolgu"></div></div>
     </section>
 
     <section>
@@ -555,6 +652,11 @@
     <section class="proje-bolum" id="proje-bolum" hidden>
       <div class="etiket">Bugün ders &amp; proje</div>
       <div class="proje-cipler" id="proje-liste"></div>
+    </section>
+
+    <section class="proje-hedef-bolum" id="proje-hedef-bolum" hidden>
+      <div class="etiket">Haftalık ders hedefleri</div>
+      <div class="liste" id="proje-hedef-liste"></div>
     </section>
 
     <section>
@@ -619,6 +721,37 @@
       return dk < 60 ? `${dk} dk` : `${Math.floor(dk / 60)} sa ${dk % 60} dk`;
     }
 
+    function geriSayimBicimi(sn) {
+      const guvenli = Math.max(0, Math.round(sn));
+      const saat = Math.floor(guvenli / 3600);
+      const dk = Math.floor((guvenli % 3600) / 60);
+      const s = guvenli % 60;
+      const iki = (n) => String(n).padStart(2, "0");
+      return saat ? `${iki(saat)}:${iki(dk)}:${iki(s)}` : `${iki(dk)}:${iki(s)}`;
+    }
+
+    let sonOdak = null;
+
+    function odakCiz(odak) {
+      const kutu = $("odak-kutu");
+      if (!odak || (odak.durum !== "calisiyor" && odak.durum !== "duraklatildi")) {
+        kutu.hidden = true;
+        return;
+      }
+      kutu.hidden = false;
+      kutu.className = `odak-kutu${odak.asama === "mola" ? " mola" : ""}${odak.durum === "duraklatildi" ? " duraklatildi" : ""}`;
+      $("odak-asama").textContent = odak.durum === "duraklatildi"
+        ? (odak.asama === "mola" ? "MOLA · DURAKLATILDI" : "ODAK · DURAKLATILDI")
+        : (odak.asama === "mola" ? "MOLA" : "ODAK");
+      $("odak-proje").textContent = odak.proje || "Genel odak";
+      $("odak-sure").textContent = geriSayimBicimi(odak.kalan_sn);
+      $("odak-tur").textContent = `${odak.tamamlanan_tur || 0} tur`;
+      const oran = odak.toplam_sn > 0
+        ? Math.min(1, Math.max(0, (odak.toplam_sn - odak.kalan_sn) / odak.toplam_sn))
+        : 0;
+      $("odak-dolgu").style.width = `${Math.round(oran * 100)}%`;
+    }
+
     function ciz(v) {
       const dk = Math.floor(v.bugun_sn / 60);
       const parcalar = dk >= 60 ? [[Math.floor(dk / 60), "sa"], [dk % 60, "dk"]] : [[dk, "dk"]];
@@ -634,7 +767,8 @@
       if (v.proje) {
         projeEl.hidden = false;
         projeEl.className = v.proje_kaynagi === "manuel" ? "proje-etiket manuel" : "proje-etiket";
-        projeEl.textContent = `${v.proje_kaynagi === "manuel" ? "Etiket" : "IDE"} · ${v.proje}`;
+        const kaynakEtiketi = v.proje_kaynagi === "manuel" ? "Etiket" : v.proje_kaynagi === "kural" ? "Kural" : "IDE";
+        projeEl.textContent = `${kaynakEtiketi} · ${v.proje}`;
       } else {
         projeEl.hidden = true;
         projeEl.textContent = "";
@@ -642,11 +776,27 @@
 
       const oran = v.hedef_sn ? Math.min(1, v.bugun_sn / v.hedef_sn) : 0;
       $("hedef-dolgu").style.width = `${oran * 100}%`;
-      $("hedef-yazi").textContent = v.hedef_sn ? `Hedef ${sureBicimi(v.hedef_sn)} · %${Math.round(oran * 100)}` : "";
+      $("hedef-yazi").textContent = v.hedef_sn ? `Bugün ${sureBicimi(v.hedef_sn)} · %${Math.round(oran * 100)}` : "";
       $("seri").textContent = v.seri_gun ? `${v.seri_gun} günlük seri` : "";
 
-      const haftaToplamSn = v.hafta.reduce((t, g) => t + g.ders_sn, 0);
+      const haftaToplamSn = v.hafta_toplam_sn != null
+        ? v.hafta_toplam_sn
+        : v.hafta.reduce((t, g) => t + g.ders_sn, 0);
       $("hafta-toplam").textContent = haftaToplamSn ? sureBicimi(haftaToplamSn) : "";
+
+      const haftalikHedefSn = v.haftalik_hedef_sn || 0;
+      if (haftalikHedefSn > 0) {
+        const haftaOran = Math.min(1, haftaToplamSn / haftalikHedefSn);
+        $("hafta-hedef-kutu").hidden = false;
+        $("hafta-hedef-dolgu").style.width = `${haftaOran * 100}%`;
+        $("hafta-hedef-yazi").textContent = `Haftalık hedef ${sureBicimi(haftaToplamSn)} / ${sureBicimi(haftalikHedefSn)}`;
+        $("hafta-hedef-yuzde").textContent = `%${Math.round((haftaToplamSn / haftalikHedefSn) * 100)}`;
+      } else {
+        $("hafta-hedef-kutu").hidden = true;
+      }
+
+      sonOdak = v.odak ? { ...v.odak } : null;
+      odakCiz(sonOdak);
 
       const enUzun = Math.max(3600, v.hedef_sn || 0, ...v.hafta.map((g) => g.ders_sn));
       $("hafta").replaceChildren(...v.hafta.map((g) => {
@@ -673,6 +823,37 @@
       } else {
         $("proje-bolum").hidden = true;
         $("proje-liste").replaceChildren();
+      }
+
+      const projeHedefler = Array.isArray(v.proje_hedefler) ? v.proje_hedefler : [];
+      if (projeHedefler.length) {
+        $("proje-hedef-bolum").hidden = false;
+        $("proje-hedef-liste").replaceChildren(...projeHedefler.map((h) => {
+          const satir = el("div", "satir");
+          const adWrap = el("span", "ad", h.ad);
+          if (h.kalan_gun != null) {
+            const kalanYazi = h.kalan_gun === 0 ? "Bugün!" : h.kalan_gun > 0 ? `${h.kalan_gun}g` : `${Math.abs(h.kalan_gun)}g geçti`;
+            adWrap.append(el("span", "hedef-satir-rozet", `· ${kalanYazi}`));
+          }
+          if (h.haftalik_hedef_sn > 0) {
+            const oranYuzde = Math.round((h.ilerleme_orani || 0) * 100);
+            const ray = el("div", "ray");
+            const dolgu = el("b", h.hedef_tamam ? "tamam" : "");
+            dolgu.style.width = `${Math.min(100, Math.max(0, oranYuzde))}%`;
+            ray.append(dolgu);
+            satir.append(
+              adWrap,
+              el("span", "yuzde", `${sureBicimi(h.bu_hafta_sn)} / ${sureBicimi(h.haftalik_hedef_sn)} · %${oranYuzde}`),
+              ray,
+            );
+          } else {
+            satir.append(adWrap, el("span", "yuzde", `${sureBicimi(h.bu_hafta_sn)} (${h.teslim_tarihi || ""})`));
+          }
+          return satir;
+        }));
+      } else {
+        $("proje-hedef-bolum").hidden = true;
+        $("proje-hedef-liste").replaceChildren();
       }
 
       $("liste").replaceChildren(...(v.en_cok.length ? v.en_cok.map((u) => {
@@ -703,6 +884,12 @@
 
     yenile();
     setInterval(yenile, 5000);
+    setInterval(() => {
+      if (sonOdak && sonOdak.durum === "calisiyor" && sonOdak.kalan_sn > 0) {
+        sonOdak.kalan_sn -= 1;
+        odakCiz(sonOdak);
+      }
+    }, 1000);
   </script>
 </body>
 </html>

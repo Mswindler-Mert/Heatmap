@@ -218,6 +218,14 @@ video_isaretleri = ["YouTube", "Udemy", "Coursera"]
 "İletişim" = ["Teams", "Outlook"]
 
 # ---------------------------------------------------------------------
+#  Ders / Proje Kuralları: manuel etiket kapalıyken pencere başlığında,
+#  sekme adında veya IDE klasör adında bu kelimelerden biri geçerse
+#  oturum kendiliğinden o derse/projeye atanır (büyük/küçük harf önemsiz).
+#  Örn: "Veri Yapıları" = ["veri yapıları", "linked-list", "CS201"]
+# ---------------------------------------------------------------------
+[proje_kurallari]
+
+# ---------------------------------------------------------------------
 #  Günlük hedef: seri (üst üste kaç gün hedefe ulaşıldı) hesabında kullanılır.
 # ---------------------------------------------------------------------
 [hedef]

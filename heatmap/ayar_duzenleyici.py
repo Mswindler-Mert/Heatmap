@@ -130,6 +130,16 @@ TABLOLAR: list[dict] = [
         "deger_ornek": "Figma, Canva",
         "aciklama": "Süre nereden geldi? ve paylaşım kartında süreleri gruplamak için görünen uygulama/site adlarını virgülle ayırarak yaz.",
     },
+    {
+        "anahtar": "proje_kurallari",
+        "etiket": "Ders / Proje Kuralları",
+        "tur": "liste_tablo",
+        "anahtar_etiket": "Ders / Proje adı",
+        "deger_etiket": "Anahtar kelimeler",
+        "anahtar_ornek": "Veri Yapıları",
+        "deger_ornek": "veri yapıları, CS201, agac-odevi",
+        "aciklama": "Manuel ders/proje seçili değilken pencere başlığında, klasör adında veya site adında bu kelimelerden biri geçerse oturum otomatik bu etikete atanır.",
+    },
 ]
 TABLO = {t["anahtar"]: t for t in TABLOLAR}
 

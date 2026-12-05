@@ -15,7 +15,7 @@ from heatmap.depo import Depo
 from heatmap.mini_sayac import mini_gorunum_verisi
 from heatmap.motor import Durum, KararMotoru
 from heatmap.ozet import proje_hedef_ozeti
-from heatmap.proje import ETIKETSIZ_PROJE, proje_ayristir, proje_temizle
+from heatmap.proje import ETIKETSIZ_PROJE, proje_ayristir, proje_kurali_eslestir, proje_temizle
 from heatmap.sinyal import DERS, FIKRIM_YOK, Dedektor, Sinyal
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
@@ -80,6 +80,30 @@ class BaslikAyristirmaTesti(unittest.TestCase):
     def test_proje_temizle(self):
         self.assertIsNone(proje_temizle("   "))
         self.assertEqual(proje_temizle("  Veri   Yapıları  "), "Veri Yapıları")
+
+    def test_proje_kurali_eslestirme_ve_uzunluk_onceligi(self):
+        kurallar = {
+            "Web": ["react", "web"],
+            "İleri Veri Yapıları": ["veri yapıları", "binary tree"],
+            "Algoritmalar": ["algoritma"],
+        }
+        self.assertEqual(
+            proje_kurali_eslestir(kurallar, baslik="VERİ YAPILARI Ders 3 - YouTube"),
+            "İleri Veri Yapıları",
+        )
+        self.assertEqual(
+            proje_kurali_eslestir(kurallar, baslik="app.tsx - web-panel - Cursor", ide_proje="web-panel"),
+            "Web",
+        )
+        # Uzun (daha özgül) anahtar kelime kazanır
+        self.assertEqual(
+            proje_kurali_eslestir(
+                {"Genel": ["alg"], "Graf Teorisi": ["algoritma"]},
+                baslik="Graf Algoritmaları",
+            ),
+            "Graf Teorisi",
+        )
+        self.assertIsNone(proje_kurali_eslestir(kurallar, baslik="Müzik Dinleme"))
 
 
 class TakipciProjeOnceligiTesti(unittest.TestCase):
@@ -152,6 +176,31 @@ class TakipciProjeOnceligiTesti(unittest.TestCase):
         )
         self.assertIn("Veri Yapıları", v["alt_sol"])
         self.assertTrue(v["manuel_proje"])
+
+    def test_proje_kurali_otomatik_atanir_ve_canli_guncellenir(self):
+        ayar_kural = {
+            **AYARLAR,
+            "proje_kurallari": {"Bitirme": ["ders-takip", "bitirme"]},
+        }
+        self.takipci.ayarlari_uygula(ayar_kural, self.takipci.dedektorler)
+        self.pencere = ("Code.exe", "api.py - ders-takip - Visual Studio Code")
+        self.ilerle(10)
+        d = self.takipci.durum()
+        self.assertEqual(d["proje"], "Bitirme")
+        self.assertEqual(d["proje_kaynagi"], "kural")
+
+        # Tarayıcı başlığında da kural eşleşir
+        self.pencere = ("chrome.exe", "Bitirme Tezi Raporu - Google Docs - Google Chrome")
+        self.ilerle(20)
+        d2 = self.takipci.durum()
+        self.assertEqual(d2["proje"], "Bitirme")
+        self.assertEqual(d2["proje_kaynagi"], "kural")
+
+        # Manuel etiket açılınca manuel etiket kuraldan baskındır
+        self.takipci.aktif_projeyi_ayarla("Manuel Ders", self.t)
+        self.ilerle(5)
+        self.assertEqual(self.takipci.durum()["proje"], "Manuel Ders")
+        self.assertEqual(self.takipci.durum()["proje_kaynagi"], "manuel")
 
 
 class ProjeApiTesti(unittest.TestCase):

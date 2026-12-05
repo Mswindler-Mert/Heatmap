@@ -9,7 +9,7 @@ from heatmap.depo import Depo
 from heatmap.motor import Durum
 from heatmap.ozet import (
     BILGISAYAR_DISI, DIGER_WEB, Adlandirici, en_uzun_seri, haftalik_kiyaslama,
-    isi_haritasi, seri_hesapla, seviye,
+    isi_haritasi, saat_gun_matrisi, seri_hesapla, seviye,
 )
 
 AYARLAR = {
@@ -193,6 +193,45 @@ class HaftalikKiyaslamaTestleri(unittest.TestCase):
         self.assertEqual(k["blok_fark_sn"], 1800)
         self.assertEqual(k["bu_hafta"]["en_aktif_proje"], {"ad": "Veri Yapıları", "sure_sn": 5400})
         self.assertEqual(k["gecen_hafta"]["en_aktif_proje"], {"ad": "Algoritmalar", "sure_sn": 3600})
+
+
+class SaatGunMatrisiTestleri(unittest.TestCase):
+    def setUp(self):
+        self.klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(self.klasor.cleanup)
+        self.depo = Depo(os.path.join(self.klasor.name, "test.db"))
+        self.bugun = date(2026, 11, 19)  # Perşembe (weekday=3)
+
+    def ekle(self, gun: date, saat: float, dakika: int, hukum: str = "ders"):
+        bas = datetime.combine(gun, datetime.min.time()).timestamp() + saat * 3600
+        oid = self.depo.oturum_baslat(Durum(hukum, "Code.exe", "pencere", "", "Code.exe", ""), bas)
+        self.depo.oturum_bitisini_guncelle(oid, bas + dakika * 60)
+
+    def test_bos_veride_matris_sifir(self):
+        m = saat_gun_matrisi(self.depo, self.bugun, gun_sayisi=30)
+        self.assertEqual(len(m["satirlar"]), 7)
+        self.assertTrue(all(len(s["dilimler"]) == 12 for s in m["satirlar"]))
+        self.assertIsNone(m["en_verimli_aralik"])
+        self.assertIsNone(m["en_verimli_gun"])
+        self.assertEqual(m["toplam_sn"], 0)
+
+    def test_en_verimli_aralik_ve_saat_siniri_bolunmesi(self):
+        # Salı (2026-11-17): 21:00–23:00 arası 110 dk odak + Perşembe 09:30–10:30 (iki dilime bölünür)
+        sali = date(2026, 11, 17)
+        self.ekle(sali, 21.0, 110)
+        self.ekle(self.bugun, 9.5, 60)  # 09:30–10:30 -> 08–10 dilimine 30 dk, 10–12 dilimine 30 dk
+        self.ekle(sali, 14.0, 45, hukum="ders_degil")  # çalışma dışı sayılmaz
+
+        m = saat_gun_matrisi(self.depo, self.bugun, gun_sayisi=7)
+        self.assertEqual(m["en_verimli_aralik"]["etiket"], "21:00–23:00")
+        self.assertEqual(m["en_verimli_aralik"]["ders_sn"], 6600)
+        self.assertEqual(m["en_verimli_gun"], "Sal")
+        self.assertEqual(m["en_yogun_hucre"], {"gun_adi": "Sal", "aralik": "20:00–22:00", "ders_sn": 3600})
+
+        per_satir = m["satirlar"][3]  # Perşembe
+        self.assertEqual(per_satir["dilimler"][4]["ders_sn"], 1800)  # 08:00–10:00
+        self.assertEqual(per_satir["dilimler"][5]["ders_sn"], 1800)  # 10:00–12:00
+        self.assertEqual(m["satirlar"][1]["dilimler"][10]["seviye"], 4)  # Salı 20–22 maksimum
 
 
 if __name__ == "__main__":

@@ -203,8 +203,8 @@ class ApiTesti(unittest.TestCase):
         self.assertEqual(istemci.get("/api/dokum?gruplama=yanlis").status_code, 422)
         istemci.close()
 
-    # --- CSV dışa aktarma --------------------------------------------------
-    def test_csv_indirme(self):
+    # --- CSV ve Markdown dışa aktarma -------------------------------------
+    def test_csv_ve_markdown_indirme(self):
         self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 20)
         y = self.istemci.get("/api/disa-aktar/oturumlar.csv")
         self.assertEqual(y.status_code, 200)
@@ -215,6 +215,42 @@ class ApiTesti(unittest.TestCase):
         self.assertEqual(self.istemci.get("/api/disa-aktar/gunluk.csv").status_code, 200)
         self.assertEqual(self.istemci.get(
             "/api/disa-aktar/gunluk.csv?baslangic=2026-11-20&bitis=2026-11-01").status_code, 400)
+
+        md = self.istemci.get(f"/api/disa-aktar/ozet.md?baslangic={self.bugun}&bitis={self.bugun}")
+        self.assertEqual(md.status_code, 200)
+        self.assertTrue(md.headers["content-type"].startswith("text/markdown"))
+        self.assertIn("attachment", md.headers["content-disposition"])
+        self.assertIn("VS Code", md.text)
+        self.assertNotIn(GIZLI, md.text)
+        self.assertEqual(self.istemci.get(
+            "/api/disa-aktar/ozet.md?baslangic=2026-11-20&bitis=2026-11-01").status_code, 400)
+
+    def test_saat_gun_matrisi_ve_dashboard_yeni_alanlar(self):
+        self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 45)
+        m = self.istemci.get("/api/saat-gun-matrisi?gun=30")
+        self.assertEqual(m.status_code, 200)
+        veri = m.json()
+        self.assertEqual(len(veri["satirlar"]), 7)
+        self.assertEqual(len(veri["satirlar"][0]["dilimler"]), 12)
+        self.assertIsNotNone(veri["en_verimli_aralik"])
+        self.assertEqual(self.istemci.get("/api/saat-gun-matrisi?gun=0").status_code, 400)
+
+        # Dashboard'da odak ve haftalık hedef alanları bulunur ve başlık sızmaz
+        self.istemci.post("/api/proje", json={"proje": "Veri Yapıları"}, headers=BASLIK)
+        self.istemci.post(
+            "/api/proje/hedef",
+            json={"ad": "Veri Yapıları", "haftalik_hedef_dk": 300},
+            headers=BASLIK,
+        )
+        self.istemci.post("/api/odak", json={"islem": "baslat", "mod": "25_5", "proje": "Veri Yapıları"}, headers=BASLIK)
+        dash = self.istemci.get("/api/dashboard")
+        self.assertEqual(dash.status_code, 200)
+        dv = dash.json()
+        self.assertNotIn(GIZLI, dash.text)
+        self.assertEqual(dv["haftalik_hedef_sn"], 120 * 60 * 7)
+        self.assertEqual(dv["odak"]["durum"], "calisiyor")
+        self.assertEqual(dv["odak"]["proje"], "Veri Yapıları")
+        self.assertEqual(dv["proje_hedefler"][0]["ad"], "Veri Yapıları")
 
     # --- Düzeltme ve öğrenme ----------------------------------------------
     def test_duzeltme_geri_alinir_kural_kalir(self):

@@ -15,7 +15,7 @@ from datetime import date, datetime
 
 from heatmap.depo import Depo, gun_araligi
 from heatmap.motor import Durum, KararMotoru, anlik_karar
-from heatmap.proje import proje_ayristir, proje_temizle
+from heatmap.proje import proje_ayristir, proje_kurali_eslestir, proje_temizle
 from heatmap.sinyal import DERS, DEVAM, FIKRIM_YOK, Dedektor, Sinyal
 
 # İki tarama arasında bundan uzun boşluk varsa bilgisayar uyumuş demektir.
@@ -34,6 +34,7 @@ class Takipci:
 
         self.duraklatildi = False
         self._aktif_proje: str | None = None
+        self._proje_kurallari: dict[str, list[str]] = dict(ayarlar.get("proje_kurallari", {}))
         self._oturum_id = None          # Şu an açık olan oturumun veritabanı numarası
         self._oturum_baslangic = None
         self._son_kayit = 0.0           # Açık oturumun veritabanına yazılmış son bitiş anı
@@ -80,20 +81,33 @@ class Takipci:
         """
         with self._kilit:  # tik() aynı anda dedektör listesini dolaşıyor olabilir
             self.dedektorler = dedektorler
-            self.aralik_sn = ayarlar["genel"]["tarama_araligi_sn"]
-            self.motor.baslatma_sn = ayarlar["tolerans"]["baslatma_sn"]
-            self.motor.durdurma_sn = ayarlar["tolerans"]["durdurma_sn"]
+            if "tarama_araligi_sn" in ayarlar.get("genel", {}):
+                self.aralik_sn = ayarlar["genel"]["tarama_araligi_sn"]
+            tolerans = ayarlar.get("tolerans", {})
+            if "baslatma_sn" in tolerans:
+                self.motor.baslatma_sn = tolerans["baslatma_sn"]
+            if "durdurma_sn" in tolerans:
+                self.motor.durdurma_sn = tolerans["durdurma_sn"]
+            self._proje_kurallari = dict(ayarlar.get("proje_kurallari", {}))
 
     def _proje_coz(self, durum: Durum) -> tuple[str, str]:
-        """(proje_adi, kaynak_turu) döndürür: manuel > otomatik IDE; bosta hariç."""
+        """(proje_adi, kaynak_turu) döndürür: manuel > [proje_kurallari] > otomatik IDE; bosta hariç."""
         if durum.kaynak == "bosta":
             return "", ""
         if self._aktif_proje:
             return self._aktif_proje, "manuel"
-        if durum.kaynak == "pencere":
-            otomatik = proje_ayristir(durum.uygulama, durum.baslik)
-            if otomatik:
-                return otomatik, "otomatik"
+        if durum.kaynak in ("pencere", "baslik"):
+            ide_proje = proje_ayristir(durum.uygulama, durum.baslik) if durum.kaynak == "pencere" else None
+            kural_proje = proje_kurali_eslestir(
+                self._proje_kurallari,
+                baslik=durum.baslik,
+                alan_adi=durum.alan_adi,
+                ide_proje=ide_proje,
+            )
+            if kural_proje:
+                return kural_proje, "kural"
+            if ide_proje:
+                return ide_proje, "otomatik"
         return "", ""
 
     @staticmethod
@@ -195,11 +209,11 @@ class Takipci:
                 return
             proje_kaynagi = ""
             if mevcut.proje:
-                proje_kaynagi = (
-                    "manuel"
-                    if self._aktif_proje and mevcut.proje == self._aktif_proje and mevcut.kaynak != "bosta"
-                    else "otomatik"
-                )
+                if self._aktif_proje and mevcut.proje == self._aktif_proje and mevcut.kaynak != "bosta":
+                    proje_kaynagi = "manuel"
+                else:
+                    cozulen_proje, cozulen_kaynak = self._proje_coz(mevcut)
+                    proje_kaynagi = cozulen_kaynak if cozulen_proje == mevcut.proje else "otomatik"
             anlik_proje = mevcut.proje if anlik.hukum == DEVAM else anlik.proje
             self._goruntu = {
                 "hukum": mevcut.hukum,

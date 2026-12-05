@@ -25,14 +25,14 @@ from heatmap.ayar_duzenleyici import (
 )
 from heatmap.ayarlar import ORNEK_DOSYA, UYARILAR, ayarlari_yukle
 from heatmap.dedektorler.kamera import KameraDedektoru
-from heatmap.disa_aktar import gunluk_csv, oturumlar_csv
+from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo, gun_araligi
 from heatmap.kart import kart_ciz, kart_verisi
 from heatmap.odak import OdakZamanlayici
 from heatmap.ozet import (
     GUN_ADLARI, Adlandirici, haftalik_kiyaslama, isi_haritasi, proje_hedef_ozeti,
-    seri_hesapla, verimli_saatler, zaman_cizelgesi,
+    saat_gun_matrisi, seri_hesapla, verimli_saatler, zaman_cizelgesi,
 )
 from heatmap.proje import PROJE_EN_UZUN, proje_temizle
 from heatmap.takipci import Takipci
@@ -277,9 +277,10 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
         if yeniden_yukleyici is not None:
             yeni, yeni_tarayici, yeni_kamera = yeniden_yukleyici()
-        else:  # Testler: dosyadan oku, dedektörler aynı kalsın
+        else:  # Testler: dosyadan oku, dedektörler aynı kalsın ama proje kuralları yenilensin
             yeni = ayarlari_yukle(ORNEK_DOSYA, ayar_dosyasi)
             yeni_tarayici, yeni_kamera = ortam.tarayici, ortam.kamera
+            takipci.ayarlari_uygula(yeni, takipci.dedektorler)
         ortam.guncelle(yeni, yeni_tarayici, yeni_kamera)
         return {"tamam": True, "degisen": sorted(degisen), "uyarilar": yeni.get(UYARILAR, [])}
 
@@ -403,6 +404,25 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         proje_dokum = [p for p in depo.proje_dokumu(bas, bit) if p["ad"] != "Etiketsiz"]
         proje_toplam = sum(p["sure_sn"] for p in proje_dokum) or 1
         isi = isi_haritasi(depo, ortam.hedef_sn, bugun, 20)
+        hafta_verisi = ozet_hafta()
+        hafta_toplam_sn = hafta_verisi["toplam_sn"]
+        haftalik_hedef_sn = ortam.hedef_sn * 7 if ortam.hedef_sn > 0 else 0
+        odak_durum = odak.durum()
+        if not odak_durum["proje"] and odak_durum["durum"] == "hazir":
+            odak_durum["proje"] = aktif_proje
+        proje_hedefler = [
+            {
+                "ad": h["ad"],
+                "bu_hafta_sn": h["bu_hafta_sn"],
+                "haftalik_hedef_sn": h["haftalik_hedef_sn"],
+                "ilerleme_orani": h["ilerleme_orani"],
+                "hedef_tamam": h["hedef_tamam"],
+                "teslim_tarihi": h["teslim_tarihi"],
+                "kalan_gun": h["kalan_gun"],
+            }
+            for h in proje_hedef_ozeti(depo, bugun)
+            if (h["haftalik_hedef_sn"] and h["haftalik_hedef_sn"] > 0) or h["teslim_tarihi"]
+        ][:4]
         return {
             "calisiyor": d["calisiyor"],
             "duraklatildi": d["duraklatildi"],
@@ -413,13 +433,25 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             "proje_kaynagi": proje_kaynagi,
             "bugun_sn": d["bugun_ders_sn"],
             "hedef_sn": ortam.hedef_sn,
+            "hafta_toplam_sn": hafta_toplam_sn,
+            "haftalik_hedef_sn": haftalik_hedef_sn,
             "seri_gun": isi["simdiki_seri"],
-            "hafta": ozet_hafta()["gunler"],
+            "hafta": hafta_verisi["gunler"],
             "isi": [{"tarih": g["tarih"], "seviye": g["seviye"], "gelecek": g["gelecek"]} for g in isi["gunler"]],
             "en_cok": [{"ad": u["ad"], "sure_sn": u["sure_sn"], "oran": round(u["sure_sn"] / toplam, 3)}
                        for u in dokum[:3]],
             "projeler": [{"ad": p["ad"], "sure_sn": p["sure_sn"], "oran": round(p["sure_sn"] / proje_toplam, 3)}
                          for p in proje_dokum[:3]],
+            "odak": {
+                "durum": odak_durum["durum"],
+                "asama": odak_durum["asama"],
+                "mod": odak_durum["mod"],
+                "kalan_sn": odak_durum["kalan_sn"],
+                "toplam_sn": odak_durum["toplam_sn"],
+                "tamamlanan_tur": odak_durum["tamamlanan_tur"],
+                "proje": odak_durum["proje"],
+            },
+            "proje_hedefler": proje_hedefler,
         }
 
     @app.get("/api/seri")
@@ -472,6 +504,13 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         if not 1 <= gun <= 365:
             raise HTTPException(400, "gun 1 ile 365 arasında olmalı")
         return verimli_saatler(depo, date.today(), gun)
+
+    @app.get("/api/saat-gun-matrisi")
+    def saat_gun_matrisi_ucu(gun: int = 30):
+        """Son N günde haftanın günleri (Pzt..Paz) × 2'şer saatlik dilimler odak yoğunluğu matrisi."""
+        if not 1 <= gun <= 365:
+            raise HTTPException(400, "gun 1 ile 365 arasında olmalı")
+        return saat_gun_matrisi(depo, date.today(), gun)
 
     @app.get("/api/kart")
     def kart(tur: Literal["gunluk", "haftalik", "aylik", "yillik"] = "gunluk",
@@ -536,6 +575,17 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         ilk, son = _aktarma_araligi(baslangic, bitis)
         return _csv_yaniti(oturumlar_csv(depo, ortam.adlandirici, ilk, son, basliklar),
                            f"heatmap-oturumlar-{ilk}-{son}.csv")
+
+    @app.get("/api/disa-aktar/ozet.md")
+    def markdown_disa_aktar(baslangic: date | None = None, bitis: date | None = None):
+        """Seçili tarih aralığı için Markdown formatında özet raporu (pencere başlıkları yok)."""
+        ilk, son = _aktarma_araligi(baslangic, bitis)
+        metin = ozet_markdown(depo, ortam.adlandirici, ilk, son)
+        return Response(
+            metin.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="heatmap-ozet-{ilk}-{son}.md"'},
+        )
 
     @app.get("/api/zaman-cizelgesi")
     def zaman_cizelgesi_ucu(tarih: date | None = None):

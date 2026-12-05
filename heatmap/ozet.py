@@ -246,6 +246,91 @@ def verimli_saatler(depo, bugun: date, gun_sayisi: int = 30) -> dict:
     }
 
 
+def _matris_seviye(sure_sn: int, en_cok: int) -> int:
+    """Saat × Gün matrisi için 0..4 yoğunluk seviyesi (maksimum hücreye göre)."""
+    if sure_sn <= 0 or en_cok <= 0:
+        return 0
+    oran = sure_sn / en_cok
+    return 1 if oran < 0.25 else 2 if oran < 0.5 else 3 if oran < 0.75 else 4
+
+
+def saat_gun_matrisi(depo, bugun: date, gun_sayisi: int = 30) -> dict:
+    """Son `gun_sayisi` günde haftanın günleri (Pzt..Paz) × 2'şer saatlik dilimler odak matrisi.
+
+    Ek olarak 24 saat üzerinden en yoğun 2 saatlik çalışma aralığını (örn. '21:00–23:00')
+    ve en verimli günü özetler.
+    """
+    ilk_gun = bugun - timedelta(days=max(0, gun_sayisi - 1))
+    ham = depo.gun_saat_matrisi(ilk_gun, bugun)  # 7 × 24
+
+    # 2'şer saatlik 12 dilim: 00–02, 02–04, ..., 22–24
+    iki_saatlik_ham = [
+        [ham[g][s] + ham[g][s + 1] for s in range(0, 24, 2)]
+        for g in range(7)
+    ]
+    en_cok_hucre = max((sn for satir in iki_saatlik_ham for sn in satir), default=0)
+    toplam = sum(sn for satir in iki_saatlik_ham for sn in satir)
+
+    satirlar = []
+    en_yogun_hucre = None
+    for g in range(7):
+        dilimler = []
+        gun_toplam = 0
+        for d_idx, bas_saat in enumerate(range(0, 24, 2)):
+            sure_sn = iki_saatlik_ham[g][d_idx]
+            gun_toplam += sure_sn
+            etiket = f"{bas_saat:02d}:00–{bas_saat + 2:02d}:00"
+            hucre = {
+                "bas_saat": bas_saat,
+                "bit_saat": bas_saat + 2,
+                "etiket": etiket,
+                "ders_sn": sure_sn,
+                "seviye": _matris_seviye(sure_sn, en_cok_hucre),
+            }
+            dilimler.append(hucre)
+            if sure_sn > 0 and (en_yogun_hucre is None or sure_sn > en_yogun_hucre["ders_sn"]):
+                en_yogun_hucre = {"gun_adi": GUN_ADLARI[g], "aralik": etiket, "ders_sn": sure_sn}
+        satirlar.append({
+            "gun_indeks": g,
+            "gun_adi": GUN_ADLARI[g],
+            "toplam_sn": gun_toplam,
+            "dilimler": dilimler,
+        })
+
+    # En verimli çalışma aralığı (tüm günler toplamında ardışık 2 saatlik pencere, ör. 21:00–23:00)
+    saatlik_toplam = [sum(ham[g][s] for g in range(7)) for s in range(24)]
+    en_verimli_aralik = None
+    if toplam > 0:
+        en_iyi_pencere = max(
+            range(24),
+            key=lambda s: saatlik_toplam[s] + saatlik_toplam[(s + 1) % 24],
+        )
+        pencere_sn = saatlik_toplam[en_iyi_pencere] + saatlik_toplam[(en_iyi_pencere + 1) % 24]
+        bit_saat = (en_iyi_pencere + 2) % 24
+        en_verimli_aralik = {
+            "bas_saat": en_iyi_pencere,
+            "bit_saat": bit_saat,
+            "etiket": f"{en_iyi_pencere:02d}:00–{bit_saat:02d}:00",
+            "ders_sn": pencere_sn,
+        }
+
+    en_verimli_gun = (
+        max(satirlar, key=lambda r: r["toplam_sn"])["gun_adi"]
+        if toplam > 0 else None
+    )
+
+    return {
+        "gun_sayisi": gun_sayisi,
+        "baslangic": ilk_gun.isoformat(),
+        "bitis": bugun.isoformat(),
+        "toplam_sn": toplam,
+        "en_verimli_aralik": en_verimli_aralik,
+        "en_verimli_gun": en_verimli_gun,
+        "en_yogun_hucre": en_yogun_hucre,
+        "satirlar": satirlar,
+    }
+
+
 def proje_hedef_ozeti(depo, bugun: date) -> list[dict]:
     """Kayıtlı ders/proje etiketlerinin haftalık hedef ilerlemesi ve sınav/teslim geri sayımı."""
     from heatmap.depo import gun_araligi

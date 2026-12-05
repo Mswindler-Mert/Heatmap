@@ -351,12 +351,8 @@ class Depo:
             gun += timedelta(days=1)
         return sonuc
 
-    def saatlik_dagilim(self, ilk_gun: date, son_gun: date) -> list[dict]:
-        """İki tarih arasındaki ders süresinin günün 24 saatine (0..23) dağılımı.
-
-        Her oturum yerel saate göre geçtiği saat dilimlerine bölünür; örneğin
-        14:40–15:20 oturumu 14. saate 20 dk, 15. saate 20 dk ekler.
-        """
+    def _saatlik_matris_ham(self, ilk_gun: date, son_gun: date) -> list[list[float]]:
+        """İki tarih arasındaki ders süresini gün (0=Pzt..6=Paz) × saat (0..23) ham saniye olarak böler."""
         aralik_bas, _ = gun_araligi(ilk_gun)
         _, aralik_bit = gun_araligi(son_gun)
         with self._baglan() as vt:
@@ -366,7 +362,7 @@ class Depo:
                 (DERS, aralik_bas, aralik_bit),
             ).fetchall()
 
-        saatler = [0.0] * 24
+        matris = [[0.0] * 24 for _ in range(7)]
         for satir in satirlar:
             bas = max(satir["baslangic"], aralik_bas)
             bit = min(satir["bitis"], aralik_bit)
@@ -374,10 +370,23 @@ class Depo:
                 dt = datetime.fromtimestamp(bas)
                 sonraki_saat = (dt.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)).timestamp()
                 parca_sonu = min(bit, sonraki_saat)
-                saatler[dt.hour] += parca_sonu - bas
+                matris[dt.weekday()][dt.hour] += parca_sonu - bas
                 bas = parca_sonu
+        return matris
 
-        return [{"saat": s, "ders_sn": round(saatler[s])} for s in range(24)]
+    def saatlik_dagilim(self, ilk_gun: date, son_gun: date) -> list[dict]:
+        """İki tarih arasındaki ders süresinin günün 24 saatine (0..23) dağılımı.
+
+        Her oturum yerel saate göre geçtiği saat dilimlerine bölünür; örneğin
+        14:40–15:20 oturumu 14. saate 20 dk, 15. saate 20 dk ekler.
+        """
+        matris = self._saatlik_matris_ham(ilk_gun, son_gun)
+        return [{"saat": s, "ders_sn": round(sum(matris[g][s] for g in range(7)))} for s in range(24)]
+
+    def gun_saat_matrisi(self, ilk_gun: date, son_gun: date) -> list[list[int]]:
+        """İki tarih arasındaki ders süresinin haftanın günleri (0=Pzt..6=Paz) × 24 saat matrisi."""
+        matris = self._saatlik_matris_ham(ilk_gun, son_gun)
+        return [[round(s) for s in gun_satiri] for gun_satiri in matris]
 
     # ------------------------------------------------------------------
     #  Zinciri Kırma halkaları (tam / kurtarma / kalkan)

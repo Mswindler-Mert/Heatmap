@@ -2,6 +2,22 @@
 
 Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve arayüzün en altında görünür.
 
+## 0.6.0 (2026-12-05)
+
+- **Saat × Gün Verimlilik Isı Haritası:** Özet sekmesinde haftanın günleri (Pzt–Paz) × 2'şer
+  saatlik dilimler (00:00–24:00) odak yoğunluğu matrisi ve "En verimli çalışma aralığın" özeti
+  (`GET /api/saat-gun-matrisi`, `ozet.saat_gun_matrisi`, `Depo.gun_saat_matrisi`).
+- **Otomatik Ders / Proje Eşleştirme Kuralları (`[proje_kurallari]`):** Ayarlar sekmesindeki
+  tablo düzenleyiciye eklenen "Ders / Proje Kuralları" ile pencere başlığında, sekme adında veya
+  IDE klasöründe geçen anahtar kelimeler manuel etiket kapalıyken oturumu otomatik olarak ilgili
+  derse/projeye atar (`tomlkit` ile yorumları koruyarak kaydedilir ve yeniden başlatmadan uygulanır).
+- **Masaüstü `/dashboard` Güncellemesi:** Aktif Odak Zamanlayıcısı (Pomodoro) geri sayımı,
+  haftalık toplam hedef ilerleme çubuğu ve tanımlı ders/proje haftalık hedef ilerleme çubukları
+  eklendi (5 temanın CSS değişkenleriyle uyumlu).
+- **Tarih Aralıklı Veri Dışa Aktarma:** Ayarlar sekmesinde tarih aralığı seçici + hızlı
+  aralık düğmeleriyle Günlük CSV, Oturumlar CSV ve Markdown özet (`.md`) tek tıkla indirme;
+  Oturumlar sekmesinde seçili gün için hızlı CSV / MD indirme (`GET /api/disa-aktar/ozet.md`).
+
 ## 0.5.0 (2026-12-05)
 
 - **Ders / Proje haftalık hedefleri & geri sayım (şema v7):** Kayıtlı her ders/proje

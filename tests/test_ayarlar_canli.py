@@ -128,7 +128,8 @@ class AyarKaydetmeApiTesti(unittest.TestCase):
         # Eski config ayarları bozulmadı
         self.assertIn("gunluk_dk = 120   # günlük hedef", self.dosya.read_text(encoding="utf-8"))
         ayar_yaniti = self.istemci.get("/api/ayarlar").json()
-        self.assertEqual([t["anahtar"] for t in ayar_yaniti["tablolar"]], ["adlar", "siteler", "kategoriler"])
+        self.assertEqual([t["anahtar"] for t in ayar_yaniti["tablolar"]],
+                         ["adlar", "siteler", "kategoriler", "proje_kurallari"])
 
 
 class CanliUygulamaTesti(unittest.TestCase):

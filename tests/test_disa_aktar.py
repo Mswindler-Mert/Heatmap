@@ -8,7 +8,7 @@ import unittest
 from datetime import date, datetime
 
 from heatmap.depo import Depo
-from heatmap.disa_aktar import gunluk_csv, oturumlar_csv
+from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
 from heatmap.motor import Durum
 from heatmap.ozet import Adlandirici
 
@@ -26,11 +26,11 @@ class DisaAktarTesti(unittest.TestCase):
         self.klasor = tempfile.TemporaryDirectory()
         self.depo = Depo(os.path.join(self.klasor.name, "t.db"))
         bas = datetime.combine(GUN, datetime.min.time()).timestamp() + 9 * 3600
-        for i, (surec, kaynak, baslik, alan, dk) in enumerate([
-            ("Code.exe", "pencere", f"{GIZLI}.py", "", 90),
-            ("brave.exe", "baslik", f"{GIZLI} - YouTube", "youtube.com", 30),
+        for i, (surec, kaynak, baslik, alan, dk, proje) in enumerate([
+            ("Code.exe", "pencere", f"{GIZLI}.py", "", 90, "Veri Yapıları"),
+            ("brave.exe", "baslik", f"{GIZLI} - YouTube", "youtube.com", 30, ""),
         ]):
-            oid = self.depo.oturum_baslat(Durum("ders", surec, kaynak, "", surec, baslik, alan), bas + i * 7200)
+            oid = self.depo.oturum_baslat(Durum("ders", surec, kaynak, "", surec, baslik, alan, proje), bas + i * 7200)
             self.depo.oturum_bitisini_guncelle(oid, bas + i * 7200 + dk * 60)
         self.depo.saglik_kaydet(GUN, adim=8200)
         self.adl = Adlandirici({"adlar": {"Code.exe": "VS Code"}, "siteler": {"YouTube": ["youtube.com"]}})
@@ -55,6 +55,16 @@ class DisaAktarTesti(unittest.TestCase):
         satirlar = oku(oturumlar_csv(self.depo, self.adl, GUN, GUN, basliklar=True))
         self.assertEqual(satirlar[0][-1], "pencere_basligi")
         self.assertEqual(satirlar[1][-1], f"{GIZLI}.py")
+
+    def test_ozet_markdown_baslik_sizdirmaz_ve_bolumleri_icerir(self):
+        md = ozet_markdown(self.depo, self.adl, GUN, GUN)
+        self.assertNotIn(GIZLI, md)
+        self.assertIn("# Heatmap Çalışma Özeti (2026-11-20 – 2026-11-20)", md)
+        self.assertIn("**Toplam çalışma süresi:** 2 sa 0 dk", md)
+        self.assertIn("| Veri Yapıları | 1 sa 30 dk | %75 |", md)
+        self.assertIn("| VS Code | Uygulama | 1 sa 30 dk | %75 |", md)
+        self.assertIn("| YouTube | Site | 30 dk | %25 |", md)
+        self.assertIn("| 2026-11-20 | 2 sa 0 dk | 8200 | — | — |", md)
 
 
 if __name__ == "__main__":

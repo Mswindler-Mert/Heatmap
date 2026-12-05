@@ -67,3 +67,77 @@ def oturumlar_csv(depo: Depo, adlandirici: Adlandirici, ilk_gun: date, son_gun: 
             satir.append(o["baslik"] or "")
         satirlar.append(satir)
     return _csv_metni(sutunlar, satirlar)
+
+
+def _sure_yaz(sn: int) -> str:
+    """Saniyeyi okunabilir Türkçe süre metnine çevirir: '2 sa 15 dk' veya '45 dk'."""
+    sn = max(0, round(sn))
+    if sn < 60:
+        return f"{sn} sn"
+    dk = sn // 60
+    saat, kalan_dk = divmod(dk, 60)
+    return f"{saat} sa {kalan_dk} dk" if saat else f"{kalan_dk} dk"
+
+
+def _md_hucre(metin: str) -> str:
+    """Markdown tablo hücresini bozan karakterleri güvenli hale getirir."""
+    return str(metin).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
+def ozet_markdown(depo: Depo, adlandirici: Adlandirici, ilk_gun: date, son_gun: date) -> str:
+    """Seçili tarih aralığı için Markdown formatında çalışma özeti üretir.
+
+    GİZLİLİK: Pencere ve sekme başlıkları dahil edilmez; yalnızca okunabilir uygulama/site
+    adları, ders/proje etiketleri ve günlük süreler yazılır.
+    """
+    bas, _ = gun_araligi(ilk_gun)
+    _, bit = gun_araligi(son_gun)
+    gunluk = depo.gunluk_birlesik(ilk_gun, son_gun)
+    toplam_sn = sum(g["ders_sn"] for g in gunluk)
+    aktif_gun = sum(1 for g in gunluk if g["ders_sn"] > 0)
+    ortalama_sn = round(toplam_sn / aktif_gun) if aktif_gun else 0
+
+    projeler = depo.proje_dokumu(bas, bit)
+    uygulamalar = depo.uygulama_dokumu(bas, bit, adlandirici.etiket)
+
+    satirlar = [
+        f"# Heatmap Çalışma Özeti ({ilk_gun.isoformat()} – {son_gun.isoformat()})",
+        "",
+        "## Genel Bakış",
+        f"- **Tarih aralığı:** {ilk_gun.isoformat()} – {son_gun.isoformat()} ({len(gunluk)} gün)",
+        f"- **Toplam çalışma süresi:** {_sure_yaz(toplam_sn)}",
+        f"- **Aktif gün sayısı:** {aktif_gun}",
+        f"- **Aktif gün ortalaması:** {_sure_yaz(ortalama_sn)}",
+        "",
+    ]
+
+    satirlar.append("## Ders & Proje Dağılımı")
+    if projeler and toplam_sn > 0:
+        satirlar.extend(["| Ders / Proje | Süre | Pay |", "| --- | --- | --- |"])
+        for p in projeler:
+            pay = round(p["sure_sn"] / toplam_sn * 100)
+            satirlar.append(f"| {_md_hucre(p['ad'])} | {_sure_yaz(p['sure_sn'])} | %{pay} |")
+    else:
+        satirlar.append("_Bu aralıkta kayıtlı çalışma süresi yok._")
+    satirlar.append("")
+
+    satirlar.append("## Uygulama & Site Dağılımı")
+    if uygulamalar and toplam_sn > 0:
+        satirlar.extend(["| Uygulama / Site | Tür | Süre | Pay |", "| --- | --- | --- | --- |"])
+        for u in uygulamalar[:15]:
+            pay = round(u["sure_sn"] / toplam_sn * 100)
+            tur_ad = "Site" if u["tur"] == "site" else "Uygulama"
+            satirlar.append(f"| {_md_hucre(u['ad'])} | {tur_ad} | {_sure_yaz(u['sure_sn'])} | %{pay} |")
+    else:
+        satirlar.append("_Bu aralıkta uygulama/site kaydı yok._")
+    satirlar.append("")
+
+    satirlar.append("## Günlük Döküm")
+    satirlar.extend(["| Tarih | Çalışma | Adım | Egzersiz | Uyku |", "| --- | --- | --- | --- | --- |"])
+    for g in gunluk:
+        adim = str(g["adim"]) if g["adim"] is not None else "—"
+        egzersiz = f"{g['egzersiz_dk']} dk" if g["egzersiz_dk"] is not None else "—"
+        uyku = f"{g['uyku_dk'] / 60:.1f} sa" if g["uyku_dk"] is not None else "—"
+        satirlar.append(f"| {g['tarih']} | {_sure_yaz(g['ders_sn'])} | {adim} | {egzersiz} | {uyku} |")
+    satirlar.append("")
+    return "\n".join(satirlar)

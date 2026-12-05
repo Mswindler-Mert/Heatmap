@@ -166,6 +166,25 @@ class DosyayaYazmaTesti(unittest.TestCase):
         self.assertEqual(veri["adlar"]["Yeni.exe"], "Yeni Uygulama")
         self.assertEqual(veri["siteler"]["GitLab"], ["GitLab", "gitlab.com"])
 
+    def test_proje_kurallari_tablosu_yazilir_ve_silinir(self):
+        ornek = _toml_oku(ORNEK_DOSYA)
+        dosyaya_yaz(
+            self.dosya,
+            {"proje_kurallari": {"Veri Yapıları": ["veri yapıları", "CS201"], "Bitirme": ["tez"]}},
+            self.yedek,
+            ornek=ornek,
+        )
+        metin = self.oku()
+        self.assertIn("gunluk_dk = 120   # günlük hedef", metin)
+        veri = tomllib.loads(metin)
+        self.assertEqual(veri["proje_kurallari"]["Veri Yapıları"], ["veri yapıları", "CS201"])
+        self.assertEqual(veri["proje_kurallari"]["Bitirme"], ["tez"])
+
+        # Kural silindiğinde diğer kurallar ve ayarlar bozulmaz
+        dosyaya_yaz(self.dosya, {"proje_kurallari": {"Bitirme": ["tez", "bitirme"]}}, self.yedek, ornek=ornek)
+        veri2 = tomllib.loads(self.oku())
+        self.assertEqual(veri2["proje_kurallari"], {"Bitirme": ["tez", "bitirme"]})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -404,7 +404,7 @@
           <div id="proje-hedef-liste" class="proje-hedef-liste"></div>
         </section>
 
-        <!-- En verimli saatlerin (24 saatlik dağılım) -->
+        <!-- En verimli saatlerin (24 saatlik dağılım + Saat × Gün verimlilik matrisi) -->
         <section class="kart">
           <div class="kart-baslik">
             <div>
@@ -418,6 +418,21 @@
             </select>
           </div>
           <div id="verimli-saatler" class="verimli-saatler"></div>
+
+          <div class="saat-gun-bolum">
+            <div class="saat-gun-ust">
+              <div>
+                <h4>Saat × Gün Verimlilik Isı Haritası</h4>
+                <span id="saat-gun-ozet" class="soluk">Haftanın günleri × 2'şer saatlik dilimler</span>
+              </div>
+              <span class="isi-lejant soluk">Az
+                <i class="isi-kare s0"></i><i class="isi-kare s1"></i><i class="isi-kare s2"></i><i class="isi-kare s3"></i><i class="isi-kare s4"></i>
+                Yoğun</span>
+            </div>
+            <div class="saat-gun-kaydirma">
+              <div id="saat-gun-matris" class="saat-gun-matris"></div>
+            </div>
+          </div>
         </section>
 
         <!-- Son 12 ay ısı haritası (kutusuz editoryal çizelge hissi) -->
@@ -456,6 +471,10 @@
             <input id="tarih" type="date">
             <button id="sonraki-gun" class="dugme kucuk" type="button" aria-label="Sonraki gün">▶</button>
             <button id="bugun-dugme" class="dugme kucuk vurgu" type="button">Bugün</button>
+            <a id="oturum-disa-aktar-csv" class="dugme kucuk" href="/api/disa-aktar/oturumlar.csv" download
+               title="Seçili günün oturumlarını CSV olarak indir">CSV</a>
+            <a id="oturum-disa-aktar-md" class="dugme kucuk" href="/api/disa-aktar/ozet.md" download
+               title="Seçili günün Markdown özetini indir">MD Özet</a>
           </div>
         </div>
 
@@ -650,6 +669,33 @@
           </form>
         </section>
 
+        <section class="kart" id="veri-disa-aktar-karti">
+          <div class="kart-baslik">
+            <div>
+              <h3>Veri Dışa Aktarma</h3>
+              <span class="soluk">Seçili tarih aralığını tek tıkla CSV (Excel) veya Markdown özet olarak indir.</span>
+            </div>
+            <div class="araclar" id="aktar-hizli-aralik">
+              <button class="dugme kucuk" data-aktar-aralik="bugun" type="button">Bugün</button>
+              <button class="dugme kucuk" data-aktar-aralik="hafta" type="button">Bu hafta</button>
+              <button class="dugme kucuk" data-aktar-aralik="ay" type="button">Bu ay</button>
+              <button class="dugme kucuk" data-aktar-aralik="30gun" type="button">Son 30 gün</button>
+            </div>
+          </div>
+          <div class="disa-aktar-form">
+            <label>Başlangıç <input id="aktar-baslangic" type="date"></label>
+            <label>Bitiş <input id="aktar-bitis" type="date"></label>
+            <div class="araclar">
+              <a id="aktar-gunluk-csv" class="dugme kucuk" href="/api/disa-aktar/gunluk.csv" download>Günlük CSV indir</a>
+              <a id="aktar-oturum-csv" class="dugme kucuk" href="/api/disa-aktar/oturumlar.csv" download>Oturumlar CSV indir</a>
+              <a id="aktar-ozet-md" class="dugme kucuk vurgu" href="/api/disa-aktar/ozet.md" download>Markdown özet (.md) indir</a>
+            </div>
+          </div>
+          <p id="aktar-uyari" class="soluk kucuk-yazi" style="margin-top: 8px;">
+            Gizlilik: İndirilen özet ve CSV dosyaları varsayılan olarak pencere/sekme başlıklarını içermez.
+          </p>
+        </section>
+
         <section class="kart">
           <form id="ayar-formu" class="ayar-formu" novalidate></form>
           <p class="soluk kucuk-yazi" style="margin-top: 14px;">
@@ -657,17 +703,18 @@
           </p>
         </section>
 
-        <!-- Okunabilir adlar, siteler ve kategoriler düzenleyicisi -->
+        <!-- Okunabilir adlar, siteler, kategoriler ve ders/proje kuralları düzenleyicisi -->
         <section class="kart" id="ayar-tablo-karti">
           <div class="kart-baslik">
             <div>
-              <h3>Uygulama Adları, Siteler &amp; Kategoriler</h3>
+              <h3>Uygulama Adları, Siteler, Kategoriler &amp; Ders Kuralları</h3>
               <span id="tablo-aciklama" class="soluk"></span>
             </div>
             <div class="tablo-sekmeler" id="tablo-sekmeler" role="tablist">
               <button class="dugme kucuk aktif" data-tablo="adlar" type="button">Okunabilir adlar</button>
               <button class="dugme kucuk" data-tablo="siteler" type="button">Siteler</button>
               <button class="dugme kucuk" data-tablo="kategoriler" type="button">Kategoriler</button>
+              <button class="dugme kucuk" data-tablo="proje_kurallari" type="button">Ders / Proje Kuralları</button>
             </div>
           </div>
 

@@ -114,6 +114,42 @@ def proje_temizle(ad: str | None) -> str | None:
     return temiz[:PROJE_EN_UZUN]
 
 
+def _kucult(metin: str) -> str:
+    # Türkçe I/İ ve ı/i farkının büyük/küçük harfte eşleşmeyi bozmaması için ikisini de 'i' yap
+    return metin.replace("İ", "i").lower().replace("ı", "i")
+
+
+def proje_kurali_eslestir(kurallar: dict[str, list[str]] | None, baslik: str = "",
+                          alan_adi: str = "", ide_proje: str | None = None) -> str | None:
+    """[proje_kurallari] tablosuna göre başlık, alan adı veya IDE klasöründen ders/proje seçer.
+
+    Birden fazla anahtar kelime eşleşirse en uzun (en özgül) anahtar kelime kazanır;
+    eşit uzunlukta ilk tanımlı kural seçilir.
+    """
+    if not kurallar:
+        return None
+    aday_metinler = [_kucult(m) for m in (baslik, ide_proje, alan_adi) if m]
+    if not aday_metinler:
+        return None
+
+    en_iyi_proje: str | None = None
+    en_iyi_uzunluk = 0
+    for proje_adi, kelimeler in kurallar.items():
+        temiz_ad = proje_temizle(proje_adi)
+        if not temiz_ad or not isinstance(kelimeler, (list, tuple)):
+            continue
+        for ham_kelime in kelimeler:
+            if not isinstance(ham_kelime, str):
+                continue
+            kelime = _kucult(ham_kelime.strip())
+            if not kelime:
+                continue
+            if any(kelime in metin for metin in aday_metinler) and len(kelime) > en_iyi_uzunluk:
+                en_iyi_uzunluk = len(kelime)
+                en_iyi_proje = temiz_ad
+    return en_iyi_proje
+
+
 def _gecerli_proje_parcasi(parca: str, tekil_dosya_ele: bool = False) -> str | None:
     temiz = _KIRLI_ISARET.sub("", parca).strip()
     temiz = _UZAK_EKI.sub("", temiz).strip()

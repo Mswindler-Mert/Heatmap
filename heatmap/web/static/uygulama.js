@@ -146,6 +146,7 @@ $("kpi-bekleyen-kart").addEventListener("click", () => sayfaAc("bekleyenler"));
 // Isı haritası, haftalık grafik ya da zincirden bir güne tıklayınca Oturumlar sekmesini o günle açar.
 function gunuIncele(tarih) {
   $("tarih").value = tarih;
+  if (typeof oturumDisaAktarLinkleriniGuncelle === "function") oturumDisaAktarLinkleriniGuncelle();
   sayfaAc("oturumlar");
 }
 
@@ -256,7 +257,8 @@ async function durumuYenile() {
   if (d.proje) {
     algilananProje.hidden = false;
     algilananProje.className = `proje-rozet kucuk ${d.proje_kaynagi || ""}`.trim();
-    algilananProje.textContent = d.proje_kaynagi === "manuel" ? `Manuel: ${d.proje}` : `Otomatik: ${d.proje}`;
+    const kaynakEtiket = d.proje_kaynagi === "manuel" ? "Manuel" : d.proje_kaynagi === "kural" ? "Kural" : "Otomatik";
+    algilananProje.textContent = `${kaynakEtiket}: ${d.proje}`;
   } else {
     algilananProje.hidden = true;
     algilananProje.textContent = "";
@@ -728,6 +730,10 @@ function projeRozetiniGuncelle(aktifManuel, algilanan, kaynak) {
     rozetEl.className = "proje-rozet manuel";
     rozetEl.textContent = `Manuel aktif: ${aktifManuel}`;
     kapatDugme.hidden = false;
+  } else if (algilanan && kaynak === "kural") {
+    rozetEl.className = "proje-rozet otomatik";
+    rozetEl.textContent = `Otomatik (Kural): ${algilanan}`;
+    kapatDugme.hidden = true;
   } else if (algilanan && kaynak === "otomatik") {
     rozetEl.className = "proje-rozet otomatik";
     rozetEl.textContent = `Otomatik (IDE): ${algilanan}`;
@@ -1543,7 +1549,10 @@ async function zinciriYenile() {
 
 async function verimliSaatleriYenile() {
   const gun = Number($("saatler-aralik").value) || 30;
-  const v = await api(`/api/verimli-saatler?gun=${gun}`);
+  const [v, m] = await Promise.all([
+    api(`/api/verimli-saatler?gun=${gun}`),
+    api(`/api/saat-gun-matrisi?gun=${gun}`),
+  ]);
   const kutu = $("verimli-saatler");
   kutu.replaceChildren();
 
@@ -1568,6 +1577,48 @@ async function verimliSaatleriYenile() {
     sutun.append(cubuk, etiket);
     kutu.append(sutun);
   }
+
+  saatGunMatrisiniCiz(m);
+}
+
+function saatGunMatrisiniCiz(m) {
+  const ozetEl = $("saat-gun-ozet");
+  const kutu = $("saat-gun-matris");
+  if (m.en_verimli_aralik) {
+    let metin = `En verimli çalışma aralığın: ${m.en_verimli_aralik.etiket} (${sureBicimi(m.en_verimli_aralik.ders_sn)})`;
+    if (m.en_verimli_gun) metin += ` · En yoğun gün: ${m.en_verimli_gun}`;
+    ozetEl.textContent = metin;
+  } else {
+    ozetEl.textContent = "Bu aralıkta henüz odak yoğunluğu verisi yok.";
+  }
+
+  const ogeler = [el("span", "matris-saat-baslik", "")];
+  for (let saat = 0; saat < 24; saat += 2) {
+    ogeler.push(el("span", "matris-saat-baslik", `${ikiHane(saat)}–${ikiHane(saat + 2)}`));
+  }
+
+  for (const satir of m.satirlar || []) {
+    const gunEtiket = el(
+      "span",
+      m.en_verimli_gun && satir.gun_adi === m.en_verimli_gun ? "matris-gun-etiket zirve" : "matris-gun-etiket",
+      satir.gun_adi,
+    );
+    gunEtiket.title = `${satir.gun_adi}: toplam ${satir.toplam_sn ? sureBicimi(satir.toplam_sn) : "kayıt yok"}`;
+    ogeler.push(gunEtiket);
+
+    for (const h of satir.dilimler || []) {
+      const enYogunMu = Boolean(
+        m.en_yogun_hucre
+        && m.en_yogun_hucre.gun_adi === satir.gun_adi
+        && m.en_yogun_hucre.aralik === h.etiket
+        && h.ders_sn > 0,
+      );
+      const hucre = el("div", `matris-hucre s${h.seviye}${enYogunMu ? " zirve" : ""}`);
+      hucre.title = `${satir.gun_adi} ${h.etiket}: ${h.ders_sn ? sureBicimi(h.ders_sn) : "kayıt yok"}`;
+      ogeler.push(hucre);
+    }
+  }
+  kutu.replaceChildren(...ogeler);
 }
 
 // ---------- Başlangıç ve olay bağlamaları ----------
@@ -1598,19 +1649,72 @@ function gunKaydir(fark) {
   const d = new Date($("tarih").value + "T12:00:00");
   d.setDate(d.getDate() + fark);
   $("tarih").value = tarihMetni(d);
+  oturumDisaAktarLinkleriniGuncelle();
   oturumlariYenile(true);
 }
 
 $("tarih").value = tarihMetni(new Date());
-$("tarih").addEventListener("change", () => oturumlariYenile(true));
+oturumDisaAktarLinkleriniGuncelle();
+$("tarih").addEventListener("change", () => {
+  oturumDisaAktarLinkleriniGuncelle();
+  oturumlariYenile(true);
+});
 $("filtre").addEventListener("change", () => oturumlariYenile(true));
 $("kisalari-gizle").addEventListener("change", () => oturumlariYenile(true));
 $("onceki-gun").addEventListener("click", () => gunKaydir(-1));
 $("sonraki-gun").addEventListener("click", () => gunKaydir(1));
 $("bugun-dugme").addEventListener("click", () => {
   $("tarih").value = tarihMetni(new Date());
+  oturumDisaAktarLinkleriniGuncelle();
   oturumlariYenile(true);
 });
+
+function oturumDisaAktarLinkleriniGuncelle() {
+  const tarih = $("tarih").value || tarihMetni(new Date());
+  const sorgu = `baslangic=${encodeURIComponent(tarih)}&bitis=${encodeURIComponent(tarih)}`;
+  $("oturum-disa-aktar-csv").href = `/api/disa-aktar/oturumlar.csv?${sorgu}`;
+  $("oturum-disa-aktar-md").href = `/api/disa-aktar/ozet.md?${sorgu}`;
+}
+
+function disaAktarLinkleriniGuncelle() {
+  const bas = $("aktar-baslangic").value || tarihMetni(new Date());
+  const bit = $("aktar-bitis").value || bas;
+  const gecerli = bit >= bas;
+  const uyari = $("aktar-uyari");
+  if (!gecerli) {
+    uyari.textContent = "Bitiş tarihi başlangıç tarihinden önce olamaz.";
+    uyari.className = "hata-metin";
+  } else {
+    uyari.textContent = "Gizlilik: İndirilen özet ve CSV dosyaları varsayılan olarak pencere/sekme başlıklarını içermez.";
+    uyari.className = "soluk kucuk-yazi";
+  }
+  const sorgu = `baslangic=${encodeURIComponent(bas)}&bitis=${encodeURIComponent(bit)}`;
+  $("aktar-gunluk-csv").href = `/api/disa-aktar/gunluk.csv?${sorgu}`;
+  $("aktar-oturum-csv").href = `/api/disa-aktar/oturumlar.csv?${sorgu}`;
+  $("aktar-ozet-md").href = `/api/disa-aktar/ozet.md?${sorgu}`;
+}
+
+function disaAktarAralikAyarla(tur) {
+  const bugun = new Date();
+  let ilk = new Date(bugun);
+  if (tur === "hafta") {
+    ilk.setDate(bugun.getDate() - ((bugun.getDay() + 6) % 7));
+  } else if (tur === "ay") {
+    ilk = new Date(bugun.getFullYear(), bugun.getMonth(), 1);
+  } else if (tur === "30gun") {
+    ilk.setDate(bugun.getDate() - 29);
+  }
+  $("aktar-baslangic").value = tarihMetni(ilk);
+  $("aktar-bitis").value = tarihMetni(bugun);
+  disaAktarLinkleriniGuncelle();
+}
+
+disaAktarAralikAyarla("30gun");
+$("aktar-baslangic").addEventListener("change", disaAktarLinkleriniGuncelle);
+$("aktar-bitis").addEventListener("change", disaAktarLinkleriniGuncelle);
+for (const dugme of document.querySelectorAll("#aktar-hizli-aralik .dugme")) {
+  dugme.addEventListener("click", () => disaAktarAralikAyarla(dugme.dataset.aktarAralik));
+}
 
 $("dokum-aralik").addEventListener("change", dokumuYenile);
 $("dokum-gruplama").addEventListener("change", dokumuYenile);
