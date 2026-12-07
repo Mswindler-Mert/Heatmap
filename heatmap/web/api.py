@@ -27,7 +27,8 @@ from heatmap.ayar_duzenleyici import (
 from heatmap.ayarlar import ORNEK_DOSYA, UYARILAR, ayarlari_yukle
 from heatmap.bulut import (
     BulutHatasi, BulutIstemci, BulutSenkronlayici, BulutYetkiHatasi,
-    canli_aktivite_metni, gunluk_ozet_verisi_hazirla,
+    canli_aktivite_metni, gecmis_gunluk_ozetleri_hazirla, gunluk_ozet_verisi_hazirla,
+    yaris_araligi_hesapla,
 )
 from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
@@ -182,6 +183,27 @@ class GeriBildirimYonetIstegi(BaseModel):
     """Yalnızca `admin` rolü için geri bildirim durum ve not güncelleme isteği."""
     durum: Literal["yeni", "inceleniyor", "yapildi", "reddedildi"]
     admin_notu: str = Field(default="", max_length=2000)
+
+
+class ArkadasEkleIstegi(BaseModel):
+    """Benzersiz arkadaş kodu (örn. MERT-4821) ile arkadaşlık isteği gönderme."""
+    arkadas_kodu: str = Field(min_length=4, max_length=24)
+
+
+class ArkadasYanitIstegi(BaseModel):
+    """Gelen arkadaşlık isteğini kabul veya reddetme."""
+    kabul: bool
+
+
+class YarisKurIstegi(BaseModel):
+    """Yeni süreli odak yarışı (1 saat / 2 saat / Bugün / Bu Hafta) kurma isteği."""
+    baslik: str = Field(min_length=2, max_length=100)
+    sure_secimi: Literal["1h", "2h", "today", "week"] = "1h"
+
+
+class YarisaKatilIstegi(BaseModel):
+    """Davet koduyla (örn. ODAK-7K4M9) yarışa katılma isteği."""
+    davet_kodu: str = Field(min_length=4, max_length=24)
 
 
 def _saat(epoch: float) -> str:
@@ -1094,17 +1116,30 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             raise HTTPException(kod, str(hata)) from hata
         raise hata
 
-    def _hemen_esitle() -> dict:
+    def _hemen_esitle(tam_gecmis: bool = False) -> dict:
         if bulut_senkron is not None:
-            return bulut_senkron.simdi_esitle()
+            return bulut_senkron.simdi_esitle(tam_gecmis=tam_gecmis)
         if not bulut.giris_yapildi_mi():
             return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
         takip_durum = takipci.durum()
+        bugun = date.today()
+        canli_bugun = int(takip_durum.get("bugun_ders_sn", 0))
+        if tam_gecmis:
+            try:
+                gecmis = gecmis_gunluk_ozetleri_hazirla(
+                    depo=depo,
+                    hedef_sn=ortam.hedef_sn,
+                    bugun=bugun,
+                    canli_bugun_sn=canli_bugun,
+                )
+                bulut.gecmis_ozetleri_esitle(gecmis)
+            except BulutHatasi:
+                pass
         ozet = gunluk_ozet_verisi_hazirla(
             depo=depo,
             hedef_sn=ortam.hedef_sn,
-            gun=date.today(),
-            canli_toplam_sn=takip_durum.get("bugun_ders_sn", 0),
+            gun=bugun,
+            canli_toplam_sn=canli_bugun,
         )
         profil = bulut.durum().get("profil") or {}
         paylas = bool(
@@ -1133,18 +1168,18 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         except (ValueError, BulutHatasi) as hata:
             _bulut_hatasini_yukselt(hata)
         if bulut.giris_yapildi_mi():
-            _hemen_esitle()
+            _hemen_esitle(tam_gecmis=True)
             sonuc["durum"] = bulut.durum()
         return sonuc
 
     @app.post("/api/bulut/giris")
     def bulut_giris(istek: BulutGirisIstegi):
-        """Bulut hesabına giriş yapar ve günlük özeti eşitler."""
+        """Bulut hesabına giriş yapar ve son 1 yıllık günlük özeti eşitler."""
         try:
             sonuc = bulut.giris_yap(eposta=istek.eposta, sifre=istek.sifre)
         except (ValueError, BulutHatasi) as hata:
             _bulut_hatasini_yukselt(hata)
-        _hemen_esitle()
+        _hemen_esitle(tam_gecmis=True)
         sonuc["durum"] = bulut.durum()
         return sonuc
 
@@ -1168,12 +1203,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.post("/api/bulut/senkron")
     def bulut_simdi_senkron():
-        """Günlük çalışma özetini ve profil rolünü hemen şimdi eşitler."""
+        """Günlük çalışma özetini, 1 yıllık geçmişi ve profil rolünü hemen şimdi eşitler."""
         if not bulut.yapilandirildi_mi():
             raise HTTPException(400, "Önce Supabase bağlantısını yapılandır.")
         if not bulut.giris_yapildi_mi():
             raise HTTPException(401, "Önce bulut hesabına giriş yap.")
-        sonuc = _hemen_esitle()
+        sonuc = _hemen_esitle(tam_gecmis=True)
         return {**sonuc, "durum": bulut.durum()}
 
     @app.get("/api/geri-bildirim")
@@ -1211,6 +1246,107 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                 yeni_durum=istek.durum,
                 admin_notu=istek.admin_notu,
             )
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    # ------------------------------------------------------------------
+    #  Sosyal: Arkadaşlar, Profil Isı Haritası ve Süreli Odak Yarışları
+    # ------------------------------------------------------------------
+    def _yaris_aralik_hesapla(bas_epoch: float, bit_epoch: float) -> tuple[int, int]:
+        return takipci.aralik_ders_ozeti(bas_epoch, bit_epoch, simdi=time.time())
+
+    @app.get("/api/sosyal/arkadaslar")
+    def sosyal_arkadas_listesi():
+        """Arkadaş kodu, kabul edilmiş arkadaş listesi (canlı durum + bugün süresi) ve bekleyen istekler."""
+        try:
+            return bulut.arkadas_listesi_getir()
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.post("/api/sosyal/arkadaslar/istek")
+    def sosyal_arkadas_ekle(istek: ArkadasEkleIstegi):
+        """Benzersiz arkadaş koduyla (örn. MERT-4821) arkadaşlık isteği gönderir."""
+        try:
+            return bulut.arkadas_istegi_gonder(istek.arkadas_kodu)
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.post("/api/sosyal/arkadaslar/istek/{istek_id}/yanitla")
+    def sosyal_arkadas_yanitla(istek_id: str, istek: ArkadasYanitIstegi):
+        """Gelen arkadaşlık isteğini kabul eder veya reddeder."""
+        try:
+            return bulut.arkadas_istegi_yanitla(istek_id, istek.kabul)
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.delete("/api/sosyal/arkadaslar/{arkadas_id}")
+    def sosyal_arkadas_cikar(arkadas_id: str):
+        """Arkadaşı listeden çıkarır veya gönderilmiş bekleyen isteği geri çeker."""
+        try:
+            return bulut.arkadas_sil(arkadas_id)
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.get("/api/sosyal/arkadaslar/{arkadas_id}/profil")
+    def sosyal_arkadas_profili(arkadas_id: str):
+        """Arkadaşın yıllık ısı haritası, mevcut/en uzun serisi ve haftalık Sen vs Arkadaşın kıyası."""
+        try:
+            canli_bugun = int(takipci.durum().get("bugun_ders_sn", 0))
+            return bulut.arkadas_profil_detayi(
+                arkadas_id=arkadas_id,
+                yerel_depo=depo,
+                hedef_sn=ortam.hedef_sn,
+                canli_bugun_sn=canli_bugun,
+            )
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.get("/api/sosyal/yarislar")
+    def sosyal_yaris_listesi():
+        """Aktif odak yarışlarını (canlı skor + geri sayım) ve tamamlanan yarış sonuç kartlarını döndürür."""
+        try:
+            veri = bulut.yarislari_listele_ve_guncelle(aralik_hesaplayici=_yaris_aralik_hesapla)
+            if bulut_senkron is not None:
+                bulut_senkron.aktif_yaris_bildir(bool(veri.get("aktif_yarislar")))
+            return veri
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.post("/api/sosyal/yarislar")
+    def sosyal_yaris_kur(istek: YarisKurIstegi):
+        """Yeni bir süreli odak yarışı (1 saat / 2 saat / Bugün / Bu Hafta) kurar."""
+        try:
+            simdi_epoch = time.time()
+            bas_dt, bit_dt = yaris_araligi_hesapla(istek.sure_secimi, simdi_epoch)
+            etkin_bit = min(bit_dt.timestamp(), simdi_epoch)
+            odak_sn, oturum_sayisi = (
+                takipci.aralik_ders_ozeti(bas_dt.timestamp(), etkin_bit, simdi=simdi_epoch)
+                if etkin_bit > bas_dt.timestamp()
+                else (0, 0)
+            )
+            kurulan = bulut.yaris_kur(
+                baslik=istek.baslik,
+                sure_secimi=istek.sure_secimi,
+                baslangic_odak_sn=odak_sn,
+                baslangic_oturum=oturum_sayisi,
+                simdi=simdi_epoch,
+            )
+            if bulut_senkron is not None:
+                bulut_senkron.aktif_yaris_bildir(True)
+            liste = bulut.yarislari_listele_ve_guncelle(aralik_hesaplayici=_yaris_aralik_hesapla, simdi=simdi_epoch)
+            return {**kurulan, **liste}
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.post("/api/sosyal/yarislar/katil")
+    def sosyal_yarisa_katil(istek: YarisaKatilIstegi):
+        """Davet koduyla aktif bir odak yarışına katılır ve skoru hemen eşitler."""
+        try:
+            katilim = bulut.yarisa_katil(istek.davet_kodu)
+            if bulut_senkron is not None:
+                bulut_senkron.aktif_yaris_bildir(True)
+            liste = bulut.yarislari_listele_ve_guncelle(aralik_hesaplayici=_yaris_aralik_hesapla)
+            return {**katilim, **liste}
         except (ValueError, BulutHatasi) as hata:
             _bulut_hatasini_yukselt(hata)
 

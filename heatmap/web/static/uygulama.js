@@ -147,6 +147,8 @@ function sayfaAc(ad) {
     kartiOlustur();
   } else if (ad === "oturumlar") {
     oturumlariYenile(true).catch(() => {});
+  } else if (ad === "sosyal") {
+    if (typeof sosyaliYenile === "function") sosyaliYenile().catch(() => {});
   } else if (ad === "geribildirim") {
     if (typeof geriBildirimBaglamOnizle === "function") geriBildirimBaglamOnizle();
     if (typeof geriBildirimleriYenile === "function") geriBildirimleriYenile().catch(() => {});
@@ -2507,6 +2509,7 @@ const SEKME_ADLARI = {
   oturumlar: "Oturumlar",
   bekleyenler: "Karar Bekleyenler",
   kart: "Paylaşım Kartı",
+  sosyal: "Sosyal",
   ayarlar: "Ayarlar",
   geribildirim: "Geri Bildirim",
 };
@@ -2598,6 +2601,8 @@ function bulutDurumunuCiz(d) {
     rolEl.textContent = rol.toUpperCase();
     $("bulut-arkadas-kodu").textContent = p.friend_code || "—";
     $("bulut-canli-paylas").checked = Boolean(p.share_live_status);
+    $("sosyal-kendi-kodum").textContent = p.friend_code || "—";
+    $("sosyal-canli-paylas").checked = Boolean(p.share_live_status);
 
     if (d.son_hata) {
       $("bulut-senkron-bilgi").textContent = `Son eşitleme uyarısı: ${d.son_hata}`;
@@ -2606,6 +2611,15 @@ function bulutDurumunuCiz(d) {
     } else {
       $("bulut-senkron-bilgi").textContent = "Otomatik özet eşitleme etkin (5 dk ve oturum sonu)";
     }
+  }
+
+  // Sosyal sekmesi görünümü (giriş yapılmış mı?)
+  const girisAcik = Boolean(d.giris_yapildi);
+  $("sosyal-giris-uyari").hidden = girisAcik;
+  $("sosyal-icerik").hidden = !girisAcik;
+  if (!girisAcik) {
+    $("menu-sosyal-rozet").hidden = true;
+    $("arkadas-profil-karti").hidden = true;
   }
 
   // Yetkili Geri Bildirim görünürlüğü: YALNIZCA tester ve admin
@@ -2631,6 +2645,9 @@ async function bulutDurumuYenile() {
     bulutDurumunuCiz(d);
     if (d.admin_mi) {
       geriBildirimRozetiniGuncelle().catch(() => {});
+    }
+    if (d.giris_yapildi && typeof sosyalRozetiniYenile === "function") {
+      sosyalRozetiniYenile().catch(() => {});
     }
   } catch { /* yerel mod */ }
 }
@@ -3007,6 +3024,637 @@ $("gb-form").addEventListener("submit", async (olay) => {
 geriBildirimBaglamOnizle();
 bulutDurumuYenile();
 setInterval(() => bulutDurumuYenile().catch(() => {}), 30000);
+
+// ---------- 7) Sosyal: Arkadaşlar, Profil Isı Haritası & Süreli Odak Yarışları ----------
+
+let seciliArkadasId = "";
+let aktifYarisSayisi = 0;
+let yarisSonBitisYenileme = 0;
+
+function basHarf(ad) {
+  const temiz = String(ad || "").trim();
+  return temiz ? temiz[0].toLocaleUpperCase("tr-TR") : "?";
+}
+
+function geriSayimBicimi(kalanSn) {
+  const sn = Math.max(0, Math.round(kalanSn));
+  if (sn >= 86400) {
+    const gun = Math.floor(sn / 86400);
+    const saat = Math.floor((sn % 86400) / 3600);
+    const dk = Math.floor((sn % 3600) / 60);
+    return `${gun}g ${ikiHane(saat)}:${ikiHane(dk)}`;
+  }
+  return saatBicimi(sn);
+}
+
+$("sosyal-ayarlara-git").addEventListener("click", () => {
+  sayfaAc("ayarlar");
+  const bulutKart = $("bulut-ayar-karti");
+  if (bulutKart && bulutKart.scrollIntoView) {
+    bulutKart.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
+$("sosyal-kod-kopyala").addEventListener("click", async () => {
+  const kod = $("sosyal-kendi-kodum").textContent.trim();
+  if (!kod || kod === "—") return;
+  try {
+    await panoyaMetinKopyala(kod);
+    const dugme = $("sosyal-kod-kopyala");
+    dugme.textContent = "✓ Kopyalandı";
+    setTimeout(() => { dugme.textContent = "📋 Kodu kopyala"; }, 1800);
+  } catch { /* pano izni kapalı */ }
+});
+
+$("sosyal-canli-paylas").addEventListener("change", async (olay) => {
+  const istenen = olay.target.checked;
+  try {
+    const sonuc = await apiGonder("/api/bulut/profil", "POST", { canli_durum_paylas: istenen });
+    if (sonuc.durum) bulutDurumunuCiz(sonuc.durum);
+  } catch {
+    olay.target.checked = !istenen;
+  }
+});
+
+function canliDurumElemani(canli) {
+  const c = canli || {};
+  if (c.calisiyor) {
+    const satir = el("div", "arkadas-canli-satir aktif", `🟢 ${c.etiket || "Şu an çalışıyor"}`);
+    return satir;
+  }
+  return el("div", "arkadas-canli-satir", c.etiket || "Canlı durum gizli");
+}
+
+function arkadasIstekleriniCiz(gelenler, gidenler) {
+  const kutu = $("arkadas-istekler-kutu");
+  const rozetEl = $("menu-sosyal-rozet");
+  rozetEl.hidden = !gelenler.length;
+  rozetEl.textContent = String(gelenler.length);
+
+  if (!gelenler.length && !gidenler.length) {
+    kutu.hidden = true;
+    kutu.replaceChildren();
+    return;
+  }
+  kutu.hidden = false;
+  const ogeler = [];
+
+  for (const g of gelenler) {
+    const satir = el("div", "arkadas-istek-satir");
+    const bilgi = el("div", "araclar");
+    bilgi.append(
+      el("span", "rozet ders", "GELEN İSTEK"),
+      el("strong", "", g.display_name || g.username),
+      el("span", "soluk", `@${g.username}`),
+    );
+    if (g.friend_code) bilgi.append(el("code", "", g.friend_code));
+
+    const dugmeler = el("div", "araclar");
+    const kabul = el("button", "dugme kucuk ders", "✓ Kabul et");
+    kabul.type = "button";
+    const reddet = el("button", "dugme kucuk degil", "✕ Reddet");
+    reddet.type = "button";
+
+    const yanitla = async (onay) => {
+      kabul.disabled = true;
+      reddet.disabled = true;
+      try {
+        await apiGonder(`/api/sosyal/arkadaslar/istek/${encodeURIComponent(g.istek_id)}/yanitla`, "POST", { kabul: onay });
+        await sosyalArkadaslariYenile();
+      } catch {
+        kabul.disabled = false;
+        reddet.disabled = false;
+      }
+    };
+    kabul.addEventListener("click", () => yanitla(true));
+    reddet.addEventListener("click", () => yanitla(false));
+    dugmeler.append(kabul, reddet);
+    satir.append(bilgi, dugmeler);
+    ogeler.push(satir);
+  }
+
+  for (const g of gidenler) {
+    const satir = el("div", "arkadas-istek-satir");
+    const bilgi = el("div", "araclar");
+    bilgi.append(
+      el("span", "rozet belirsiz", "GÖNDERİLDİ"),
+      el("strong", "", g.display_name || g.username),
+      el("span", "soluk", `@${g.username}`),
+    );
+    const iptal = el("button", "dugme kucuk", "İsteği geri çek");
+    iptal.type = "button";
+    iptal.addEventListener("click", async () => {
+      iptal.disabled = true;
+      try {
+        await apiGonder(`/api/sosyal/arkadaslar/${encodeURIComponent(g.id)}`, "DELETE");
+        await sosyalArkadaslariYenile();
+      } catch {
+        iptal.disabled = false;
+      }
+    });
+    satir.append(bilgi, iptal);
+    ogeler.push(satir);
+  }
+
+  kutu.replaceChildren(...ogeler);
+}
+
+function arkadasListesiniCiz(arkadaslar) {
+  $("arkadas-liste-baslik").textContent = `Arkadaşlarım (${arkadaslar.length})`;
+  const kutu = $("arkadas-listesi");
+  if (!arkadaslar.length) {
+    kutu.replaceChildren(
+      el("div", "bos", "Henüz arkadaş listende kimse yok. Yukarıdan arkadaş kodunu paylaşıp ilk arkadaşını ekleyebilirsin."),
+    );
+    return;
+  }
+
+  kutu.replaceChildren(...arkadaslar.map((a) => {
+    const satir = el("div", a.id === seciliArkadasId ? "arkadas-satir secili" : "arkadas-satir");
+    const sol = el("div", "arkadas-sol");
+    const avatar = el("div", "arkadas-avatar", basHarf(a.display_name || a.username));
+    const metinKutu = el("div");
+    const isimSatir = el("div", "arkadas-isim-satir");
+    isimSatir.append(
+      el("span", "arkadas-isim", a.display_name || a.username),
+      el("span", "soluk", `@${a.username}`),
+    );
+    metinKutu.append(isimSatir, canliDurumElemani(a.canli_durum));
+    sol.append(avatar, metinKutu);
+
+    const sag = el("div", "arkadas-sag");
+    sag.append(
+      el("span", a.bugun_sn > 0 ? "rozet ders" : "rozet", `Bugün: ${a.bugun_sn ? sureBicimi(a.bugun_sn) : "0 dk"}`),
+    );
+    if (a.seri_gun > 0) {
+      sag.append(el("span", "gb-baglam-cip", `🔥 ${a.seri_gun} gün`));
+    }
+    const inceleDugme = el("button", "dugme kucuk", "Profil & Isı Haritası");
+    inceleDugme.type = "button";
+    inceleDugme.addEventListener("click", (olay) => {
+      olay.stopPropagation();
+      arkadasProfiliniAc(a.id);
+    });
+
+    let cikarOnay = false;
+    const cikarDugme = el("button", "dugme kucuk", "Çıkar");
+    cikarDugme.type = "button";
+    cikarDugme.addEventListener("click", async (olay) => {
+      olay.stopPropagation();
+      if (!cikarOnay) {
+        cikarOnay = true;
+        cikarDugme.textContent = "Emin misin?";
+        cikarDugme.classList.add("degil");
+        setTimeout(() => {
+          cikarOnay = false;
+          cikarDugme.textContent = "Çıkar";
+          cikarDugme.classList.remove("degil");
+        }, 3000);
+        return;
+      }
+      cikarDugme.disabled = true;
+      try {
+        await apiGonder(`/api/sosyal/arkadaslar/${encodeURIComponent(a.id)}`, "DELETE");
+        if (seciliArkadasId === a.id) {
+          seciliArkadasId = "";
+          $("arkadas-profil-karti").hidden = true;
+        }
+        await sosyalArkadaslariYenile();
+      } catch {
+        cikarDugme.disabled = false;
+      }
+    });
+
+    sag.append(inceleDugme, cikarDugme);
+    satir.addEventListener("click", () => arkadasProfiliniAc(a.id));
+    satir.append(sol, sag);
+    return satir;
+  }));
+}
+
+async function sosyalRozetiniYenile() {
+  if (!sonBulutDurumu || !sonBulutDurumu.giris_yapildi) return;
+  const veri = await api("/api/sosyal/arkadaslar");
+  const gelenSayisi = (veri.gelen_istekler || []).length;
+  const rozetEl = $("menu-sosyal-rozet");
+  rozetEl.hidden = gelenSayisi === 0;
+  rozetEl.textContent = String(gelenSayisi);
+}
+
+async function sosyalArkadaslariYenile() {
+  if (!sonBulutDurumu || !sonBulutDurumu.giris_yapildi) return;
+  const veri = await api("/api/sosyal/arkadaslar");
+  if (veri.arkadas_kodum) {
+    $("sosyal-kendi-kodum").textContent = veri.arkadas_kodum;
+    $("bulut-arkadas-kodu").textContent = veri.arkadas_kodum;
+  }
+  $("sosyal-canli-paylas").checked = Boolean(veri.canli_durum_paylas);
+  arkadasIstekleriniCiz(veri.gelen_istekler || [], veri.giden_istekler || []);
+  arkadasListesiniCiz(veri.arkadaslar || []);
+}
+
+function arkadasIsiHaritasiniCiz(isi) {
+  const bugun = tarihMetni(new Date());
+  const izgara = $("arkadas-isi-izgara");
+  izgara.replaceChildren();
+  for (const g of isi.gunler || []) {
+    const kare = el("i", `isi-kare s${g.seviye}`);
+    if (g.gelecek) kare.classList.add("gelecek");
+    if (g.tarih === bugun) kare.classList.add("bugun");
+    if (!g.gelecek) {
+      const [yil, ay, gun] = g.tarih.split("-").map(Number);
+      kare.title = `${gun} ${AY_KISA[ay - 1]} ${yil}: ${g.ders_sn ? sureBicimi(g.ders_sn) : "kayıt yok"}`;
+    }
+    izgara.append(kare);
+  }
+
+  const gunler = isi.gunler || [];
+  const haftaSayisi = Math.floor(gunler.length / 7);
+  const etiketler = [];
+  let oncekiAy = -1;
+  for (let hafta = 0; hafta < haftaSayisi; hafta++) {
+    const ay = Number(gunler[hafta * 7].tarih.slice(5, 7)) - 1;
+    etiketler.push(ay !== oncekiAy && hafta < haftaSayisi - 2 ? AY_KISA[ay] : "");
+    oncekiAy = ay;
+  }
+  const ikinci = etiketler.findIndex((e, i) => i > 0 && e);
+  if (ikinci > 0 && ikinci < 3) etiketler[0] = "";
+  $("arkadas-isi-aylar").replaceChildren(...etiketler.map((e) => el("span", "", e)));
+
+  const kaydirma = $("arkadas-isi-kaydirma");
+  if (kaydirma) kaydirma.scrollLeft = kaydirma.scrollWidth;
+
+  $("arkadas-isi-ozet").textContent =
+    `${isi.aktif_gun} aktif gün · toplam ${sureBicimi(isi.toplam_sn)}` +
+    (isi.aktif_gun ? ` · aktif gün ortalaması ${sureBicimi(isi.aktif_gun_ortalamasi_sn)}` : "");
+}
+
+function arkadasProfiliniCiz(veri) {
+  const a = veri.arkadas;
+  const s = veri.seri;
+  const k = veri.haftalik_kiyas;
+  const kart = $("arkadas-profil-karti");
+  kart.hidden = false;
+
+  $("arkadas-profil-avatar").textContent = basHarf(a.display_name || a.username);
+  $("arkadas-profil-ad").textContent = a.display_name || a.username;
+  $("arkadas-profil-kullanici").textContent = `@${a.username}`;
+  $("arkadas-profil-kod").textContent = a.friend_code || "—";
+
+  const canliKutu = $("arkadas-profil-canli");
+  canliKutu.className = a.canli_durum && a.canli_durum.calisiyor
+    ? "arkadas-canli-satir aktif"
+    : "arkadas-canli-satir";
+  canliKutu.textContent = a.canli_durum && a.canli_durum.calisiyor
+    ? `🟢 ${a.canli_durum.etiket}`
+    : (a.canli_durum ? a.canli_durum.etiket : "Canlı durum gizli");
+
+  $("arkadas-kpi-hafta").textContent = k.arkadas_toplam_sn ? sureBicimi(k.arkadas_toplam_sn) : "0 dk";
+  $("arkadas-kpi-bugun").textContent = `Bugün: ${a.bugun_sn ? sureBicimi(a.bugun_sn) : "0 dk"}`;
+  $("arkadas-kpi-seri").textContent = `${s.mevcut_seri} gün`;
+  $("arkadas-kpi-en-uzun").textContent = `${s.en_uzun_seri} gün`;
+
+  // Sen vs Arkadaşın Haftalık Kıyaslama
+  const arkadasAd = a.display_name || `@${a.username}`;
+  $("vs-arkadas-adi").textContent = arkadasAd;
+  $("vs-lejant-arkadas").textContent = arkadasAd;
+
+  const toplamIki = k.sen_toplam_sn + k.arkadas_toplam_sn;
+  const senPay = toplamIki > 0 ? Math.round((k.sen_toplam_sn / toplamIki) * 100) : 50;
+  $("vs-toplam-sen").style.width = `${senPay}%`;
+  $("vs-toplam-arkadas").style.width = `${100 - senPay}%`;
+
+  let farkMetin = "Haftalık süreleriniz başa baş!";
+  if (k.fark_sn > 60) {
+    farkMetin = `Sen bu hafta ${sureBicimi(k.fark_sn)} öndesin`;
+  } else if (k.fark_sn < -60) {
+    farkMetin = `${arkadasAd} bu hafta ${sureBicimi(Math.abs(k.fark_sn))} önde`;
+  }
+  $("vs-ozet-metin").textContent =
+    `Sen: ${k.sen_toplam_sn ? sureBicimi(k.sen_toplam_sn) : "0 dk"} · ` +
+    `${arkadasAd}: ${k.arkadas_toplam_sn ? sureBicimi(k.arkadas_toplam_sn) : "0 dk"} · ${farkMetin}`;
+
+  const enYuksekGun = Math.max(
+    1800,
+    ...(k.gunler || []).flatMap((g) => [g.sen_sn || 0, g.arkadas_sn || 0]),
+  );
+  const gunKutu = $("vs-gunluk-cubuklar");
+  gunKutu.replaceChildren(...(k.gunler || []).map((g) => {
+    const hucre = el("div", g.bugun ? "vs-gun-hucre bugun" : "vs-gun-hucre");
+    const cift = el("div", "vs-cift-cubuk");
+    const senCubuk = el("div", "vs-cubuk sen");
+    const arkCubuk = el("div", "vs-cubuk arkadas");
+    senCubuk.style.height = `${Math.max(4, Math.round(((g.sen_sn || 0) / enYuksekGun) * 92))}%`;
+    arkCubuk.style.height = `${Math.max(4, Math.round(((g.arkadas_sn || 0) / enYuksekGun) * 92))}%`;
+    hucre.title =
+      `${g.tarih} (${g.gun_adi}) — Sen: ${g.sen_sn ? sureBicimi(g.sen_sn) : "0 dk"} | ` +
+      `${arkadasAd}: ${g.arkadas_sn ? sureBicimi(g.arkadas_sn) : "0 dk"}`;
+    cift.append(senCubuk, arkCubuk);
+    hucre.append(cift, el("span", "vs-gun-etiket", g.gun_adi));
+    return hucre;
+  }));
+
+  arkadasIsiHaritasiniCiz(veri.isi_haritasi);
+}
+
+async function arkadasProfiliniAc(arkadasId) {
+  seciliArkadasId = arkadasId;
+  for (const satir of document.querySelectorAll("#arkadas-listesi .arkadas-satir")) {
+    satir.classList.remove("secili");
+  }
+  try {
+    const veri = await api(`/api/sosyal/arkadaslar/${encodeURIComponent(arkadasId)}/profil`);
+    arkadasProfiliniCiz(veri);
+    await sosyalArkadaslariYenile();
+    const kart = $("arkadas-profil-karti");
+    if (kart && kart.scrollIntoView) {
+      kart.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  } catch (hata) {
+    console.error(hata);
+  }
+}
+
+$("arkadas-profil-kapat").addEventListener("click", () => {
+  seciliArkadasId = "";
+  $("arkadas-profil-karti").hidden = true;
+  for (const satir of document.querySelectorAll("#arkadas-listesi .arkadas-satir")) {
+    satir.classList.remove("secili");
+  }
+});
+
+$("arkadas-ekle-form").addEventListener("submit", async (olay) => {
+  olay.preventDefault();
+  const girdi = $("arkadas-kod-girdi");
+  const mesaj = $("arkadas-ekle-mesaj");
+  const dugme = $("arkadas-istek-dugme");
+  const kod = girdi.value.trim().toUpperCase();
+  if (kod.length < 4) {
+    mesaj.textContent = "Lütfen geçerli bir arkadaş kodu gir.";
+    return;
+  }
+  dugme.disabled = true;
+  mesaj.textContent = "İstek gönderiliyor…";
+  try {
+    const yanit = await fetch("/api/sosyal/arkadaslar/istek", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify({ arkadas_kodu: kod }),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "İstek gönderilemedi.";
+      return;
+    }
+    girdi.value = "";
+    mesaj.textContent = veri.mesaj || "İstek gönderildi.";
+    await sosyalArkadaslariYenile();
+  } catch {
+    mesaj.textContent = "Bağlantı kurulamadı.";
+  } finally {
+    dugme.disabled = false;
+  }
+});
+
+// --- Süreli Odak Yarışları (Düello / Oda) ---
+
+function yarisSkorListesiOlustur(katilimcilar) {
+  const liste = el("div", "yaris-skor-listesi");
+  if (!katilimcilar || !katilimcilar.length) {
+    liste.append(el("div", "soluk kucuk-yazi", "Henüz katılımcı skoru yok."));
+    return liste;
+  }
+  const enYuksek = Math.max(60, ...katilimcilar.map((k) => k.focused_seconds || 0));
+
+  for (const k of katilimcilar) {
+    const satir = el("div", k.ben_mi ? "yaris-skor-satir ben" : "yaris-skor-satir");
+    const sira = el("span", "yaris-sira-no", `#${k.sira}`);
+    const adEtiket = (k.display_name || k.username) + (k.ben_mi ? " (Sen)" : "");
+    const ad = el("span", "yaris-kisi-ad", adEtiket);
+    ad.title = `@${k.username}`;
+
+    const ray = el("div", "yaris-cubuk-ray");
+    const dolgu = el("div", "yaris-cubuk-dolgu");
+    const yuzde = k.focused_seconds > 0 ? Math.max(4, Math.round((k.focused_seconds / enYuksek) * 100)) : 0;
+    dolgu.style.width = `${Math.min(100, yuzde)}%`;
+    ray.append(dolgu);
+
+    const sureMetni = k.focused_seconds > 0 ? sureBicimi(k.focused_seconds) : "0 dk";
+    const oturumEk = k.session_count > 0 ? ` · ${k.session_count} blok` : "";
+    const deger = el("span", "yaris-sure-deger", `${sureMetni}${oturumEk}`);
+
+    satir.append(sira, ad, ray, deger);
+    liste.append(satir);
+  }
+  return liste;
+}
+
+function yarislariCiz(veri) {
+  const aktifler = veri.aktif_yarislar || [];
+  const bitenler = veri.tamamlanan_yarislar || [];
+  aktifYarisSayisi = aktifler.length;
+
+  const aktifKutu = $("aktif-yarislar");
+  if (!aktifler.length) {
+    aktifKutu.replaceChildren(
+      el("div", "bos", "Şu an devam eden aktif bir yarış yok. Yukarıdan yeni bir düello kurabilir ya da davet koduyla katılabilirsin."),
+    );
+  } else {
+    aktifKutu.replaceChildren(...aktifler.map((y) => {
+      const kart = el("article", "yaris-kart aktif-yaris");
+      const ust = el("div", "yaris-kart-ust");
+
+      const sol = el("div", "araclar");
+      sol.append(
+        el("span", "rozet ders", `CANLI · ${y.sure_etiketi}`),
+        el("span", "yaris-baslik", y.title),
+      );
+
+      const sag = el("div", "araclar");
+      const sayac = el("span", "yaris-geri-sayim", `⏳ ${geriSayimBicimi(y.kalan_sn)}`);
+      sayac.dataset.bitisEpoch = String(y.bitis_epoch);
+
+      const kodDugme = el("button", "dugme kucuk", `📋 Davet: ${y.invite_code}`);
+      kodDugme.type = "button";
+      kodDugme.title = "Davet kodunu arkadaşlarınla paylaşmak için panoya kopyalar";
+      kodDugme.addEventListener("click", async () => {
+        try {
+          await panoyaMetinKopyala(y.invite_code);
+          kodDugme.textContent = "✓ Kopyalandı";
+          setTimeout(() => { kodDugme.textContent = `📋 Davet: ${y.invite_code}`; }, 1800);
+        } catch { /* pano izni yok */ }
+      });
+
+      sag.append(sayac, kodDugme);
+      ust.append(sol, sag);
+      kart.append(ust, yarisSkorListesiOlustur(y.katilimcilar));
+      return kart;
+    }));
+  }
+
+  const bitenKutu = $("tamamlanan-yarislar");
+  if (!bitenler.length) {
+    bitenKutu.replaceChildren(
+      el("div", "bos", "Tamamlanan yarışların kazananları ve özet sonuç kartları burada saklanır."),
+    );
+  } else {
+    bitenKutu.replaceChildren(...bitenler.map((y) => {
+      const kart = el("article", "yaris-kart");
+      const ust = el("div", "yaris-kart-ust");
+      const sol = el("div", "araclar");
+      sol.append(
+        el("span", "rozet", `TAMAMLANDI · ${y.sure_etiketi}`),
+        el("span", "yaris-baslik", y.title),
+      );
+      const tarih = (y.ends_at || "").slice(0, 16).replace("T", " ");
+      ust.append(sol, el("span", "soluk kucuk-yazi", tarih));
+
+      const oz = y.ozet || {};
+      const kazananSerit = el("div", "yaris-kazanan-serit");
+      let kazananYazi = "Bu yarışta çalışma süresi kaydedilmedi.";
+      if (oz.kazanan_odak_sn > 0 && oz.berabere) {
+        kazananYazi = `🤝 Berabere! Zirve skoru: ${sureBicimi(oz.kazanan_odak_sn)}`;
+      } else if (oz.kazanan_odak_sn > 0) {
+        const isim = oz.kazanan_display_name || `@${oz.kazanan_username}`;
+        kazananYazi = `🏆 Kazanan: ${isim} (${sureBicimi(oz.kazanan_odak_sn)})`;
+      }
+      const toplamGrup = oz.toplam_odak_sn || y.toplam_grup_odak_sn || 0;
+      kazananSerit.append(
+        el("span", "", kazananYazi),
+        el("span", "soluk kucuk-yazi", `Toplam grup odağı: ${toplamGrup ? sureBicimi(toplamGrup) : "0 dk"}`),
+      );
+
+      const siralama = Array.isArray(oz.siralama) && oz.siralama.length
+        ? oz.siralama.map((s, idx) => ({
+            sira: s.sira || idx + 1,
+            user_id: s.user_id,
+            ben_mi: Boolean(sonBulutDurumu && s.user_id === sonBulutDurumu.kullanici_id),
+            username: s.username || "kullanici",
+            display_name: s.display_name || s.username || "Kullanıcı",
+            focused_seconds: s.focused_seconds || 0,
+            session_count: s.session_count || 0,
+          }))
+        : y.katilimcilar;
+
+      kart.append(ust, kazananSerit, yarisSkorListesiOlustur(siralama));
+      return kart;
+    }));
+  }
+}
+
+async function sosyalYarislariYenile() {
+  if (!sonBulutDurumu || !sonBulutDurumu.giris_yapildi) return;
+  const veri = await api("/api/sosyal/yarislar");
+  yarislariCiz(veri);
+}
+
+async function sosyaliYenile() {
+  if (!sonBulutDurumu) {
+    await bulutDurumuYenile();
+  }
+  if (!sonBulutDurumu || !sonBulutDurumu.giris_yapildi) return;
+  await Promise.all([sosyalArkadaslariYenile(), sosyalYarislariYenile()]);
+  if (seciliArkadasId) {
+    await arkadasProfiliniAc(seciliArkadasId);
+  }
+}
+
+$("sosyal-yenile-dugme").addEventListener("click", () => sosyaliYenile());
+
+$("yaris-kur-form").addEventListener("submit", async (olay) => {
+  olay.preventDefault();
+  const baslikGirdi = $("yaris-baslik-girdi");
+  const sureSec = $("yaris-sure-secim");
+  const mesaj = $("yaris-kur-mesaj");
+  const dugme = $("yaris-kur-dugme");
+  const baslik = baslikGirdi.value.trim();
+  if (baslik.length < 2) {
+    mesaj.textContent = "Yarış adı en az 2 karakter olmalı.";
+    return;
+  }
+  dugme.disabled = true;
+  mesaj.textContent = "Yarış odası kuruluyor…";
+  try {
+    const yanit = await fetch("/api/sosyal/yarislar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify({ baslik, sure_secimi: sureSec.value }),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "Yarış kurulamadı.";
+      return;
+    }
+    baslikGirdi.value = "";
+    const kod = veri.yaris && veri.yaris.invite_code ? ` (Davet kodu: ${veri.yaris.invite_code})` : "";
+    mesaj.textContent = `${veri.mesaj || "Yarış başlatıldı!"}${kod}`;
+    yarislariCiz(veri);
+  } catch {
+    mesaj.textContent = "Bağlantı hatası.";
+  } finally {
+    dugme.disabled = false;
+  }
+});
+
+$("yaris-katil-form").addEventListener("submit", async (olay) => {
+  olay.preventDefault();
+  const kodGirdi = $("yaris-kod-girdi");
+  const mesaj = $("yaris-katil-mesaj");
+  const dugme = $("yaris-katil-dugme");
+  const kod = kodGirdi.value.trim().toUpperCase();
+  if (kod.length < 4) {
+    mesaj.textContent = "Geçerli bir davet kodu gir.";
+    return;
+  }
+  dugme.disabled = true;
+  mesaj.textContent = "Yarışa katılınıyor…";
+  try {
+    const yanit = await fetch("/api/sosyal/yarislar/katil", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify({ davet_kodu: kod }),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "Katılım başarısız.";
+      return;
+    }
+    kodGirdi.value = "";
+    mesaj.textContent = veri.mesaj || "Yarışa katıldın!";
+    yarislariCiz(veri);
+  } catch {
+    mesaj.textContent = "Bağlantı hatası.";
+  } finally {
+    dugme.disabled = false;
+  }
+});
+
+// Aktif yarış geri sayımlarını saniyede bir akıcı güncelle; süre sıfırlanınca sonuç kartını çek
+function yarisGeriSayimlariniGuncelle() {
+  const simdiSn = Math.floor(Date.now() / 1000);
+  let suresiDolanVar = false;
+  for (const elSayac of document.querySelectorAll(".yaris-geri-sayim[data-bitis-epoch]")) {
+    const bitis = Number(elSayac.dataset.bitisEpoch) || 0;
+    const kalan = Math.max(0, bitis - simdiSn);
+    elSayac.textContent = kalan > 0 ? `⏳ ${geriSayimBicimi(kalan)}` : "⏳ Sonuçlandırılıyor…";
+    if (kalan === 0) suresiDolanVar = true;
+  }
+  if (suresiDolanVar && Date.now() - yarisSonBitisYenileme > 5000) {
+    yarisSonBitisYenileme = Date.now();
+    sosyalYarislariYenile().catch(() => {});
+  }
+}
+
+setInterval(yarisGeriSayimlariniGuncelle, 1000);
+// Sosyal sekmesi açıkken veya aktif yarış sürerken dakikada bir canlı skorları tazele
+setInterval(() => {
+  if (!sonBulutDurumu || !sonBulutDurumu.giris_yapildi) return;
+  if (aktifSayfa === "sosyal") {
+    Promise.all([sosyalArkadaslariYenile(), sosyalYarislariYenile()]).catch(() => {});
+  } else if (aktifYarisSayisi > 0) {
+    sosyalYarislariYenile().catch(() => {});
+  }
+}, 60000);
 
 setInterval(() => {
   durumuYenile();

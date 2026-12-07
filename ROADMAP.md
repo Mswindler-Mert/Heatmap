@@ -142,4 +142,7 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
    - Faz 1 + Faz 2 tablolarını ve yetki yükseltme korumalı RLS politikalarını içeren PostgreSQL şeması (`supabase/schema.sql`, `supabase/KURULUM.md`).
    - Ek bağımlılık gerektirmeyen, çevrimdışı/hesapsız %100 uyumlu Supabase Auth + günlük özet eşitleyicisi (`heatmap/bulut.py` — kesinlikle pencere başlığı veya URL gönderilmez).
    - `tester` ve `admin` rollerine özel **🐞 Geri Bildirim** paneli (otomatik aktif sekme/tema/sürüm bağlamı, durum & admin notu takibi ve `admin` için tek tıkla **📋 Prompt Kopyala**).
-2. 🔲 **Arkadaş Sistemi & Dostluk Yarışları (Faz 2 / `v0.9.0`):** Arkadaş kodu (`HM-XXXXXX`) ile arkadaş ekleme, isteğe bağlı canlı çalışma durumu görme ve haftalık süre/seri meydan okumaları (`friendships`, `competitions`).
+2. ✅ **Arkadaş Sistemi, Profil Isı Haritası & Süreli Odak Yarışları (Faz 2 / `v0.9.0`):**
+   - Tek tıkla kopyalanabilen benzersiz arkadaş kodu (`MERT-4821`), kodla arkadaşlık isteği gönderme, gelen istekleri kabul/reddetme ve gizlilik kontrollü canlı çalışma durumu / son görülme (`Sosyal` sekmesi).
+   - Arkadaş profili görünümü: son 12 ay (53 hafta) çalışma ısı haritası, mevcut/en uzun seri, bu haftaki toplam süre ve **Sen vs. Arkadaşın** haftalık yan yana kıyaslama çubukları.
+   - Süreli Odak Yarışları (`1 Saat` / `2 Saat` / `Bugün` / `Bu Hafta`): davet kodlu (`ODAK-XXXXX`) düello odaları, yarış aktifken 1–2 dakikada bir canlı skor eşitleme, saniyelik geri sayım ve süre bitiminde kazanan + özet sonuç kartı saklama; güncel `dist/Heatmap.exe` (`v0.9.0`) derlemesi tamamlandı.

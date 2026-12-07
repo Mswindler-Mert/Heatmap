@@ -80,6 +80,11 @@
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
           <span>Paylaşım Kartı</span>
         </button>
+        <button id="menu-sosyal" class="menu-oge" data-sayfa="sosyal" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Sosyal</span>
+          <span id="menu-sosyal-rozet" class="menu-rozet" hidden>0</span>
+        </button>
         <button class="menu-oge" data-sayfa="ayarlar" type="button">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Ayarlar</span>
@@ -1001,6 +1006,197 @@
           </div>
           <div id="gb-liste" class="gb-liste"></div>
         </section>
+      </div>
+
+      <!-- ================= 7) SOSYAL: ARKADAŞLAR, PROFİL ISI HARİTASI & SÜRELİ ODAK YARIŞLARI ================= -->
+      <div id="sayfa-sosyal" class="sayfa">
+        <div class="sayfa-ust">
+          <div>
+            <div class="ust-etiket">ARKADAŞLAR &amp; ODAK ODALARI</div>
+            <h2>Sosyal &amp; Süreli Yarışlar</h2>
+          </div>
+          <div class="araclar">
+            <button id="sosyal-yenile-dugme" class="dugme kucuk" type="button">Yenile</button>
+          </div>
+        </div>
+
+        <!-- Bulut hesabı bağlı değilken görünen yerel-öncelikli karşılama kartı -->
+        <section id="sosyal-giris-uyari" class="kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Arkadaşlarınla Birlikte Odaklan</h3>
+              <span class="soluk">Sosyal sekmesi isteğe bağlı bulut hesabıyla çalışır. Yerel çalışma verilerin her zaman bu bilgisayarda kalır; buluta hiçbir pencere başlığı veya URL gönderilmez, yalnızca süre özetlerin paylaşılır.</span>
+            </div>
+            <button id="sosyal-ayarlara-git" class="dugme vurgu" type="button">Bulut Hesabına Bağlan →</button>
+          </div>
+        </section>
+
+        <div id="sosyal-icerik" hidden>
+          <!-- 1) Kendi Arkadaş Kodum + Arkadaş Koduyla Ekleme + Gelen/Giden İstekler -->
+          <section class="kart" id="sosyal-arkadas-ekle-karti">
+            <div class="sosyal-ust-serit">
+              <div class="sosyal-kod-kutu">
+                <span class="etiket">SENİN ARKADAŞ KODUN</span>
+                <div class="araclar">
+                  <code id="sosyal-kendi-kodum" class="sosyal-kod-etiket">—</code>
+                  <button id="sosyal-kod-kopyala" class="dugme kucuk" type="button">📋 Kodu kopyala</button>
+                </div>
+                <label class="salter">
+                  <input id="sosyal-canli-paylas" type="checkbox">
+                  <span class="salter-ray"></span>
+                  <span>Canlı çalışma durumumu arkadaşlarıma göster</span>
+                </label>
+              </div>
+
+              <form id="arkadas-ekle-form" class="arkadas-ekle-form">
+                <label>Arkadaş koduyla ekle
+                  <div class="araclar">
+                    <input id="arkadas-kod-girdi" type="text" maxlength="24" placeholder="örn. MERT-4821" required>
+                    <button id="arkadas-istek-dugme" class="dugme vurgu" type="submit">+ İstek Gönder</button>
+                  </div>
+                </label>
+                <span id="arkadas-ekle-mesaj" class="soluk" role="status"></span>
+              </form>
+            </div>
+
+            <div id="arkadas-istekler-kutu" class="arkadas-istekler-kutu" hidden></div>
+          </section>
+
+          <!-- 2) Arkadaş Listesi -->
+          <section class="kart" id="arkadas-liste-karti">
+            <div class="kart-baslik">
+              <div>
+                <h3 id="arkadas-liste-baslik">Arkadaşlarım</h3>
+                <span class="soluk">Bir arkadaşa tıklayarak yıllık çalışma ısı haritasını, serisini ve haftalık kıyaslamanızı açabilirsin.</span>
+              </div>
+            </div>
+            <div id="arkadas-listesi" class="arkadas-listesi"></div>
+          </section>
+
+          <!-- 3) Seçili Arkadaş Profili, Haftalık Yan Yana Kıyaslama & Yıllık Isı Haritası -->
+          <section id="arkadas-profil-karti" class="kart arkadas-profil-karti" hidden>
+            <div class="kart-baslik">
+              <div class="arkadas-profil-baslik-sol">
+                <div id="arkadas-profil-avatar" class="arkadas-avatar buyuk">A</div>
+                <div>
+                  <div class="araclar">
+                    <h3 id="arkadas-profil-ad">—</h3>
+                    <span id="arkadas-profil-kullanici" class="soluk">@—</span>
+                    <code id="arkadas-profil-kod">—</code>
+                  </div>
+                  <div id="arkadas-profil-canli" class="arkadas-canli-satir"></div>
+                </div>
+              </div>
+              <button id="arkadas-profil-kapat" class="dugme kucuk" type="button">✕ Kapat</button>
+            </div>
+
+            <div class="seri-ozet-izgara">
+              <div class="kpi-kart vurgu-mavi">
+                <div class="kpi-etiket">BU HAFTA TOPLAM</div>
+                <div id="arkadas-kpi-hafta" class="kpi-deger">0 dk</div>
+                <div id="arkadas-kpi-bugun" class="kpi-alt">Bugün: 0 dk</div>
+              </div>
+              <div class="kpi-kart vurgu-yesil">
+                <div class="kpi-etiket">MEVCUT SERİ</div>
+                <div id="arkadas-kpi-seri" class="kpi-deger">0 gün</div>
+                <div class="kpi-alt">Üst üste aktif gün</div>
+              </div>
+              <div class="kpi-kart vurgu-mor">
+                <div class="kpi-etiket">EN UZUN SERİ</div>
+                <div id="arkadas-kpi-en-uzun" class="kpi-deger">0 gün</div>
+                <div class="kpi-alt">Son 12 aydaki rekor</div>
+              </div>
+            </div>
+
+            <!-- Sen vs Arkadaşın Haftalık Yan Yana Kıyaslama Çubuğu -->
+            <div class="vs-kutu">
+              <div class="vs-ust">
+                <div>
+                  <h4>Sen vs. <span id="vs-arkadas-adi">Arkadaşın</span> (Bu Hafta)</h4>
+                  <span id="vs-ozet-metin" class="soluk"></span>
+                </div>
+                <div class="vs-lejant">
+                  <span><i class="vs-nokta sen"></i> Sen</span>
+                  <span><i class="vs-nokta arkadas"></i> <span id="vs-lejant-arkadas">Arkadaşın</span></span>
+                </div>
+              </div>
+
+              <div class="vs-toplam-ray" aria-label="Haftalık toplam süre karşılaştırma çubuğu">
+                <div id="vs-toplam-sen" class="vs-toplam-sen"></div>
+                <div id="vs-toplam-arkadas" class="vs-toplam-arkadas"></div>
+              </div>
+
+              <div id="vs-gunluk-cubuklar" class="vs-gunluk-cubuklar"></div>
+            </div>
+
+            <!-- Arkadaşın Son 12 Ay Çalışma Isı Haritası -->
+            <div class="arkadas-isi-bolum">
+              <div class="kart-baslik">
+                <div>
+                  <h4>Yıllık Çalışma Isı Haritası</h4>
+                  <span id="arkadas-isi-ozet" class="soluk"></span>
+                </div>
+                <span class="isi-lejant soluk">Az
+                  <i class="isi-kare s0"></i><i class="isi-kare s1"></i><i class="isi-kare s2"></i><i class="isi-kare s3"></i><i class="isi-kare s4"></i>
+                  Yoğun</span>
+              </div>
+              <div class="isi-kaydirma" id="arkadas-isi-kaydirma">
+                <div class="isi">
+                  <div class="isi-aylar" id="arkadas-isi-aylar"></div>
+                  <div class="isi-gun-adlari"><span></span><span>Pzt</span><span></span><span>Çar</span><span></span><span>Cum</span><span></span></div>
+                  <div class="isi-izgara" id="arkadas-isi-izgara"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4) Süreli Odak Yarışları (Düello / Oda) -->
+          <section class="kart" id="odak-yarislari-karti">
+            <div class="kart-baslik">
+              <div>
+                <h3>Süreli Odak Yarışları (Düello / Oda)</h3>
+                <span class="soluk">Yarış süresince çalışma dakikaları 1–2 dakikada bir kendiliğinden eşitlenir; süre bitince kazanan ve özet sonuç kartı saklanır.</span>
+              </div>
+            </div>
+
+            <div class="yaris-aksiyon-izgara">
+              <form id="yaris-kur-form" class="yaris-kutu-form">
+                <div class="etiket">YENİ YARIŞ KUR</div>
+                <div class="yaris-kur-satir">
+                  <input id="yaris-baslik-girdi" type="text" maxlength="100" placeholder="Yarış adı (örn. Gece Algoritma Düellosu)" required>
+                  <select id="yaris-sure-secim" aria-label="Yarış süresi">
+                    <option value="1h">1 Saat</option>
+                    <option value="2h">2 Saat</option>
+                    <option value="today">Bugün</option>
+                    <option value="week">Bu Hafta</option>
+                  </select>
+                  <button id="yaris-kur-dugme" class="dugme vurgu" type="submit">+ Yarış Kur</button>
+                </div>
+                <span id="yaris-kur-mesaj" class="soluk" role="status"></span>
+              </form>
+
+              <form id="yaris-katil-form" class="yaris-kutu-form">
+                <div class="etiket">DAVET KODUYLA KATIL</div>
+                <div class="yaris-katil-satir">
+                  <input id="yaris-kod-girdi" type="text" maxlength="24" placeholder="Davet kodu (örn. ODAK-7K4M9)" required>
+                  <button id="yaris-katil-dugme" class="dugme" type="submit">Yarışa Katıl</button>
+                </div>
+                <span id="yaris-katil-mesaj" class="soluk" role="status"></span>
+              </form>
+            </div>
+
+            <div class="yaris-bolum-baslik">
+              <h4>Aktif Yarışlar &amp; Canlı Skor Tablosu</h4>
+              <span class="soluk kucuk-yazi">Aktif yarış varken skorlar arka planda otomatik eşitlenir</span>
+            </div>
+            <div id="aktif-yarislar" class="yaris-listesi"></div>
+
+            <div class="yaris-bolum-baslik">
+              <h4>Tamamlanan Yarışlar &amp; Özet Sonuç Kartları</h4>
+            </div>
+            <div id="tamamlanan-yarislar" class="yaris-listesi"></div>
+          </section>
+        </div>
       </div>
     </main>
   </div>

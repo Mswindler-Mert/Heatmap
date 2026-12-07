@@ -268,6 +268,13 @@ class Depo:
 
         Aralığın dışına taşan oturumlar (örn. gece yarısını geçen) kırpılır.
         """
+        toplam, _ = self.aralik_ders_ozeti(baslangic, bitis)
+        return toplam
+
+    def aralik_ders_ozeti(self, baslangic: float, bitis: float) -> tuple[float, int]:
+        """Verilen [baslangic, bitis] aralığındaki (toplam_ders_sn, oturum_sayisi) değerini döndürür."""
+        if bitis <= baslangic:
+            return 0.0, 0
         with self._baglan() as vt:
             satirlar = vt.execute(
                 f"SELECT baslangic, bitis FROM oturumlar"
@@ -275,9 +282,45 @@ class Depo:
                 (DERS, baslangic, bitis),
             ).fetchall()
         toplam = 0.0
+        adet = 0
         for satir in satirlar:
-            toplam += min(satir["bitis"], bitis) - max(satir["baslangic"], baslangic)
-        return toplam
+            parca = min(satir["bitis"], bitis) - max(satir["baslangic"], baslangic)
+            if parca > 0:
+                toplam += parca
+                adet += 1
+        return toplam, adet
+
+    def gunluk_proje_sureleri(self, ilk_gun: date, son_gun: date) -> dict[str, dict[str, int]]:
+        """İki tarih arasındaki her gün için ders/proje süre dağılımını tek sorguda döndürür."""
+        aralik_bas, _ = gun_araligi(ilk_gun)
+        _, aralik_bit = gun_araligi(son_gun)
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                f"SELECT proje, baslangic, bitis FROM oturumlar"
+                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
+                (DERS, aralik_bas, aralik_bit),
+            ).fetchall()
+
+        ham: dict[date, dict[str, float]] = {}
+        for satir in satirlar:
+            ad = (satir["proje"] or ETIKETSIZ_PROJE)[:80]
+            bas = max(satir["baslangic"], aralik_bas)
+            bit = min(satir["bitis"], aralik_bit)
+            gun = datetime.fromtimestamp(bas).date()
+            while bas < bit:
+                _, gun_sonu = gun_araligi(gun)
+                parca_sonu = min(bit, gun_sonu)
+                gun_sozluk = ham.setdefault(gun, {})
+                gun_sozluk[ad] = gun_sozluk.get(ad, 0.0) + (parca_sonu - bas)
+                bas = parca_sonu
+                gun += timedelta(days=1)
+
+        sonuc: dict[str, dict[str, int]] = {}
+        for gun, projeler in ham.items():
+            temiz = {ad: round(sn) for ad, sn in projeler.items() if round(sn) > 0}
+            if temiz:
+                sonuc[gun.isoformat()] = temiz
+        return sonuc
 
     def uygulama_dokumu(self, baslangic: float, bitis: float, etiketle=None) -> list[dict]:
         """Verilen aralıktaki ders süresinin uygulamalara/sitelere dağılımı, çoktan aza.

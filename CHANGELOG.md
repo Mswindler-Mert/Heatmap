@@ -2,6 +2,18 @@
 
 Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve arayüzün en altında görünür.
 
+## 0.9.0 (2026-12-07)
+
+- **Sosyal Sekmesi, Arkadaş Kodu & Canlı Çalışma Durumu:**
+  - Her kullanıcı için tek tıkla kopyalanabilen benzersiz arkadaş kodu (`MERT-4821` biçiminde), kodla arkadaşlık isteği gönderme, gelen istekleri kabul/reddetme ve kenar menüsünde bekleyen istek rozeti (`GET/POST/DELETE /api/sosyal/arkadaslar*`, `public.arkadas_istegi_gonder`).
+  - Arkadaş listesinde gizlilik ayarı açıksa canlı çalışma durumu (`🟢 Şu an çalışıyor · Ders/Proje` veya `Son görülme X dk önce`) ve bugünkü çalışma süresi; gizlilik kapalıysa tam gizleme.
+- **Arkadaş Profili, Yıllık Isı Haritası & Haftalık Kıyaslama:**
+  - Arkadaşa tıklandığında açılan profil kartında son 12 ay (53 hafta) çalışma ısı haritası, mevcut seri, en uzun seri, bu haftaki toplam süre ve **Sen vs. Arkadaşın** haftalık yan yana kıyaslama çubukları (`GET /api/sosyal/arkadaslar/{id}/profil`).
+  - Bulut hesabına girişte ve elle eşitlemede son 1 yıllık aktif gün özetlerinin pencere başlığı veya URL olmadan tek seferde aktarımı.
+- **Süreli Odak Yarışları (Düello / Oda):**
+  - `1 Saat`, `2 Saat`, `Bugün` veya `Bu Hafta` süre seçenekleriyle yeni yarış kurma, davet kodu (`ODAK-XXXXX`) paylaşma ve davet koduyla katılma (`GET/POST /api/sosyal/yarislar*`, `public.yarisa_katil`, `public.yarisi_sonuclandir`).
+  - Yarış süresince katılımcıların yalnızca o zaman aralığındaki odak dakikalarının 1–2 dakikada bir (arka planda 75 sn) eşitlenmesi, canlı geri sayım ve skor tablosu; süre dolduğunda kazanan ve grup toplamını içeren kalıcı özet sonuç kartı.
+
 ## 0.8.0 (2026-12-07)
 
 - **Veri Güvenli GitHub Otomatik Güncelleyici (`heatmap/guncelleyici.py`):**

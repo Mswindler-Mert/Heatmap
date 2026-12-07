@@ -277,3 +277,28 @@ class Takipci:
             "aktif_manuel_proje": aktif_manuel or "",
             **goruntu,
         }
+
+    def aralik_ders_ozeti(self, baslangic: float, bitis: float, simdi: float | None = None) -> tuple[int, int]:
+        """Verilen [baslangic, bitis] aralığındaki (toplam_saniye, oturum_sayisi) değerini hesaplar.
+
+        Süren çalışma oturumunun henüz veritabanına yazılmamış son birkaç saniyesi de aralığa kırpılarak eklenir.
+        """
+        if bitis <= baslangic:
+            return 0, 0
+        with self._kilit:
+            calisiyor = self._goruntu.get("hukum") == DERS and not self.duraklatildi
+            son_tik = simdi if simdi is not None else self._son_tik
+            son_kayit = self._son_kayit
+            oturum_bas = self._oturum_baslangic
+
+        kayitli_sn, adet = self.depo.aralik_ders_ozeti(baslangic, bitis)
+        ek_sn = 0.0
+        if calisiyor and son_tik is not None and son_kayit > 0 and son_tik > son_kayit:
+            ek_bas = max(baslangic, son_kayit)
+            ek_bit = min(bitis, son_tik)
+            if ek_bit > ek_bas:
+                ek_sn = ek_bit - ek_bas
+                # Oturum henüz veritabanına sıfır uzunluklu yazılmışsa oturum sayısına dahil et
+                if oturum_bas is not None and son_kayit <= oturum_bas and oturum_bas < bitis:
+                    adet = max(1, adet)
+        return round(kayitli_sn + ek_sn), adet

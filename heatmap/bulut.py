@@ -12,10 +12,11 @@ Tasarım ilkeleri:
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
+import secrets
 import threading
 import time
 import urllib.error
@@ -24,19 +25,29 @@ import urllib.request
 
 from heatmap import __version__
 from heatmap.depo import Depo, gun_araligi
-from heatmap.ozet import seri_ozeti
+from heatmap.ozet import GUN_ADLARI, seri_ozeti, seviye
 from heatmap.proje import proje_temizle
 
 GECERLI_KATEGORILER = ("hata", "tasarim", "fikir")
 GECERLI_DURUMLAR = ("yeni", "inceleniyor", "yapildi", "reddedildi")
+GECERLI_YARIS_SURELERI = ("1h", "2h", "today", "week")
+YARIS_SURE_ETIKETLERI = {
+    "1h": "1 Saat",
+    "2h": "2 Saat",
+    "today": "Bugün",
+    "week": "Bu Hafta",
+}
 GUVENLI_BAGLAM_ANAHTARLARI = ("aktif_sekme", "tema", "surum", "platform")
 
 _KULLANICI_ADI_RE = re.compile(r"^[a-z0-9_]{3,30}$")
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_KOD_ALFABESI = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 AG_ZAMAN_ASIMI_SN = 10
 TOKEN_YENILEME_PAYI_SN = 60
 EN_SIK_OTURUM_SENKRON_SN = 20.0
+YARIS_AKTIF_SENKRON_SN = 75.0
+CANLI_GORULME_TAZELIK_SN = 600.0
 
 
 class BulutHatasi(Exception):
@@ -150,6 +161,312 @@ def gunluk_ozet_verisi_hazirla(
     }
 
 
+def yerel_arkadas_kodu_uret(kullanici_adi: str) -> str:
+    """Kullanıcı adından `MERT-4821` biçiminde okunabilir arkadaş kodu üretir."""
+    kok = re.sub(r"[^A-Za-z0-9]", "", (kullanici_adi or "")).upper()[:6]
+    if len(kok) < 2:
+        kok = "HM"
+    sayi = 1000 + secrets.randbelow(9000)
+    return f"{kok}-{sayi}"
+
+
+def davet_kodu_uret() -> str:
+    """Odak yarışı için `ODAK-7K4M9` biçiminde karışmayan davet kodu üretir."""
+    rastgele = "".join(secrets.choice(_KOD_ALFABESI) for _ in range(5))
+    return f"ODAK-{rastgele}"
+
+
+def iso_zaman_coz(metin: str | None) -> float | None:
+    """PostgreSQL / ISO-8601 zaman damgasını güvenli biçimde epoch saniyesine çevirir."""
+    if not metin or not isinstance(metin, str):
+        return None
+    temiz = metin.strip()
+    if not temiz:
+        return None
+    if temiz.endswith("Z"):
+        temiz = temiz[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(temiz)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except ValueError:
+        return None
+
+
+def gecmis_gunluk_ozetleri_hazirla(
+    depo: Depo,
+    hedef_sn: int,
+    bugun: date,
+    gun_sayisi: int = 371,
+    canli_bugun_sn: int | None = None,
+) -> list[dict]:
+    """Son ~1 yıldaki aktif günlerin başlıksız/URL'siz günlük özetlerini tek seferde hazırlar.
+
+    Yeni giriş yapıldığında veya elle eşitleme istendiğinde çalışır; böylece arkadaş profilindeki
+    53 haftalık ısı haritası, seri ve haftalık kıyaslama geçmiş verilerle hemen dolar.
+    """
+    ilk_gun = bugun - timedelta(days=max(1, gun_sayisi - 1))
+    gunluk = depo.gunluk_sureler(ilk_gun, bugun)
+    proje_harita = depo.gunluk_proje_sureleri(ilk_gun, bugun)
+
+    seri = 0
+    bugun_iso = bugun.isoformat()
+    sonuc: list[dict] = []
+    for satir in gunluk:
+        tarih = satir["tarih"]
+        sure = int(satir["ders_sn"] or 0)
+        if tarih == bugun_iso and canli_bugun_sn is not None:
+            sure = max(sure, int(canli_bugun_sn))
+        sure = min(86_400, max(0, sure))
+
+        if hedef_sn > 0:
+            if sure >= hedef_sn:
+                seri += 1
+            elif tarih != bugun_iso:
+                seri = 0
+
+        if sure > 0 or tarih == bugun_iso:
+            sonuc.append({
+                "day": tarih,
+                "total_seconds": sure,
+                "project_breakdown_json": proje_harita.get(tarih, {}),
+                "streak_days": seri,
+            })
+    return sonuc
+
+
+def arkadas_canli_durum_coz(profil: dict, simdi_epoch: float) -> dict:
+    """Arkadaşın gizlilik tercihine göre canlı çalışma durumunu veya son görülme metnini üretir."""
+    paylas = bool(profil.get("share_live_status"))
+    if not paylas:
+        return {
+            "paylasiliyor": False,
+            "calisiyor": False,
+            "etiket": "Canlı durum gizli",
+            "son_gorulme_dk": None,
+        }
+
+    gorulme_epoch = iso_zaman_coz(profil.get("last_seen_at"))
+    fark_sn = max(0.0, simdi_epoch - gorulme_epoch) if gorulme_epoch is not None else None
+    aktivite = str(profil.get("current_activity") or "").strip()
+
+    if aktivite.startswith("Çalışıyor") and (fark_sn is None or fark_sn <= CANLI_GORULME_TAZELIK_SN):
+        ek = aktivite[len("Çalışıyor"):].strip()
+        etiket = f"Şu an çalışıyor {ek}".strip() if ek else "Şu an çalışıyor"
+        return {
+            "paylasiliyor": True,
+            "calisiyor": True,
+            "etiket": etiket[:120],
+            "son_gorulme_dk": round((fark_sn or 0.0) / 60),
+        }
+
+    if fark_sn is not None:
+        dakika = round(fark_sn / 60)
+        if dakika < 2:
+            metin = "Son görülme az önce"
+        elif dakika < 60:
+            metin = f"Son görülme {dakika} dk önce"
+        elif dakika < 1440:
+            metin = f"Son görülme {dakika // 60} sa önce"
+        else:
+            metin = f"Son görülme {dakika // 1440} gün önce"
+        return {
+            "paylasiliyor": True,
+            "calisiyor": False,
+            "etiket": metin,
+            "son_gorulme_dk": dakika,
+        }
+
+    return {
+        "paylasiliyor": True,
+        "calisiyor": False,
+        "etiket": "Henüz çevrimiçi olmadı",
+        "son_gorulme_dk": None,
+    }
+
+
+def arkadas_isi_ve_kiyaslama_hesapla(
+    arkadas_profil: dict,
+    arkadas_ozet_satirlari: list[dict],
+    yerel_depo: Depo,
+    hedef_sn: int,
+    bugun: date,
+    simdi_epoch: float,
+    canli_bugun_sn: int = 0,
+    hafta_sayisi: int = 53,
+) -> dict:
+    """Arkadaşın 53 haftalık ısı haritasını, serilerini ve 'Sen vs Arkadaşın' haftalık kıyasını üretir."""
+    referans_hedef_sn = hedef_sn if hedef_sn > 0 else 7200  # Hedef kapalıysa 2 saatlik referans ölçeği
+    bu_pazartesi = bugun - timedelta(days=bugun.weekday())
+    ilk_gun = bu_pazartesi - timedelta(weeks=hafta_sayisi - 1)
+    son_gun = bu_pazartesi + timedelta(days=6)
+
+    ozet_harita: dict[str, dict] = {}
+    for satir in arkadas_ozet_satirlari:
+        gun_str = str(satir.get("day") or "")
+        if gun_str:
+            ozet_harita[gun_str] = satir
+
+    gunler: list[dict] = []
+    aktif_gun = 0
+    toplam_sn = 0
+    esik_sn = min(referans_hedef_sn, 1800)  # Arkadaşın kişisel hedefini bilmiyorsak en az 30 dk aktif gün serisi
+    kayitli_en_uzun_seri = 0
+    hesaplanan_en_uzun = 0
+    yuruyen_seri = 0
+
+    imlec = ilk_gun
+    while imlec <= bugun:
+        iso = imlec.isoformat()
+        kayit = ozet_harita.get(iso, {})
+        sn = max(0, int(kayit.get("total_seconds") or 0))
+        kayit_seri = max(0, int(kayit.get("streak_days") or 0))
+        kayitli_en_uzun_seri = max(kayitli_en_uzun_seri, kayit_seri)
+
+        if sn > 0:
+            aktif_gun += 1
+            toplam_sn += sn
+        if sn >= esik_sn:
+            yuruyen_seri += 1
+            hesaplanan_en_uzun = max(hesaplanan_en_uzun, yuruyen_seri)
+        else:
+            yuruyen_seri = 0
+
+        gunler.append({
+            "tarih": iso,
+            "ders_sn": sn,
+            "seviye": seviye(sn, referans_hedef_sn),
+            "gelecek": False,
+        })
+        imlec += timedelta(days=1)
+
+    gelecek_imlec = bugun + timedelta(days=1)
+    while gelecek_imlec <= son_gun:
+        gunler.append({
+            "tarih": gelecek_imlec.isoformat(),
+            "ders_sn": 0,
+            "seviye": 0,
+            "gelecek": True,
+        })
+        gelecek_imlec += timedelta(days=1)
+
+    # Mevcut seri: arkadaşın kendi bildirdiği güncel streak_days varsa onu, yoksa aktif gün serisini kullan
+    bugun_kayit = ozet_harita.get(bugun.isoformat())
+    dun_kayit = ozet_harita.get((bugun - timedelta(days=1)).isoformat())
+    hesaplanan_mevcut = 0
+    kontrol_gun = bugun
+    for sira in range(371):
+        sn = int(ozet_harita.get(kontrol_gun.isoformat(), {}).get("total_seconds") or 0)
+        if sn >= esik_sn:
+            hesaplanan_mevcut += 1
+        elif sira != 0:
+            break
+        kontrol_gun -= timedelta(days=1)
+
+    bildirilen_mevcut = 0
+    if bugun_kayit and int(bugun_kayit.get("streak_days") or 0) > 0:
+        bildirilen_mevcut = int(bugun_kayit["streak_days"])
+    elif dun_kayit and int(dun_kayit.get("streak_days") or 0) > 0:
+        bildirilen_mevcut = int(dun_kayit["streak_days"])
+
+    mevcut_seri = bildirilen_mevcut if bildirilen_mevcut > 0 else hesaplanan_mevcut
+    en_uzun_seri = max(kayitli_en_uzun_seri, mevcut_seri, hesaplanan_en_uzun)
+
+    # Bu hafta: Sen vs Arkadaşın (Pazartesi..Pazar)
+    sen_hafta_kayitlar = {
+        s["tarih"]: int(s["ders_sn"])
+        for s in yerel_depo.gunluk_sureler(bu_pazartesi, son_gun)
+    }
+    bugun_iso = bugun.isoformat()
+    if canli_bugun_sn > 0:
+        sen_hafta_kayitlar[bugun_iso] = max(sen_hafta_kayitlar.get(bugun_iso, 0), int(canli_bugun_sn))
+
+    hafta_gunler: list[dict] = []
+    sen_hafta_toplam = 0
+    arkadas_hafta_toplam = 0
+    for indeks in range(7):
+        g_tarih = bu_pazartesi + timedelta(days=indeks)
+        g_iso = g_tarih.isoformat()
+        sen_sn = sen_hafta_kayitlar.get(g_iso, 0) if g_tarih <= bugun else 0
+        ark_sn = int(ozet_harita.get(g_iso, {}).get("total_seconds") or 0) if g_tarih <= bugun else 0
+        sen_hafta_toplam += sen_sn
+        arkadas_hafta_toplam += ark_sn
+        hafta_gunler.append({
+            "tarih": g_iso,
+            "gun_adi": GUN_ADLARI[indeks],
+            "bugun": g_tarih == bugun,
+            "gelecek": g_tarih > bugun,
+            "sen_sn": sen_sn,
+            "arkadas_sn": ark_sn,
+        })
+
+    bugun_proje_dagilimi = {}
+    if bugun_kayit and isinstance(bugun_kayit.get("project_breakdown_json"), dict):
+        bugun_proje_dagilimi = bugun_kayit["project_breakdown_json"]
+
+    return {
+        "arkadas": {
+            "id": arkadas_profil.get("id", ""),
+            "username": arkadas_profil.get("username", ""),
+            "display_name": arkadas_profil.get("display_name") or arkadas_profil.get("username") or "",
+            "friend_code": arkadas_profil.get("friend_code", ""),
+            "canli_durum": arkadas_canli_durum_coz(arkadas_profil, simdi_epoch),
+            "bugun_sn": int((bugun_kayit or {}).get("total_seconds") or 0),
+            "bugun_projeler": bugun_proje_dagilimi,
+        },
+        "seri": {
+            "mevcut_seri": mevcut_seri,
+            "en_uzun_seri": en_uzun_seri,
+            "bu_hafta_sn": arkadas_hafta_toplam,
+        },
+        "isi_haritasi": {
+            "baslangic": ilk_gun.isoformat(),
+            "bitis": son_gun.isoformat(),
+            "hedef_sn": referans_hedef_sn,
+            "gunler": gunler,
+            "aktif_gun": aktif_gun,
+            "toplam_sn": toplam_sn,
+            "aktif_gun_ortalamasi_sn": round(toplam_sn / aktif_gun) if aktif_gun else 0,
+        },
+        "haftalik_kiyas": {
+            "hafta_baslangic": bu_pazartesi.isoformat(),
+            "hafta_bitis": son_gun.isoformat(),
+            "sen_toplam_sn": sen_hafta_toplam,
+            "arkadas_toplam_sn": arkadas_hafta_toplam,
+            "fark_sn": sen_hafta_toplam - arkadas_hafta_toplam,
+            "gunler": hafta_gunler,
+        },
+    }
+
+
+def yaris_araligi_hesapla(sure_secimi: str, simdi_epoch: float) -> tuple[datetime, datetime]:
+    """Seçilen yarış kipine ('1h', '2h', 'today', 'week') göre UTC başlangıç ve bitiş zamanını üretir."""
+    if sure_secimi not in GECERLI_YARIS_SURELERI:
+        raise ValueError("Yarış süresi 1h, 2h, today veya week olmalı.")
+
+    yerel_simdi = datetime.fromtimestamp(simdi_epoch).astimezone()
+    if sure_secimi == "1h":
+        bas, bit = yerel_simdi, yerel_simdi + timedelta(hours=1)
+    elif sure_secimi == "2h":
+        bas, bit = yerel_simdi, yerel_simdi + timedelta(hours=2)
+    elif sure_secimi == "today":
+        gun_basi = yerel_simdi.replace(hour=0, minute=0, second=0, microsecond=0)
+        gun_sonu = gun_basi + timedelta(days=1)
+        if (gun_sonu - yerel_simdi).total_seconds() < 60:
+            gun_sonu = yerel_simdi + timedelta(minutes=15)
+        bas, bit = gun_basi, gun_sonu
+    else:  # "week"
+        gun_basi = yerel_simdi.replace(hour=0, minute=0, second=0, microsecond=0)
+        hafta_basi = gun_basi - timedelta(days=gun_basi.weekday())
+        hafta_sonu = hafta_basi + timedelta(days=7)
+        if (hafta_sonu - yerel_simdi).total_seconds() < 60:
+            hafta_sonu = yerel_simdi + timedelta(minutes=15)
+        bas, bit = hafta_basi, hafta_sonu
+
+    return bas.astimezone(timezone.utc), bit.astimezone(timezone.utc)
+
+
 def _supabase_hata_cevir(kod: int, ham_govde: str) -> str:
     """Supabase Auth / PostgREST hata yanıtlarını anlaşılır Türkçe mesaja çevirir."""
     ayrinti = ""
@@ -183,6 +500,8 @@ def _supabase_hata_cevir(kod: int, ham_govde: str) -> str:
         return "Bu işlem için hesabının yetkisi bulunmuyor."
     if kod == 401:
         return "Oturum süresi doldu veya anahtar geçersiz; lütfen yeniden giriş yap."
+    if kod == 400 and ayrinti and not ayrinti.isascii():
+        return ayrinti
     if ayrinti:
         return f"Bulut hatası ({kod}): {ayrinti}"
     return f"Bulut isteği başarısız oldu (HTTP {kod})."
@@ -559,6 +878,7 @@ class BulutIstemci:
                 "id": uid,
                 "username": aday,
                 "display_name": (yedek_gorunen_ad or aday)[:60],
+                "friend_code": yerel_arkadas_kodu_uret(aday),
             },
             ek_basliklar={"Prefer": "resolution=merge-duplicates,return=representation"},
         )
@@ -668,6 +988,521 @@ class BulutIstemci:
             with self._kilit:
                 self._son_hata = str(hata)
             return {"tamam": False, "hata": str(hata)}
+
+    def gecmis_ozetleri_esitle(self, ozet_listesi: list[dict], simdi: float | None = None) -> dict:
+        """Son 1 yılın aktif gün özetlerini tek bir toplu istekle Supabase'e aktarır."""
+        if not self.giris_yapildi_mi() or not ozet_listesi:
+            return {"tamam": False, "atlandi": True}
+        uid = self.kullanici_id()
+        an = simdi if simdi is not None else self._saat()
+        utc_iso = datetime.fromtimestamp(an, tz=timezone.utc).isoformat(timespec="seconds")
+
+        kayitlar = [
+            {
+                "user_id": uid,
+                "day": str(o["day"]),
+                "total_seconds": min(86_400, max(0, int(o.get("total_seconds") or 0))),
+                "project_breakdown_json": dict(o.get("project_breakdown_json") or {}),
+                "streak_days": max(0, int(o.get("streak_days") or 0)),
+                "updated_at": utc_iso,
+            }
+            for o in ozet_listesi
+        ]
+        self._yetkili_istek(
+            "POST",
+            "/rest/v1/daily_summaries?on_conflict=user_id,day",
+            govde=kayitlar,
+            ek_basliklar={"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        return {"tamam": True, "aktarilan_gun": len(kayitlar)}
+
+    # ------------------------------------------------------------------
+    #  Sosyal: Arkadaş Ekleme, Liste ve Profil Isı Haritası
+    # ------------------------------------------------------------------
+    def _giris_zorunlu(self) -> str:
+        if not self.giris_yapildi_mi():
+            raise BulutYetkiHatasi("Sosyal özellikler için önce bulut hesabına giriş yapmalısın.", durum_kodu=401)
+        return self.kullanici_id()
+
+    def arkadas_listesi_getir(self, simdi: float | None = None, bugun: date | None = None) -> dict:
+        """Kabul edilmiş arkadaşları (canlı durum + bugünkü süre ile) ve bekleyen istekleri döndürür."""
+        uid = self._giris_zorunlu()
+        an = simdi if simdi is not None else self._saat()
+        hedef_gun = bugun or date.today()
+
+        sorgu = urllib.parse.urlencode({
+            "or": f"(requester_id.eq.{uid},addressee_id.eq.{uid})",
+            "select": "id,requester_id,addressee_id,status,created_at,updated_at",
+            "order": "updated_at.desc",
+        })
+        baglantilar = self._yetkili_istek("GET", f"/rest/v1/friendships?{sorgu}")
+        satirlar = baglantilar if isinstance(baglantilar, list) else []
+
+        diger_idler: list[str] = []
+        kabul_edilen_idler: list[str] = []
+        for b in satirlar:
+            durum = b.get("status")
+            if durum == "blocked":
+                continue
+            diger = b.get("addressee_id") if b.get("requester_id") == uid else b.get("requester_id")
+            if isinstance(diger, str) and _UUID_RE.fullmatch(diger):
+                if diger not in diger_idler:
+                    diger_idler.append(diger)
+                if durum == "accepted" and diger not in kabul_edilen_idler:
+                    kabul_edilen_idler.append(diger)
+
+        profiller: dict[str, dict] = {}
+        if diger_idler:
+            p_sorgu = urllib.parse.urlencode({
+                "id": f"in.({','.join(diger_idler)})",
+                "select": "id,username,display_name,friend_code,share_live_status,current_activity,last_seen_at",
+            })
+            p_yanit = self._yetkili_istek("GET", f"/rest/v1/profiles?{p_sorgu}")
+            if isinstance(p_yanit, list):
+                for p in p_yanit:
+                    if isinstance(p, dict) and p.get("id"):
+                        profiller[str(p["id"])] = p
+
+        bugun_ozetler: dict[str, dict] = {}
+        if kabul_edilen_idler:
+            o_sorgu = urllib.parse.urlencode({
+                "user_id": f"in.({','.join(kabul_edilen_idler)})",
+                "day": f"eq.{hedef_gun.isoformat()}",
+                "select": "user_id,total_seconds,streak_days,project_breakdown_json",
+            })
+            o_yanit = self._yetkili_istek("GET", f"/rest/v1/daily_summaries?{o_sorgu}")
+            if isinstance(o_yanit, list):
+                for o in o_yanit:
+                    if isinstance(o, dict) and o.get("user_id"):
+                        bugun_ozetler[str(o["user_id"])] = o
+
+        arkadaslar: list[dict] = []
+        gelen_istekler: list[dict] = []
+        giden_istekler: list[dict] = []
+
+        for b in satirlar:
+            durum = b.get("status")
+            if durum == "blocked":
+                continue
+            istek_gonderen_ben = b.get("requester_id") == uid
+            diger_id = str(b.get("addressee_id") if istek_gonderen_ben else b.get("requester_id"))
+            p = profiller.get(diger_id, {"id": diger_id, "username": "kullanici", "display_name": "Kullanıcı"})
+
+            temel_kisi = {
+                "id": diger_id,
+                "arkadaslik_id": b.get("id"),
+                "username": p.get("username") or "kullanici",
+                "display_name": p.get("display_name") or p.get("username") or "Kullanıcı",
+                "friend_code": p.get("friend_code") or "",
+            }
+
+            if durum == "accepted":
+                oz = bugun_ozetler.get(diger_id, {})
+                canli = arkadas_canli_durum_coz(p, an)
+                arkadaslar.append({
+                    **temel_kisi,
+                    "canli_durum": canli,
+                    "bugun_sn": max(0, int(oz.get("total_seconds") or 0)),
+                    "seri_gun": max(0, int(oz.get("streak_days") or 0)),
+                })
+            elif durum == "pending":
+                istek_kaydi = {
+                    **temel_kisi,
+                    "istek_id": b.get("id"),
+                    "created_at": b.get("created_at") or "",
+                }
+                if istek_gonderen_ben:
+                    giden_istekler.append(istek_kaydi)
+                else:
+                    gelen_istekler.append(istek_kaydi)
+
+        arkadaslar.sort(key=lambda a: (
+            not a["canli_durum"]["calisiyor"],
+            -a["bugun_sn"],
+            a["display_name"].lower(),
+        ))
+
+        benim_profil = self.profil_getir() or self._profil or {}
+        return {
+            "arkadas_kodum": benim_profil.get("friend_code") or "",
+            "canli_durum_paylas": bool(benim_profil.get("share_live_status")),
+            "arkadaslar": arkadaslar,
+            "gelen_istekler": gelen_istekler,
+            "giden_istekler": giden_istekler,
+        }
+
+    def arkadas_istegi_gonder(self, arkadas_kodu: str) -> dict:
+        """Arkadaş koduyla (`MERT-4821` gibi) arkadaşlık isteği gönderir."""
+        self._giris_zorunlu()
+        temiz_kod = (arkadas_kodu or "").strip().upper()
+        if len(temiz_kod) < 4 or len(temiz_kod) > 24:
+            raise ValueError("Geçerli bir arkadaş kodu gir (örn. MERT-4821).")
+
+        yanit = self._yetkili_istek(
+            "POST",
+            "/rest/v1/rpc/arkadas_istegi_gonder",
+            govde={"girilen_kod": temiz_kod},
+        )
+        veri = yanit if isinstance(yanit, dict) else {}
+        kisi = veri.get("kullanici") if isinstance(veri.get("kullanici"), dict) else {}
+        ad = kisi.get("display_name") or kisi.get("username") or temiz_kod
+        if veri.get("otomatik_kabul"):
+            mesaj = f"{ad} de sana istek göndermişti; artık arkadaşsınız!"
+        else:
+            mesaj = f"{ad} kullanıcısına arkadaşlık isteği gönderildi."
+        return {"tamam": True, "mesaj": mesaj, "sonuc": veri}
+
+    def arkadas_istegi_yanitla(self, istek_id: str, kabul: bool) -> dict:
+        """Gelen arkadaşlık isteğini kabul eder veya reddeder."""
+        uid = self._giris_zorunlu()
+        temiz_id = (istek_id or "").strip()
+        if not _UUID_RE.fullmatch(temiz_id):
+            raise ValueError("Geçersiz arkadaşlık isteği kimliği.")
+
+        sorgu = urllib.parse.urlencode({
+            "id": f"eq.{temiz_id}",
+            "addressee_id": f"eq.{uid}",
+        })
+        if kabul:
+            satirlar = self._yetkili_istek(
+                "PATCH",
+                f"/rest/v1/friendships?{sorgu}&select=id,status",
+                govde={"status": "accepted"},
+                ek_basliklar={"Prefer": "return=representation"},
+            )
+            if not isinstance(satirlar, list) or not satirlar:
+                raise BulutHatasi("Arkadaşlık isteği bulunamadı.", durum_kodu=404)
+            return {"tamam": True, "kabul": True, "mesaj": "Arkadaşlık isteği kabul edildi."}
+
+        self._yetkili_istek("DELETE", f"/rest/v1/friendships?{sorgu}")
+        return {"tamam": True, "kabul": False, "mesaj": "Arkadaşlık isteği reddedildi."}
+
+    def arkadas_sil(self, arkadas_kullanici_id: str) -> dict:
+        """Bir arkadaşı listeden çıkarır (veya gönderilmiş bekleyen isteği iptal eder)."""
+        uid = self._giris_zorunlu()
+        hedef = (arkadas_kullanici_id or "").strip()
+        if not _UUID_RE.fullmatch(hedef):
+            raise ValueError("Geçersiz kullanıcı kimliği.")
+
+        sorgu = urllib.parse.urlencode({
+            "or": f"(and(requester_id.eq.{uid},addressee_id.eq.{hedef}),and(requester_id.eq.{hedef},addressee_id.eq.{uid}))",
+        })
+        self._yetkili_istek("DELETE", f"/rest/v1/friendships?{sorgu}")
+        return {"tamam": True, "mesaj": "Arkadaş bağlantısı kaldırıldı."}
+
+    def arkadas_profil_detayi(
+        self,
+        arkadas_id: str,
+        yerel_depo: Depo,
+        hedef_sn: int,
+        bugun: date | None = None,
+        simdi: float | None = None,
+        canli_bugun_sn: int = 0,
+    ) -> dict:
+        """Seçilen arkadaşın yıllık ısı haritasını, serilerini ve haftalık kıyaslamasını döndürür."""
+        uid = self._giris_zorunlu()
+        hedef = (arkadas_id or "").strip()
+        if not _UUID_RE.fullmatch(hedef):
+            raise ValueError("Geçersiz arkadaş kimliği.")
+        if hedef == uid:
+            raise ValueError("Kendi profilin zaten Özet sekmesinde gösteriliyor.")
+
+        # Önce kabul edilmiş arkadaşlık var mı doğrula
+        f_sorgu = urllib.parse.urlencode({
+            "status": "eq.accepted",
+            "or": f"(and(requester_id.eq.{uid},addressee_id.eq.{hedef}),and(requester_id.eq.{hedef},addressee_id.eq.{uid}))",
+            "select": "id",
+        })
+        bag = self._yetkili_istek("GET", f"/rest/v1/friendships?{f_sorgu}")
+        if not isinstance(bag, list) or not bag:
+            raise BulutYetkiHatasi("Yalnızca kabul edilmiş arkadaşlarının profilini görüntüleyebilirsin.", durum_kodu=403)
+
+        p_sorgu = urllib.parse.urlencode({
+            "id": f"eq.{hedef}",
+            "select": "id,username,display_name,friend_code,share_live_status,current_activity,last_seen_at",
+        })
+        p_satirlar = self._yetkili_istek("GET", f"/rest/v1/profiles?{p_sorgu}")
+        if not isinstance(p_satirlar, list) or not p_satirlar:
+            raise BulutHatasi("Arkadaş profili bulunamadı.", durum_kodu=404)
+
+        etkin_bugun = bugun or date.today()
+        bu_pazartesi = etkin_bugun - timedelta(days=etkin_bugun.weekday())
+        ilk_gun = bu_pazartesi - timedelta(weeks=52)
+
+        o_sorgu = urllib.parse.urlencode({
+            "user_id": f"eq.{hedef}",
+            "and": f"(day.gte.{ilk_gun.isoformat()},day.lte.{etkin_bugun.isoformat()})",
+            "select": "day,total_seconds,streak_days,project_breakdown_json",
+            "order": "day.asc",
+            "limit": "400",
+        })
+        o_satirlar = self._yetkili_istek("GET", f"/rest/v1/daily_summaries?{o_sorgu}")
+        ozetler = o_satirlar if isinstance(o_satirlar, list) else []
+
+        return arkadas_isi_ve_kiyaslama_hesapla(
+            arkadas_profil=p_satirlar[0],
+            arkadas_ozet_satirlari=ozetler,
+            yerel_depo=yerel_depo,
+            hedef_sn=hedef_sn,
+            bugun=etkin_bugun,
+            simdi_epoch=simdi if simdi is not None else self._saat(),
+            canli_bugun_sn=canli_bugun_sn,
+        )
+
+    # ------------------------------------------------------------------
+    #  Sosyal: Süreli Odak Yarışları (Düello / Oda)
+    # ------------------------------------------------------------------
+    def yaris_kur(
+        self,
+        baslik: str,
+        sure_secimi: str,
+        baslangic_odak_sn: int = 0,
+        baslangic_oturum: int = 0,
+        simdi: float | None = None,
+    ) -> dict:
+        """Yeni bir süreli odak yarışı (1 sa / 2 sa / Bugün / Bu Hafta) kurar ve davet kodu üretir."""
+        uid = self._giris_zorunlu()
+        temiz_baslik = re.sub(r"\s+", " ", (baslik or "").strip())
+        if len(temiz_baslik) < 2 or len(temiz_baslik) > 100:
+            raise ValueError("Yarış adı 2 ile 100 karakter arasında olmalı.")
+        if sure_secimi not in GECERLI_YARIS_SURELERI:
+            raise ValueError("Geçersiz yarış süresi seçimi.")
+
+        an = simdi if simdi is not None else self._saat()
+        bas_dt, bit_dt = yaris_araligi_hesapla(sure_secimi, an)
+        davet_kodu = davet_kodu_uret()
+
+        sorgu = urllib.parse.urlencode({
+            "select": "id,creator_id,title,duration_preset,invite_code,starts_at,ends_at,status,created_at",
+        })
+        satirlar = self._yetkili_istek(
+            "POST",
+            f"/rest/v1/competitions?{sorgu}",
+            govde={
+                "creator_id": uid,
+                "title": temiz_baslik,
+                "duration_preset": sure_secimi,
+                "invite_code": davet_kodu,
+                "metric": "total_seconds",
+                "starts_at": bas_dt.isoformat(timespec="seconds"),
+                "ends_at": bit_dt.isoformat(timespec="seconds"),
+                "status": "active",
+            },
+            ek_basliklar={"Prefer": "return=representation"},
+        )
+        if not isinstance(satirlar, list) or not satirlar:
+            raise BulutHatasi("Yarış oluşturulamadı.")
+        yaris = satirlar[0]
+
+        self._yetkili_istek(
+            "POST",
+            "/rest/v1/competition_participants?on_conflict=competition_id,user_id",
+            govde={
+                "competition_id": yaris["id"],
+                "user_id": uid,
+                "focused_seconds": max(0, int(baslangic_odak_sn)),
+                "session_count": max(0, int(baslangic_oturum)),
+            },
+            ek_basliklar={"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        return {
+            "tamam": True,
+            "mesaj": f"'{temiz_baslik}' yarışı başlatıldı! Davet kodunu arkadaşlarınla paylaşabilirsin.",
+            "yaris": yaris,
+        }
+
+    def yarisa_katil(self, davet_kodu: str) -> dict:
+        """Davet koduyla (`ODAK-XXXXX`) aktif bir odak yarışına katılır."""
+        self._giris_zorunlu()
+        temiz_kod = (davet_kodu or "").strip().upper()
+        if len(temiz_kod) < 4 or len(temiz_kod) > 24:
+            raise ValueError("Geçerli bir yarış davet kodu gir (örn. ODAK-7K4M9).")
+
+        yanit = self._yetkili_istek(
+            "POST",
+            "/rest/v1/rpc/yarisa_katil",
+            govde={"girilen_kod": temiz_kod},
+        )
+        veri = yanit if isinstance(yanit, dict) else {}
+        baslik = veri.get("title") or temiz_kod
+        return {
+            "tamam": True,
+            "mesaj": f"'{baslik}' yarışına katıldın!",
+            "yaris": veri,
+        }
+
+    def yaris_skorumu_guncelle(self, yaris_id: str, odak_sn: int, oturum_sayisi: int) -> None:
+        """Katılımcının ilgili yarış zaman aralığındaki odak saniyesini günceller."""
+        uid = self._giris_zorunlu()
+        if not _UUID_RE.fullmatch(yaris_id):
+            return
+        sorgu = urllib.parse.urlencode({
+            "competition_id": f"eq.{yaris_id}",
+            "user_id": f"eq.{uid}",
+        })
+        self._yetkili_istek(
+            "PATCH",
+            f"/rest/v1/competition_participants?{sorgu}",
+            govde={
+                "focused_seconds": max(0, int(odak_sn)),
+                "session_count": max(0, int(oturum_sayisi)),
+            },
+            ek_basliklar={"Prefer": "return=minimal"},
+        )
+
+    def yarisi_sonuclandir(self, yaris_id: str) -> dict:
+        """Süresi dolmuş bir yarışı sonuçlandırıp kazananı ve özet kartını kaydeder."""
+        self._giris_zorunlu()
+        if not _UUID_RE.fullmatch(yaris_id):
+            raise ValueError("Geçersiz yarış kimliği.")
+        yanit = self._yetkili_istek(
+            "POST",
+            "/rest/v1/rpc/yarisi_sonuclandir",
+            govde={"hedef_yaris_id": yaris_id},
+        )
+        return yanit if isinstance(yanit, dict) else {}
+
+    def yarislari_listele_ve_guncelle(
+        self,
+        aralik_hesaplayici: Callable[[float, float], tuple[int, int]] | None = None,
+        simdi: float | None = None,
+    ) -> dict:
+        """Kullanıcının dahil olduğu aktif ve tamamlanmış odak yarışlarını skorlarıyla döndürür.
+
+        `aralik_hesaplayici(bas_epoch, bit_epoch)` verilirse aktif yarışlardaki yerel çalışma
+        süresi önce Supabase'e eşitlenir ve süresi dolan yarışlar otomatik sonuçlandırılır.
+        """
+        uid = self._giris_zorunlu()
+        an = simdi if simdi is not None else self._saat()
+
+        sorgu = urllib.parse.urlencode({
+            "select": (
+                "id,creator_id,title,duration_preset,invite_code,starts_at,ends_at,status,"
+                "winner_user_id,summary_json,created_at,"
+                "competition_participants(user_id,focused_seconds,session_count,joined_at,updated_at,"
+                "profiles(username,display_name,friend_code))"
+            ),
+            "order": "created_at.desc",
+            "limit": "30",
+        })
+        yanit = self._yetkili_istek("GET", f"/rest/v1/competitions?{sorgu}")
+        ham_liste = yanit if isinstance(yanit, list) else []
+
+        aktif_yarislar: list[dict] = []
+        tamamlanan_yarislar: list[dict] = []
+
+        for y in ham_liste:
+            if not isinstance(y, dict) or not y.get("id"):
+                continue
+            yaris_id = str(y["id"])
+            durum = str(y.get("status") or "active")
+            if durum == "cancelled":
+                continue
+
+            bas_epoch = iso_zaman_coz(y.get("starts_at")) or an
+            bit_epoch = iso_zaman_coz(y.get("ends_at")) or an
+            katilimcilar_ham = y.get("competition_participants")
+            katilimci_listesi = katilimcilar_ham if isinstance(katilimcilar_ham, list) else []
+
+            # Aktif yarışta yerel kullanıcının o zaman aralığındaki odak süresini eşitle
+            if durum == "active" and aralik_hesaplayici is not None:
+                etkin_bit = min(bit_epoch, an)
+                yerel_sn, yerel_oturum = (
+                    aralik_hesaplayici(bas_epoch, etkin_bit) if etkin_bit > bas_epoch else (0, 0)
+                )
+                benim_satir = next((k for k in katilimci_listesi if k.get("user_id") == uid), None)
+                mevcut_sn = int((benim_satir or {}).get("focused_seconds") or 0)
+                mevcut_oturum = int((benim_satir or {}).get("session_count") or 0)
+                if yerel_sn != mevcut_sn or yerel_oturum != mevcut_oturum:
+                    try:
+                        self.yaris_skorumu_guncelle(yaris_id, yerel_sn, yerel_oturum)
+                        if benim_satir is not None:
+                            benim_satir["focused_seconds"] = yerel_sn
+                            benim_satir["session_count"] = yerel_oturum
+                    except BulutHatasi:
+                        pass
+
+            # Süresi dolmuş ama henüz sonuçlandırılmamış yarışı sonuçlandır
+            ozet_json = y.get("summary_json") if isinstance(y.get("summary_json"), dict) else {}
+            if durum == "active" and an >= bit_epoch:
+                try:
+                    ozet_json = self.yarisi_sonuclandir(yaris_id)
+                    durum = "completed"
+                except BulutHatasi:
+                    pass
+
+            # Katılımcı skor tablosunu sırala
+            skor_tablosu: list[dict] = []
+            for k in katilimci_listesi:
+                if not isinstance(k, dict):
+                    continue
+                prof = k.get("profiles") if isinstance(k.get("profiles"), dict) else {}
+                k_uid = str(k.get("user_id") or "")
+                skor_tablosu.append({
+                    "user_id": k_uid,
+                    "ben_mi": k_uid == uid,
+                    "username": prof.get("username") or "kullanici",
+                    "display_name": prof.get("display_name") or prof.get("username") or "Kullanıcı",
+                    "focused_seconds": max(0, int(k.get("focused_seconds") or 0)),
+                    "session_count": max(0, int(k.get("session_count") or 0)),
+                    "joined_at": str(k.get("joined_at") or ""),
+                })
+            skor_tablosu.sort(key=lambda s: (-s["focused_seconds"], -s["session_count"], s["joined_at"]))
+            for sira_no, satir in enumerate(skor_tablosu, start=1):
+                satir["sira"] = sira_no
+
+            preset = str(y.get("duration_preset") or "1h")
+            ortak_bilgi = {
+                "id": yaris_id,
+                "title": y.get("title") or "Odak Yarışı",
+                "duration_preset": preset,
+                "sure_etiketi": YARIS_SURE_ETIKETLERI.get(preset, preset),
+                "invite_code": y.get("invite_code") or "",
+                "starts_at": y.get("starts_at") or "",
+                "ends_at": y.get("ends_at") or "",
+                "baslangic_epoch": round(bas_epoch),
+                "bitis_epoch": round(bit_epoch),
+                "toplam_sure_sn": max(1, round(bit_epoch - bas_epoch)),
+                "status": durum,
+                "katilimcilar": skor_tablosu,
+                "toplam_grup_odak_sn": sum(s["focused_seconds"] for s in skor_tablosu),
+            }
+
+            if durum == "active" and bit_epoch > an:
+                aktif_yarislar.append({
+                    **ortak_bilgi,
+                    "kalan_sn": max(0, round(bit_epoch - an)),
+                })
+            else:
+                # Özet kartı boşsa istemci tarafında mevcut sıralamadan tamamla
+                if not ozet_json:
+                    en_iyi = skor_tablosu[0] if skor_tablosu and skor_tablosu[0]["focused_seconds"] > 0 else None
+                    berabere = (
+                        len(skor_tablosu) >= 2
+                        and en_iyi is not None
+                        and skor_tablosu[1]["focused_seconds"] == en_iyi["focused_seconds"]
+                    )
+                    ozet_json = {
+                        "toplam_odak_sn": ortak_bilgi["toplam_grup_odak_sn"],
+                        "katilimci_sayisi": len(skor_tablosu),
+                        "kazanan_id": None if (en_iyi is None or berabere) else en_iyi["user_id"],
+                        "kazanan_username": "" if en_iyi is None else en_iyi["username"],
+                        "kazanan_display_name": "" if en_iyi is None else en_iyi["display_name"],
+                        "kazanan_odak_sn": 0 if en_iyi is None else en_iyi["focused_seconds"],
+                        "berabere": berabere,
+                        "siralama": skor_tablosu,
+                    }
+                tamamlanan_yarislar.append({
+                    **ortak_bilgi,
+                    "kalan_sn": 0,
+                    "ozet": ozet_json,
+                })
+
+        aktif_yarislar.sort(key=lambda a: a["bitis_epoch"])
+        return {
+            "aktif_yarislar": aktif_yarislar,
+            "tamamlanan_yarislar": tamamlanan_yarislar,
+        }
 
     # ------------------------------------------------------------------
     #  Yetkili Geri Bildirim Sistemi (tester ve admin rolleri)
@@ -811,17 +1646,30 @@ class BulutSenkronlayici:
         self._uyandir = threading.Event()
         self._dur = False
         self._oturum_tetiklendi = False
+        self._aktif_yaris_var = False
+        self._gecmis_aktarilan_kullanici = ""
         self._son_deneme_mono = 0.0
         self._kilit = threading.Lock()
         self._thread: threading.Thread | None = None
+
+    def aktif_yaris_bildir(self, var_mi: bool = True) -> None:
+        """Yeni yarış kurulduğunda veya katılındığında eşitleme sıklığını 1–2 dakikaya düşürür."""
+        with self._kilit:
+            self._aktif_yaris_var = bool(var_mi)
+        if var_mi:
+            self._uyandir.set()
 
     def _aralik_sn(self) -> float:
         ayarlar = self._ayarlar_al() or {}
         dakika = ayarlar.get("bulut", {}).get("senkron_araligi_dk", 5)
         try:
-            return max(60.0, float(dakika) * 60.0)
+            normal = max(60.0, float(dakika) * 60.0)
         except (TypeError, ValueError):
-            return 300.0
+            normal = 300.0
+        with self._kilit:
+            if self._aktif_yaris_var:
+                return min(normal, YARIS_AKTIF_SENKRON_SN)
+        return normal
 
     def _canli_paylas_tercihi(self) -> bool:
         durum = self.istemci.durum()
@@ -831,8 +1679,8 @@ class BulutSenkronlayici:
         ayarlar = self._ayarlar_al() or {}
         return bool(ayarlar.get("bulut", {}).get("canli_durum_paylas", False))
 
-    def simdi_esitle(self, canli_durum_temizle: bool = False) -> dict:
-        """Anlık günlük çalışma özetini ve canlı durumu hemen eşitler."""
+    def simdi_esitle(self, canli_durum_temizle: bool = False, tam_gecmis: bool = False) -> dict:
+        """Anlık günlük çalışma özetini, canlı durumu ve aktif yarış skorunu hemen eşitler."""
         if not self.istemci.giris_yapildi_mi():
             return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
 
@@ -840,18 +1688,54 @@ class BulutSenkronlayici:
         hedef_sn = int(ayarlar.get("hedef", {}).get("gunluk_dk", 0) * 60)
         takip_durum = self.takipci.durum()
         bugun = date.today()
+        canli_bugun = int(takip_durum.get("bugun_ders_sn", 0))
+        uid = self.istemci.kullanici_id()
+
+        with self._kilit:
+            ilk_kez = bool(uid and self._gecmis_aktarilan_kullanici != uid)
+
+        # İlk girişte veya elle senkronda son 1 yılın aktif günlerini tek seferde buluta aktar
+        if (tam_gecmis or ilk_kez) and not canli_durum_temizle:
+            try:
+                gecmis = gecmis_gunluk_ozetleri_hazirla(
+                    depo=self.depo,
+                    hedef_sn=hedef_sn,
+                    bugun=bugun,
+                    canli_bugun_sn=canli_bugun,
+                )
+                self.istemci.gecmis_ozetleri_esitle(gecmis)
+                with self._kilit:
+                    self._gecmis_aktarilan_kullanici = uid
+            except BulutHatasi:
+                pass
+
         ozet = gunluk_ozet_verisi_hazirla(
             depo=self.depo,
             hedef_sn=hedef_sn,
             gun=bugun,
-            canli_toplam_sn=takip_durum.get("bugun_ders_sn", 0),
+            canli_toplam_sn=canli_bugun,
         )
         paylas = self._canli_paylas_tercihi()
         aktivite = "" if canli_durum_temizle else canli_aktivite_metni(takip_durum, paylas_acik=paylas)
 
         with self._kilit:
             self._son_deneme_mono = time.monotonic()
-        return self.istemci.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite)
+        sonuc = self.istemci.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite)
+
+        # Aktif odak yarışları varsa skorları güncelle ve 75 sn'lik hızlı kipi ayarla
+        if hasattr(self.takipci, "aralik_ders_ozeti"):
+            try:
+                simdi_epoch = time.time()
+                yaris_veri = self.istemci.yarislari_listele_ve_guncelle(
+                    aralik_hesaplayici=lambda b, s: self.takipci.aralik_ders_ozeti(b, s, simdi=simdi_epoch),
+                    simdi=simdi_epoch,
+                )
+                with self._kilit:
+                    self._aktif_yaris_var = bool(yaris_veri.get("aktif_yarislar"))
+            except BulutHatasi:
+                pass
+
+        return sonuc
 
     def oturum_kapandi_bildir(self) -> None:
         """Takipci bir oturumu kapattığında çağrılır; takip thread'ini hiç bloklamaz."""

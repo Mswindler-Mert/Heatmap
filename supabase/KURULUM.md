@@ -1,6 +1,6 @@
-# Supabase Bulut Kurulum Rehberi (Heatmap v0.8.0+)
+# Supabase Bulut Kurulum Rehberi (Heatmap v0.9.0+)
 
-Heatmap **yerel-öncelikli (local-first)** çalışır: Supabase hiç bağlanmasa bile tüm takip, istatistikler ve paylaşım kartları %100 bu bilgisayarda çalışmaya devam eder. Arkadaşlarla özet eşitlemek ve **Yetkili Geri Bildirim (`admin` / `tester`)** panelini kullanmak için aşağıdaki adımları tek seferde uygulayabilirsin.
+Heatmap **yerel-öncelikli (local-first)** çalışır: Supabase hiç bağlanmasa bile tüm takip, istatistikler ve paylaşım kartları %100 bu bilgisayarda çalışmaya devam eder. Arkadaşlarla ısı haritası kıyaslamak, **Süreli Odak Yarışları (1 sa / 2 sa / Bugün / Bu Hafta)** kurmak ve **Yetkili Geri Bildirim (`admin` / `tester`)** panelini kullanmak için aşağıdaki adımları tek seferde uygulayabilirsin.
 
 ---
 
@@ -20,18 +20,19 @@ Heatmap **yerel-öncelikli (local-first)** çalışır: Supabase hiç bağlanmas
 
 1. Supabase sol menüsünden **SQL Editor → New query** ekranını aç.
 2. Bu klasördeki [`schema.sql`](schema.sql) dosyasının **tamamını** kopyala, SQL Editor'e yapıştır ve sağ alttaki **Run** (`Ctrl + Enter`) düğmesine bas.
-3. `"Success. No rows returned"` mesajını gördüğünde hem Faz 1 (`profiles`, `daily_summaries`, `feedback_items`) hem de Faz 2 (`friendships`, `competitions`, `competition_participants`) tabloları ve tüm Row Level Security (RLS) güvenlik politikaları kurulmuş olur.
+3. `"Success. No rows returned"` mesajını gördüğünde hem Faz 1 (`profiles`, `daily_summaries`, `feedback_items`) hem de Faz 2 (`friendships`, `competitions`, `competition_participants`) tabloları, güvenli arkadaş/yarış RPC fonksiyonları (`arkadas_istegi_gonder`, `yarisa_katil`, `yarisi_sonuclandir`) ve tüm Row Level Security (RLS) politikaları tek seferde kurulmuş olur.
 
-> **Gizlilik Güvencesi:** Bulut veritabanında pencere başlığı, sekme adı veya URL sütunu **bulunmaz**; yalnızca günlük toplam çalışma saniyesi, ders/proje süre özeti ve isteğe bağlı canlı durum etiketi eşitlenir.
+> **Gizlilik Güvencesi:** Bulut veritabanında pencere başlığı, sekme adı veya URL sütunu **bulunmaz**; yalnızca günlük toplam çalışma saniyesi, ders/proje süre özeti, yarış odak saniyesi ve isteğe bağlı canlı durum etiketi eşitlenir.
 
 ---
 
-## 3. Uygulamadan Hesap Açma
+## 3. Uygulamadan Hesap Açma ve Arkadaş Kodu (`MERT-4821`)
 
 1. Heatmap arayüzünde **Ayarlar** sekmesine gir.
 2. **Bulut Hesabı & Eşitleme** kartında **Supabase Proje URL** ve **Anon Key** alanlarını yapıştırıp **Bağlantıyı Kaydet** düğmesine tıkla.
    *(Arkadaşlarına `Heatmap.exe` verirken onların `config/config.toml` dosyasındaki `[bulut]` bölümüne aynı `supabase_url` ve `supabase_anon_key` değerlerini hazır yazabilirsin; RLS politikaları her kullanıcının yalnızca yetkili olduğu veriye erişmesini sağlar.)*
-3. Aynı karttaki **Kayıt Ol** sekmesinden kendi hesabını oluştur; arkadaşın da kendi bilgisayarından kayıt olsun.
+3. Aynı karttaki **Kayıt Ol** sekmesinden kendi hesabını oluştur (kayıt olduğun anda `MERT-4821` benzeri benzersiz arkadaş kodun otomatik üretilir ve son 1 yıllık günlük çalışma özetin başlık/URL olmadan buluta aktarılır).
+4. Sol menüdeki **Sosyal** sekmesinden arkadaş kodunu tek tıkla kopyalayıp arkadaşlarınla paylaşabilir, arkadaş ekleyip ısı haritalarını kıyaslayabilir ve davet kodlu (`ODAK-XXXXX`) süreli odak yarışları başlatabilirsin.
 
 ---
 
@@ -63,7 +64,7 @@ UPDATE public.profiles SET role = 'admin' WHERE username = 'mert';
 UPDATE public.profiles SET role = 'tester' WHERE username IN ('ali', 'ayse');
 ```
 
-### C) Atanan rolleri doğrulama
+### C) Atanan rolleri ve arkadaş kodlarını doğrulama
 
 ```sql
 SELECT p.username, p.display_name, p.role, p.friend_code, u.email
