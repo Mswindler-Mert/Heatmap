@@ -26,12 +26,48 @@ const TEMA_ADLARI = {
   karbon: "Karbon",
   gruvbox: "Amber",
 };
+const SEKME_ADLARI = {
+  ozet: "Özet",
+  oturumlar: "Oturumlar",
+  bekleyenler: "Karar Bekleyenler",
+  kart: "Paylaşım Kartı",
+  sosyal: "Sosyal",
+  ayarlar: "Ayarlar",
+  geribildirim: "Geri Bildirim",
+};
+const TEMA_TAM_ADLARI = {
+  gece: "Gece Mürekkebi",
+  kagit: "Sıcak Kâğıt",
+  orman: "Orman & Yosun",
+  karbon: "Karbon & Ateş",
+  gruvbox: "Retro Amber (Gruvbox)",
+};
+const GB_KATEGORI_ADI = { hata: "HATA", tasarim: "TASARIM", fikir: "FİKİR" };
+const GB_DURUM_ADI = {
+  yeni: "YENİ",
+  inceleniyor: "İNCELENİYOR",
+  yapildi: "YAPILDI",
+  reddedildi: "REDDEDİLDİ",
+};
 
 let kartTemasiElleSecildi = false;
 let aktifSayfa = "ozet";
 let geriBildirimKaynakSekme = "ozet";
 let calisanSurum = "";
 let kartIlkAcildi = false;
+let bulutKip = "giris";
+let sonBulutDurumu = null;
+let tumGeriBildirimler = [];
+let geriBildirimAdminMi = false;
+let seciliArkadasId = "";
+let aktifYarisSayisi = 0;
+let yarisSonBitisYenileme = 0;
+// Ayarlar sekmesi durumu (sayfaAc erken çağrılsa bile TDZ hatası olmasın diye en üstte)
+let ayarOkuyucular = {};
+let tabloTanimlari = {};
+let tabloDurumu = {};   // adlar|siteler|kategoriler -> [{ anahtar, deger, kilitli }]
+let aktifTablo = "adlar";
+let ayarKaydedilebilir = true;
 
 function temaUygula(ad) {
   const gecerli = Object.prototype.hasOwnProperty.call(TEMA_ADLARI, ad) ? ad : "gece";
@@ -50,7 +86,7 @@ function temaUygula(ad) {
   try {
     localStorage.setItem("heatmap_tema", gecerli);
   } catch { /* özel pencerede localStorage kapalı olabilir */ }
-  if (typeof geriBildirimBaglamOnizle === "function") {
+  if (typeof geriBildirimBaglamOnizle === "function" && typeof SEKME_ADLARI !== "undefined" && typeof TEMA_TAM_ADLARI !== "undefined") {
     geriBildirimBaglamOnizle();
   }
 }
@@ -2076,11 +2112,6 @@ api("/api/surum").then((s) => {
 
 // ---------- Ayarlar (form, /api/ayarlar'daki alan tanımlarından oluşturulur) ----------
 
-let ayarOkuyucular = {};
-let tabloTanimlari = {};
-let tabloDurumu = {};   // adlar|siteler|kategoriler -> [{ anahtar, deger, kilitli }]
-let aktifTablo = "adlar";
-let ayarKaydedilebilir = true;
 
 function listeMetindenDiziye(metin) {
   return metin.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
@@ -2503,35 +2534,6 @@ guncellemeDurumuYenile();
 setTimeout(guncellemeDurumuYenile, 4000);
 
 // ---------- 6) Bulut Hesabı & Yetkili Geri Bildirim Paneli ----------
-
-const SEKME_ADLARI = {
-  ozet: "Özet",
-  oturumlar: "Oturumlar",
-  bekleyenler: "Karar Bekleyenler",
-  kart: "Paylaşım Kartı",
-  sosyal: "Sosyal",
-  ayarlar: "Ayarlar",
-  geribildirim: "Geri Bildirim",
-};
-const TEMA_TAM_ADLARI = {
-  gece: "Gece Mürekkebi",
-  kagit: "Sıcak Kâğıt",
-  orman: "Orman & Yosun",
-  karbon: "Karbon & Ateş",
-  gruvbox: "Retro Amber (Gruvbox)",
-};
-const GB_KATEGORI_ADI = { hata: "HATA", tasarim: "TASARIM", fikir: "FİKİR" };
-const GB_DURUM_ADI = {
-  yeni: "YENİ",
-  inceleniyor: "İNCELENİYOR",
-  yapildi: "YAPILDI",
-  reddedildi: "REDDEDİLDİ",
-};
-
-let bulutKip = "giris";
-let sonBulutDurumu = null;
-let tumGeriBildirimler = [];
-let geriBildirimAdminMi = false;
 
 async function panoyaMetinKopyala(metin) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -3026,10 +3028,6 @@ bulutDurumuYenile();
 setInterval(() => bulutDurumuYenile().catch(() => {}), 30000);
 
 // ---------- 7) Sosyal: Arkadaşlar, Profil Isı Haritası & Süreli Odak Yarışları ----------
-
-let seciliArkadasId = "";
-let aktifYarisSayisi = 0;
-let yarisSonBitisYenileme = 0;
 
 function basHarf(ad) {
   const temiz = String(ad || "").trim();
