@@ -2,6 +2,19 @@
 
 Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve arayüzün en altında görünür.
 
+## 0.8.0 (2026-12-07)
+
+- **Veri Güvenli GitHub Otomatik Güncelleyici (`heatmap/guncelleyici.py`):**
+  - Uygulama açılışında (ve Ayarlar sekmesinden manuel) GitHub Releases API (`Mswindler-Mert/Heatmap/releases/latest`) üzerinden yeni sürüm kontrolü; yeni sürüm çıktığında üst barda sade bildirim şeridi ve tek tıkla güncelleme / indirme akışı.
+  - Güncelleme öncesi `data/heatmap.db` ve `config/config.toml` dosyalarının `data/yedek/` altına otomatik yedeği, `MZ` başlığı + boyut + SHA-256 doğrulaması ve hata durumunda eski `.exe`'ye otomatik geri dönüş; `.github/workflows/surum.yml` iş akışına etiket-sürüm doğrulaması ve `Heatmap.exe.sha256` üretimi eklendi.
+- **Yerel-Öncelikli Bulut Katmanı & Hesap Yönetimi (`heatmap/bulut.py`, `supabase/`):**
+  - Ek paket gerektirmeden standart `urllib` ile çalışan Supabase Auth (kayıt, giriş, otomatik token yenileme, çıkış) ve REST istemcisi; `supabase_url` veya giriş yapılmış hesap yoksa %100 eskisi gibi çevrimdışı/yerel çalışma.
+  - Giriş yapıldığında arka planda periyodik olarak (varsayılan 5 dakikada bir), oturum bitimlerinde ve kapanışta **yalnızca günlük özet süresi**, ders/proje süre dağılımı ve isteğe bağlı kısa canlı çalışma durumu eşitlenir (pencere başlığı veya URL asla gönderilmez).
+  - Faz 1 (`profiles`, `daily_summaries`, `feedback_items`) ve Faz 2 (`friendships`, `competitions`, `competition_participants`) için tam Row Level Security (RLS) korumalı PostgreSQL şeması (`supabase/schema.sql`) ve tek tıkla kurulum rehberi (`supabase/KURULUM.md`).
+- **Yetkili Geri Bildirim Paneli (`tester` ve `admin` rolleri):**
+  - Rolü `tester` veya `admin` olan kullanıcılara arayüzde açılan **🐞 Geri Bildirim** paneli; kategori + açıklama ile yeni bildirim gönderirken aktif sekme, seçili tema ve uygulama sürümü otomatik eklenir, `tester` kendi bildirimlerinin durumunu ve admin notunu takip edebilir.
+  - `admin` rolü için tüm bildirimleri kapsayan Gelen Kutusu, durum/admin notu güncelleme ve sorunu tüm bağlamıyla Antigravity'ye yapıştırılabilir temiz metin olarak panoya kopyalayan **📋 Prompt Kopyala** düğmesi.
+
 ## 0.7.0 (2026-12-05)
 
 - **Çalışma Serisi (Streak) & Uzun Odak Bildirimi:**

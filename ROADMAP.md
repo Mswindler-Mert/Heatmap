@@ -132,3 +132,14 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
 10. ✅ **Verimlilik Matrisi, Proje Kuralları, Dashboard & Dışa Aktarma (`v0.6.0`):** Özet sekmesine Saat × Gün (2'şer saatlik) verimlilik ısı haritası ve en verimli çalışma aralığı özeti, Ayarlar sekmesine `[proje_kurallari]` otomatik anahtar kelime → ders/proje eşleştirme kuralları, `/dashboard` paneline aktif Odak Zamanlayıcısı geri sayımı ve günlük/haftalık/ders hedefi ilerleme çubukları, Ayarlar ve Oturumlar sekmelerine tarih aralıklı tek tıkla CSV / Markdown özet indirme ve güncel `Heatmap.exe` derlemesi eklendi.
 11. ✅ **Seri, Uzun Odak Bildirimi, Manuel Çalışma & Hızlı Filtre (`v0.7.0`):** Kesintisiz uzun odak bloğu bitiminde tek seferlik Windows bildirimi (Ayarlar'dan yönetilebilir), Özet sekmesinde mevcut seri / en uzun seri / bu ay hedef oranı kartları, Oturumlar sekmesinde bilgisayar dışı çalışmalar için çakışmasız **Manuel Çalışma Ekle** formu ve ders/proje, kategori veya uygulama adına göre anlık arama & filtreleme eklendi.
 12. 🔲 **İleride:** Health Connect dışa aktarım içe aktarıcısı (gerçek dosya gelince) ve tahmin modeline ses/alan adı ağırlığı ekleme.
+
+---
+
+## Faz 3: Yerel-Öncelikli Bulut, Arkadaşlarla Çalışma & Geri Bildirim
+
+1. ✅ **Otomatik Güncelleyici, Supabase Bulut Altyapısı & Yetkili Geri Bildirim (`v0.8.0`):**
+   - Veri güvenli GitHub Releases otomatik güncelleyicisi (`heatmap/guncelleyici.py`, güncelleme öncesi otomatik SQLite + TOML yedeği, SHA-256 doğrulaması, üst bar bildirim şeridi ve `.github/workflows/surum.yml` güçlendirmesi).
+   - Faz 1 + Faz 2 tablolarını ve yetki yükseltme korumalı RLS politikalarını içeren PostgreSQL şeması (`supabase/schema.sql`, `supabase/KURULUM.md`).
+   - Ek bağımlılık gerektirmeyen, çevrimdışı/hesapsız %100 uyumlu Supabase Auth + günlük özet eşitleyicisi (`heatmap/bulut.py` — kesinlikle pencere başlığı veya URL gönderilmez).
+   - `tester` ve `admin` rollerine özel **🐞 Geri Bildirim** paneli (otomatik aktif sekme/tema/sürüm bağlamı, durum & admin notu takibi ve `admin` için tek tıkla **📋 Prompt Kopyala**).
+2. 🔲 **Arkadaş Sistemi & Dostluk Yarışları (Faz 2 / `v0.9.0`):** Arkadaş kodu (`HM-XXXXXX`) ile arkadaş ekleme, isteğe bağlı canlı çalışma durumu görme ve haftalık süre/seri meydan okumaları (`friendships`, `competitions`).

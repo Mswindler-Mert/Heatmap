@@ -161,7 +161,8 @@ class ApiTesti(unittest.TestCase):
         for tema in ("gece", "kagit", "orman", "karbon", "gruvbox"):
             self.assertIn(f'data-tema="{tema}"', html)
         for kimlik in ("seri-mevcut", "seri-en-uzun", "ay-hedef-oran", "manuel-calisma-form", "oturum-ara",
-                       "filtre-proje", "filtre-kategori"):
+                       "filtre-proje", "filtre-kategori", "guncelleme-cubuk", "bulut-ayar-karti",
+                       "sayfa-geribildirim", "gb-form"):
             self.assertIn(f'id="{kimlik}"', html)
         # v0.5.0+ yeni CSS bloklarında ham renk kodu olmamalı (yalnızca CSS değişkenleri)
         yeni_css = css.split("/* ================= Kenar Çubuğu Odak Durumu ================= */", 1)[1]

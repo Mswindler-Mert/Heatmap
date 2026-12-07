@@ -84,6 +84,11 @@
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Ayarlar</span>
         </button>
+        <button id="menu-geribildirim" class="menu-oge" data-sayfa="geribildirim" type="button" hidden>
+          <span aria-hidden="true">🐞</span>
+          <span>Geri Bildirim</span>
+          <span id="menu-geribildirim-rozet" class="menu-rozet" hidden>0</span>
+        </button>
       </nav>
 
       <!-- Kenar çubuğu alt kontrolleri -->
@@ -106,6 +111,22 @@
 
     <!-- Ana içerik alanı -->
     <main class="icerik">
+      <!-- GitHub Releases yeni sürüm bildirimi (yalnızca yeni sürüm bulunduğunda görünür) -->
+      <section id="guncelleme-cubuk" class="kart guncelleme-cubuk" role="status" hidden>
+        <div class="guncelleme-cubuk-sol">
+          <span class="rozet ders">YENİ SÜRÜM</span>
+          <div>
+            <strong id="guncelleme-cubuk-baslik">Yeni sürüm hazır</strong>
+            <div id="guncelleme-cubuk-alt" class="soluk kucuk-yazi">Verilerin data/ ve config/ klasörlerinde korunur; hiçbir kaydın silinmez.</div>
+          </div>
+        </div>
+        <div class="araclar">
+          <button id="guncelleme-cubuk-indir" class="dugme kucuk vurgu" type="button">İndir ve Güncelle</button>
+          <a id="guncelleme-cubuk-link" class="dugme kucuk" href="https://github.com/Mswindler-Mert/Heatmap/releases/latest" target="_blank" rel="noopener noreferrer">Sürüm Notları</a>
+          <button id="guncelleme-cubuk-kapat" class="dugme kucuk" type="button" aria-label="Bildirimi gizle">✕</button>
+        </div>
+      </section>
+
       <!-- Ayar dosyasında sorun varsa her sekmenin üstünde görünür -->
       <section id="ayar-uyarisi" class="kart uyari" hidden>
         <strong>Ayar dosyasında sorun var</strong>
@@ -126,6 +147,8 @@
             <datalist id="proje-secenekleri"></datalist>
             <button id="proje-ekle-dugme" class="dugme kucuk vurgu" type="button">+ Başlat</button>
             <button id="proje-kapat" class="dugme kucuk" type="button" hidden>✕ Otomatiğe dön</button>
+            <button id="ust-geribildirim-dugme" class="dugme kucuk" type="button" hidden
+                    title="Aktif sekmeyi, temayı ve sürümü otomatik ekleyerek geri bildirim gönder">🐞 Geri Bildirim</button>
           </div>
         </div>
         <div id="proje-etiketleri" class="proje-etiketleri"></div>
@@ -705,7 +728,7 @@
         <div class="sayfa-ust">
           <div>
             <div class="ust-etiket">TERCİHLER</div>
-            <h2>Ayarlar & Sağlık Verisi</h2>
+            <h2>Ayarlar, Bulut &amp; Sağlık</h2>
           </div>
           <div class="araclar">
             <span id="ayar-mesaj" class="soluk" role="status"></span>
@@ -713,6 +736,108 @@
             <button type="submit" form="ayar-formu" id="ayar-kaydet" class="dugme vurgu">Ayarları kaydet</button>
           </div>
         </div>
+
+        <!-- Sürüm & Veri Güvenli Otomatik Güncelleyici -->
+        <section class="kart" id="guncelleme-ayar-karti">
+          <div class="kart-baslik">
+            <div>
+              <h3>Sürüm &amp; Güvenli Güncelleme</h3>
+              <span id="guncelleme-ayar-ozet" class="soluk">GitHub Releases üzerinden yeni sürüm kontrolü</span>
+            </div>
+            <div class="araclar">
+              <button id="guncelleme-kontrol-dugme" class="dugme kucuk" type="button">Güncellemeleri kontrol et</button>
+              <button id="guncelleme-uygula-dugme" class="dugme kucuk vurgu" type="button" hidden>Tek tıkla indir ve güncelle</button>
+              <a id="guncelleme-sayfa-link" class="dugme kucuk" href="https://github.com/Mswindler-Mert/Heatmap/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Sürümleri</a>
+            </div>
+          </div>
+          <div id="guncelleme-notlar" class="guncelleme-notlar" hidden></div>
+          <p class="soluk kucuk-yazi">
+            Veri güvenliği: Çalışma geçmişin (<code>data/heatmap.db</code>) ve kişisel ayarların (<code>config/config.toml</code>) uygulama dosyasından ayrı tutulur; güncelleme öncesi <code>data/yedek/</code> içine otomatik yedek alınır.
+          </p>
+        </section>
+
+        <!-- Bulut Hesabı & Yerel-Öncelikli Eşitleme (Supabase) -->
+        <section class="kart" id="bulut-ayar-karti">
+          <div class="kart-baslik">
+            <div>
+              <h3>Bulut Hesabı &amp; Eşitleme (İsteğe Bağlı)</h3>
+              <span class="soluk">Bağlamasan bile Heatmap %100 yerel çalışır. Bağlandığında yalnızca günlük özet süresi eşitlenir; pencere başlığı veya URL asla gönderilmez.</span>
+            </div>
+            <span id="bulut-durum-rozet" class="rozet">Yerel Mod</span>
+          </div>
+
+          <!-- Bağlantı yapılandırması (yapılandırılmamışsa açık, yapılandırılmışsa daraltılmış) -->
+          <details id="bulut-baglanti-cekmece" class="bulut-baglanti-cekmece">
+            <summary>Supabase bağlantı ayarları (Proje URL &amp; Anon Anahtarı)</summary>
+            <div class="bulut-baglanti-form">
+              <label>Supabase Proje URL
+                <input id="bulut-url-girdi" type="url" maxlength="300" placeholder="https://xxxxxxxxxxxx.supabase.co" autocomplete="off">
+              </label>
+              <label>Supabase Anon / Public Anahtarı
+                <input id="bulut-anahtar-girdi" type="password" maxlength="600" placeholder="eyJ... veya sb_publishable_... (service_role YAZMA)" autocomplete="off">
+              </label>
+              <div class="araclar">
+                <button id="bulut-baglanti-kaydet" class="dugme kucuk vurgu" type="button">Bağlantıyı kaydet</button>
+                <span id="bulut-baglanti-mesaj" class="soluk" role="status"></span>
+              </div>
+            </div>
+          </details>
+
+          <!-- Giriş / Kayıt kutusu (yalnızca Supabase URL + anahtar varken ve henüz giriş yapılmamışsa) -->
+          <div id="bulut-giris-kutu" class="bulut-giris-kutu" hidden>
+            <div class="araclar bulut-kip-sekmeler">
+              <button id="bulut-kip-giris" class="dugme kucuk aktif" type="button">Giriş Yap</button>
+              <button id="bulut-kip-kayit" class="dugme kucuk" type="button">Kayıt Ol</button>
+            </div>
+            <form id="bulut-hesap-form" class="bulut-hesap-form">
+              <label>E-posta
+                <input id="bulut-eposta" type="email" maxlength="160" placeholder="ornek@eposta.com" required>
+              </label>
+              <label>Şifre
+                <input id="bulut-sifre" type="password" minlength="6" maxlength="160" placeholder="En az 6 karakter" required>
+              </label>
+              <label id="bulut-kullanici-alan" hidden>Kullanıcı adı
+                <input id="bulut-kullanici-adi" type="text" maxlength="30" placeholder="mert_cs (a-z, 0-9, _)">
+              </label>
+              <label id="bulut-gorunen-alan" hidden>Görünen ad
+                <input id="bulut-gorunen-ad" type="text" maxlength="60" placeholder="Mert">
+              </label>
+              <div class="araclar">
+                <button id="bulut-form-gonder" class="dugme vurgu" type="submit">Giriş Yap</button>
+                <span id="bulut-hesap-mesaj" class="soluk" role="status"></span>
+              </div>
+            </form>
+          </div>
+
+          <!-- Açık oturum / profil kutusu -->
+          <div id="bulut-profil-kutu" class="bulut-profil-kutu" hidden>
+            <div class="bulut-profil-ust">
+              <div class="bulut-kimlik">
+                <strong id="bulut-profil-ad">—</strong>
+                <span id="bulut-profil-kullanici" class="soluk">@—</span>
+                <span id="bulut-profil-rol" class="rozet">USER</span>
+              </div>
+              <div class="araclar">
+                <span class="etiket">ARKADAŞ KODU:</span>
+                <code id="bulut-arkadas-kodu">—</code>
+                <button id="bulut-kod-kopyala" class="dugme kucuk" type="button">Kodu kopyala</button>
+              </div>
+            </div>
+
+            <div class="bulut-profil-ayarlar">
+              <label class="salter">
+                <input id="bulut-canli-paylas" type="checkbox">
+                <span class="salter-ray"></span>
+                <span>Canlı çalışma durumumu paylaş (yalnızca “Çalışıyor · Ders” etiketi)</span>
+              </label>
+              <div class="araclar">
+                <span id="bulut-senkron-bilgi" class="soluk kucuk-yazi">Henüz eşitlenmedi</span>
+                <button id="bulut-simdi-esitle" class="dugme kucuk vurgu" type="button">Şimdi eşitle</button>
+                <button id="bulut-cikis-dugme" class="dugme kucuk degil" type="button">Çıkış yap</button>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <section class="kart">
           <div class="kart-baslik">
@@ -800,6 +925,81 @@
             <span class="soluk kucuk-yazi">Örnek dosyadaki varsayılan satırların anahtarı kilitlidir; değerini değiştirebilirsin.</span>
             <button type="submit" form="ayar-formu" class="dugme vurgu kucuk">Değişiklikleri kaydet</button>
           </div>
+        </section>
+      </div>
+
+      <!-- ================= 6) YETKİLİ GERİ BİLDİRİM PANELİ (tester / admin) ================= -->
+      <div id="sayfa-geribildirim" class="sayfa">
+        <div class="sayfa-ust">
+          <div>
+            <div class="ust-etiket">YETKİLİ TEST EKİBİ</div>
+            <h2>🐞 Geri Bildirim Paneli</h2>
+          </div>
+          <div class="araclar">
+            <span id="gb-rol-rozet" class="rozet">—</span>
+            <button id="gb-yenile-dugme" class="dugme kucuk" type="button">Yenile</button>
+          </div>
+        </div>
+
+        <!-- Yeni Geri Bildirim Açma Formu (tester ve admin) -->
+        <section class="kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Yeni Geri Bildirim Gönder</h3>
+              <span class="soluk">Hata, tasarım pürüzü veya yeni özellik fikrini yaz; aktif sekme, tema ve sürüm otomatik eklenir.</span>
+            </div>
+          </div>
+          <form id="gb-form" class="gb-form">
+            <div class="gb-form-ust">
+              <label>Kategori
+                <select id="gb-kategori" required>
+                  <option value="hata">🐞 Hata</option>
+                  <option value="tasarim">🎨 Tasarım</option>
+                  <option value="fikir">💡 Fikir</option>
+                </select>
+              </label>
+              <label class="gb-baslik-alan">Kısa Başlık (isteğe bağlı)
+                <input id="gb-baslik" type="text" maxlength="140" placeholder="Boş bırakırsan açıklamanın ilk satırından otomatik üretilir">
+              </label>
+            </div>
+            <label>Açıklama
+              <textarea id="gb-aciklama" rows="4" minlength="5" maxlength="4000" required
+                        placeholder="Ne bekliyordun, ne oldu veya nasıl olsa daha iyi olurdu?"></textarea>
+            </label>
+            <div class="gb-form-alt">
+              <div id="gb-baglam-onizleme" class="gb-baglam-serit"></div>
+              <div class="araclar">
+                <span id="gb-form-mesaj" class="soluk" role="status"></span>
+                <button id="gb-gonder-dugme" class="dugme vurgu" type="submit">Bildirimi Gönder</button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- Kayıtlar: tester için kendi bildirimleri, admin için tüm gelen kutusu -->
+        <section class="kart">
+          <div class="kart-baslik">
+            <div>
+              <h3 id="gb-liste-baslik">Gönderdiğim Bildirimler</h3>
+              <span id="gb-liste-alt" class="soluk">Durum güncellemelerini ve admin notlarını buradan takip edebilirsin.</span>
+            </div>
+            <div class="araclar" id="gb-filtre-kutu">
+              <select id="gb-filtre-durum" aria-label="Durum filtresi">
+                <option value="">Tüm durumlar</option>
+                <option value="yeni">Yeni</option>
+                <option value="inceleniyor">İnceleniyor</option>
+                <option value="yapildi">Yapıldı</option>
+                <option value="reddedildi">Reddedildi</option>
+              </select>
+              <select id="gb-filtre-kategori" aria-label="Kategori filtresi">
+                <option value="">Tüm kategoriler</option>
+                <option value="hata">Hata</option>
+                <option value="tasarim">Tasarım</option>
+                <option value="fikir">Fikir</option>
+              </select>
+            </div>
+          </div>
+          <div id="gb-liste" class="gb-liste"></div>
         </section>
       </div>
     </main>

@@ -1,0 +1,453 @@
+"""Supabase bulut istemcisi, gizlilik, yetkili geri bildirim ve arayüz güvenliği testleri."""
+
+from datetime import date, datetime
+import io
+import json
+from pathlib import Path
+import re
+import tempfile
+import unittest
+import urllib.error
+
+from fastapi.testclient import TestClient
+
+from heatmap.bulut import (
+    BulutIstemci,
+    BulutSenkronlayici,
+    BulutYetkiHatasi,
+    canli_aktivite_metni,
+    geri_bildirim_baglami_temizle,
+    geri_bildirim_basligi_uret,
+    gunluk_ozet_verisi_hazirla,
+    kullanici_adi_temizle,
+)
+from heatmap.depo import Depo
+from heatmap.guncelleyici import Guncelleyici
+from heatmap.motor import Durum, KararMotoru
+from heatmap.sinyal import DERS, DERS_DEGIL, Dedektor, Sinyal
+from heatmap.takipci import Takipci
+from heatmap.web.api import uygulama_olustur
+
+BASLIK = {"X-Heatmap": "1"}
+ORNEK_URL = "https://ornekproje.supabase.co"
+ORNEK_ANON = "sb_publishable_test_anahtari"
+KULLANICI_UUID = "11111111-2222-3333-4444-555555555555"
+BILDIRIM_UUID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+
+class _JsonYanit:
+    def __init__(self, veri):
+        ham = b"" if veri is None else json.dumps(veri, ensure_ascii=False).encode("utf-8")
+        self._tampon = io.BytesIO(ham)
+
+    def read(self, boyut: int = -1) -> bytes:
+        return self._tampon.read(boyut)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+class _SahteSupabase:
+    """Supabase Auth + PostgREST uçlarını bellekte taklit eden test sunucusu."""
+
+    def __init__(self, baslangic_rolu: str = "tester"):
+        self.rol = baslangic_rolu
+        self.istekler: list[dict] = []
+        self.gunluk_ozetler: list[dict] = []
+        self.bildirimler: list[dict] = []
+        self.profil = {
+            "id": KULLANICI_UUID,
+            "username": "mert_cs",
+            "display_name": "Mert",
+            "friend_code": "HM-AB12CD",
+            "role": baslangic_rolu,
+            "share_live_status": True,
+            "current_activity": "",
+            "last_seen_at": None,
+        }
+
+    def __call__(self, istek, timeout=10):
+        govde_metin = istek.data.decode("utf-8") if istek.data else ""
+        govde = json.loads(govde_metin) if govde_metin else None
+        kayit = {
+            "yontem": istek.get_method(),
+            "url": istek.full_url,
+            "basliklar": {k.lower(): v for k, v in istek.header_items()},
+            "govde": govde,
+            "ham": govde_metin,
+        }
+        self.istekler.append(kayit)
+        yol = istek.full_url[len(ORNEK_URL):]
+
+        # Auth: Kayıt & Giriş & Token Yenileme
+        if yol.startswith("/auth/v1/signup"):
+            veri = (govde or {}).get("data") or {}
+            self.profil["username"] = veri.get("username", self.profil["username"])
+            self.profil["display_name"] = veri.get("display_name", self.profil["display_name"])
+            return _JsonYanit({
+                "access_token": "erisim_jetonu_1",
+                "refresh_token": "yenileme_jetonu_1",
+                "expires_in": 3600,
+                "user": {"id": KULLANICI_UUID, "email": govde["email"]},
+            })
+
+        if yol.startswith("/auth/v1/token?grant_type=password"):
+            if govde.get("password") != "dogrusifre":
+                raise urllib.error.HTTPError(
+                    istek.full_url, 400, "Bad Request", {},
+                    io.BytesIO(b'{"error_description":"Invalid login credentials"}'),
+                )
+            return _JsonYanit({
+                "access_token": "erisim_jetonu_giris",
+                "refresh_token": "yenileme_jetonu_giris",
+                "expires_in": 3600,
+                "user": {"id": KULLANICI_UUID, "email": govde["email"]},
+            })
+
+        if yol.startswith("/auth/v1/token?grant_type=refresh_token"):
+            return _JsonYanit({
+                "access_token": "yenilenmis_erisim_jetonu",
+                "refresh_token": "yenilenmis_yenileme_jetonu",
+                "expires_in": 3600,
+                "user": {"id": KULLANICI_UUID, "email": "mert@ornek.com"},
+            })
+
+        if yol.startswith("/auth/v1/logout"):
+            return _JsonYanit({})
+
+        # REST: profiles
+        if yol.startswith("/rest/v1/profiles"):
+            self.profil["role"] = self.rol
+            if istek.get_method() == "GET":
+                return _JsonYanit([dict(self.profil)])
+            if istek.get_method() in ("PATCH", "POST") and isinstance(govde, dict):
+                for k in ("display_name", "share_live_status", "current_activity", "last_seen_at"):
+                    if k in govde:
+                        self.profil[k] = govde[k]
+                return _JsonYanit([dict(self.profil)])
+
+        # REST: daily_summaries
+        if yol.startswith("/rest/v1/daily_summaries"):
+            self.gunluk_ozetler.append(govde)
+            return _JsonYanit(None)
+
+        # REST: feedback_items
+        if yol.startswith("/rest/v1/feedback_items"):
+            if istek.get_method() == "POST":
+                yeni = {
+                    "id": BILDIRIM_UUID,
+                    "user_id": govde["user_id"],
+                    "category": govde["category"],
+                    "title": govde["title"],
+                    "description": govde["description"],
+                    "context_json": govde["context_json"],
+                    "status": "yeni",
+                    "admin_note": "",
+                    "created_at": "2026-12-07T23:00:00Z",
+                    "updated_at": "2026-12-07T23:00:00Z",
+                    "profiles": {
+                        "username": self.profil["username"],
+                        "display_name": self.profil["display_name"],
+                        "role": self.rol,
+                    },
+                }
+                self.bildirimler.insert(0, yeni)
+                return _JsonYanit([yeni])
+            if istek.get_method() == "GET":
+                return _JsonYanit(list(self.bildirimler))
+            if istek.get_method() == "PATCH":
+                if not self.bildirimler:
+                    return _JsonYanit([])
+                self.bildirimler[0]["status"] = govde["status"]
+                self.bildirimler[0]["admin_note"] = govde["admin_note"]
+                return _JsonYanit([dict(self.bildirimler[0])])
+
+        raise AssertionError(f"Beklenmeyen sahte Supabase isteği: {istek.get_method()} {yol}")
+
+
+class BulutVeGizlilikTesti(unittest.TestCase):
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name)
+        self.depo = Depo(self.kok / "test.db")
+        self.oturum_dosyasi = self.kok / "bulut_oturum.json"
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def test_hesapsiz_ve_ayarsiz_yerel_mod_sifir_istek_atar(self):
+        cagri_sayisi = 0
+
+        def hic_cagrilmamali(istek, timeout=10):
+            nonlocal cagri_sayisi
+            cagri_sayisi += 1
+            raise AssertionError("Hesapsız modda ağ çağrısı yapılmamalı!")
+
+        istemci = BulutIstemci(supabase_url="", supabase_anon_key="", http_acici=hic_cagrilmamali)
+        self.assertFalse(istemci.yapilandirildi_mi())
+        self.assertFalse(istemci.giris_yapildi_mi())
+
+        ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": 120}, "bulut": {}}
+        takipci = Takipci(ayarlar, self.depo, [], KararMotoru(5, 15))
+        senkron = BulutSenkronlayici(istemci, self.depo, takipci, lambda: ayarlar)
+        sonuc = senkron.simdi_esitle()
+        self.assertTrue(sonuc["atlandi"])
+        self.assertEqual(cagri_sayisi, 0)
+
+    def test_gizlilik_ozet_ve_canli_durumda_pencere_basligi_ve_url_yok(self):
+        gizli_baslik = "COKGIZLI_BANKA_HESAP_OZETI_9988"
+        gizli_alan = "gizlibanka.ornek.com"
+        bugun = date.today()
+        bas = datetime.combine(bugun, datetime.min.time()).timestamp() + 3600
+
+        oid = self.depo.oturum_baslat(
+            Durum(DERS, "brave.exe", "baslik", "", "brave.exe", gizli_baslik, gizli_alan, proje="Veri Yapıları"),
+            bas,
+        )
+        self.depo.oturum_bitisini_guncelle(oid, bas + 3600)
+
+        ozet = gunluk_ozet_verisi_hazirla(self.depo, hedef_sn=3600, gun=bugun)
+        aktivite = canli_aktivite_metni(
+            {
+                "calisiyor": True,
+                "duraklatildi": False,
+                "proje": "Veri Yapıları",
+                "baslik": gizli_baslik,
+                "alan_adi": gizli_alan,
+                "uygulama": "brave.exe",
+            },
+            paylas_acik=True,
+        )
+
+        sahte = _SahteSupabase(baslangic_rolu="user")
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=sahte)
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")
+        istemci.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite)
+
+        # Giden tüm HTTP istek gövdelerinde gizli pencere başlığı veya URL asla geçmemeli!
+        tum_trafigin_metni = "\n".join(i["ham"] + " " + i["url"] for i in sahte.istekler)
+        self.assertNotIn(gizli_baslik, tum_trafigin_metni)
+        self.assertNotIn(gizli_alan, tum_trafigin_metni)
+        self.assertEqual(sahte.gunluk_ozetler[-1]["total_seconds"], 3600)
+        self.assertEqual(sahte.gunluk_ozetler[-1]["project_breakdown_json"], {"Veri Yapıları": 3600})
+        self.assertEqual(sahte.profil["current_activity"], "Çalışıyor · Veri Yapıları")
+
+    def test_kayit_oturum_kaliciligi_token_yenileme_ve_cikis(self):
+        saat = [1_000_000.0]
+        sahte = _SahteSupabase(baslangic_rolu="tester")
+        istemci = BulutIstemci(
+            ORNEK_URL,
+            ORNEK_ANON,
+            self.oturum_dosyasi,
+            http_acici=sahte,
+            saat_kaynagi=lambda: saat[0],
+        )
+        kayit = istemci.kayit_ol("mert@ornek.com", "guclusifre", "Mert_CS", "Mert Y")
+        self.assertTrue(kayit["tamam"])
+        self.assertTrue(self.oturum_dosyasi.exists())
+
+        # Uygulama yeniden açıldığında yerel oturum dosyasından yüklenmeli
+        istemci2 = BulutIstemci(
+            ORNEK_URL,
+            ORNEK_ANON,
+            self.oturum_dosyasi,
+            http_acici=sahte,
+            saat_kaynagi=lambda: saat[0],
+        )
+        self.assertTrue(istemci2.giris_yapildi_mi())
+        self.assertEqual(istemci2.rol(), "tester")
+
+        # Token süresi dolduğunda otomatik refresh_token ile yenilenmeli
+        saat[0] += 4000.0
+        istemci2.profil_getir()
+        yenileme_istekleri = [i for i in sahte.istekler if "grant_type=refresh_token" in i["url"]]
+        self.assertEqual(len(yenileme_istekleri), 1)
+
+        # Çıkış yapınca yerel jeton dosyası silinmeli
+        istemci2.cikis_yap()
+        self.assertFalse(self.oturum_dosyasi.exists())
+        self.assertFalse(istemci2.giris_yapildi_mi())
+
+    def test_yetkili_geri_bildirim_rolleri_tester_admin_user(self):
+        sahte = _SahteSupabase(baslangic_rolu="user")
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=sahte)
+        istemci.giris_yap("normal@ornek.com", "dogrusifre")
+
+        # 1) Normal 'user' geri bildirim panelini okuyamaz ve kayıt açamaz
+        with self.assertRaises(BulutYetkiHatasi):
+            istemci.geri_bildirim_listele()
+        with self.assertRaises(BulutYetkiHatasi):
+            istemci.geri_bildirim_gonder("hata", "Bir hata buldum")
+
+        # 2) 'tester' kayıt açabilir, kendi kaydını görebilir ama admin güncellemesi yapamaz
+        sahte.rol = "tester"
+        eklenen = istemci.geri_bildirim_gonder(
+            kategori="tasarim",
+            aciklama="Oturumlar sekmesinde filtre çubuğu dar ekranda sıkışıyor.\nİkinci satır.",
+            baslik=None,
+            baglam={"aktif_sekme": "oturumlar", "tema": "orman", "gizli_baslik": "SIZMAMALI"},
+            surum="0.8.0",
+        )
+        self.assertTrue(eklenen["tamam"])
+        kayit = eklenen["kayit"]
+        self.assertIn("Oturumlar sekmesinde", kayit["title"])
+        self.assertEqual(kayit["context_json"], {"aktif_sekme": "oturumlar", "tema": "orman", "surum": "0.8.0"})
+        self.assertNotIn("gizli_baslik", kayit["context_json"])
+
+        with self.assertRaises(BulutYetkiHatasi):
+            istemci.geri_bildirim_yonet(BILDIRIM_UUID, "yapildi", "Cozuldu")
+
+        # 3) 'admin' tüm gelen kutusunu görür, durum ve admin notu günceller
+        sahte.rol = "admin"
+        guncel = istemci.geri_bildirim_yonet(BILDIRIM_UUID, "yapildi", "v0.8.1 içinde düzeltildi.")
+        self.assertEqual(guncel["kayit"]["status"], "yapildi")
+        self.assertEqual(guncel["kayit"]["admin_note"], "v0.8.1 içinde düzeltildi.")
+
+    def test_takipci_oturum_bitis_kancasi_tetiklenir(self):
+        class _SahteDedektor(Dedektor):
+            ad = "pencere"
+
+            def __init__(self):
+                self.hukum = DERS
+
+            def oku(self, onceki):
+                return Sinyal("pencere", self.hukum, "", {"uygulama": "Code.exe"})
+
+        tetiklenen = []
+        dedektor = _SahteDedektor()
+        ayarlar = {"genel": {"tarama_araligi_sn": 1}}
+        takipci = Takipci(
+            ayarlar,
+            self.depo,
+            [dedektor],
+            KararMotoru(baslatma_sn=0, durdurma_sn=1),
+            oturum_bitis_kancasi=lambda: tetiklenen.append(True),
+        )
+        takipci.tik(100.0)  # Oturum açılır
+        self.assertEqual(len(tetiklenen), 0)
+        dedektor.hukum = DERS_DEGIL
+        takipci.tik(101.0)
+        takipci.tik(103.0)  # Tolerans dolar, eski oturum kapanır -> kanca tetiklenir
+        self.assertEqual(len(tetiklenen), 1)
+
+    def test_yardimci_dogrulamalar(self):
+        self.assertEqual(kullanici_adi_temizle("Mert_Öğrenci1"), "mert_ogrenci1")
+        with self.assertRaises(ValueError):
+            kullanici_adi_temizle("ab")
+        self.assertEqual(geri_bildirim_basligi_uret("", "Kısa açıklama satırı\ndetay"), "Kısa açıklama satırı")
+        self.assertEqual(
+            geri_bildirim_baglami_temizle({"aktif_sekme": "ozet", "rastgele": "silinir"}, "0.8.0"),
+            {"aktif_sekme": "ozet", "surum": "0.8.0"},
+        )
+
+
+class BulutVeGuncelleyiciApiTesti(unittest.TestCase):
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name)
+        self.depo = Depo(self.kok / "api_bulut.db")
+        self.sahte_supabase = _SahteSupabase(baslangic_rolu="tester")
+        self.bulut = BulutIstemci(
+            ORNEK_URL,
+            ORNEK_ANON,
+            self.kok / "oturum.json",
+            http_acici=self.sahte_supabase,
+        )
+        self.guncelleyici = Guncelleyici(
+            mevcut_surum="0.8.0",
+            paketli=False,
+            veri_klasoru=None,
+            ayar_dosyasi=None,
+            http_acici=lambda istek, timeout=10: _JsonYanit({
+                "tag_name": "v0.8.0",
+                "name": "v0.8.0",
+                "html_url": "https://github.com/Mswindler-Mert/Heatmap/releases/tag/v0.8.0",
+                "assets": [],
+            }),
+        )
+        ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": 120}}
+        takipci = Takipci(ayarlar, self.depo, [], KararMotoru(5, 15))
+        app = uygulama_olustur(
+            takipci,
+            self.depo,
+            ayarlar,
+            guncelleyici=self.guncelleyici,
+            bulut_istemci=self.bulut,
+        )
+        self.istemci = TestClient(app, base_url="http://127.0.0.1")
+
+    def tearDown(self):
+        self.istemci.close()
+        self.gecici.cleanup()
+
+    def test_yeni_uclarda_csrf_korumasi_ve_tam_akis(self):
+        # X-Heatmap başlığı olmadan POST istekleri 403 dönmeli
+        self.assertEqual(self.istemci.post("/api/guncelleme/kontrol").status_code, 403)
+        self.assertEqual(self.istemci.post("/api/bulut/giris", json={"eposta": "a@b.com", "sifre": "123456"}).status_code, 403)
+        self.assertEqual(self.istemci.post("/api/geri-bildirim", json={
+            "kategori": "hata", "aciklama": "Deneme hatasi"
+        }).status_code, 403)
+
+        # Güncelleyici kontrol ucu
+        g = self.istemci.post("/api/guncelleme/kontrol", headers=BASLIK).json()
+        self.assertTrue(g["kontrol_edildi"])
+        self.assertFalse(g["yeni_surum_var"])
+
+        # Yanlış şifre 400 dönmeli
+        yanlis = self.istemci.post("/api/bulut/giris", json={"eposta": "mert@ornek.com", "sifre": "yanlis"}, headers=BASLIK)
+        self.assertEqual(yanlis.status_code, 400)
+
+        # Doğru giriş + otomatik senkron + tester geri bildirim gönderimi
+        giris = self.istemci.post("/api/bulut/giris", json={"eposta": "mert@ornek.com", "sifre": "dogrusifre"}, headers=BASLIK)
+        self.assertEqual(giris.status_code, 200)
+        durum = giris.json()["durum"]
+        self.assertTrue(durum["giris_yapildi"])
+        self.assertTrue(durum["geri_bildirim_yetkili"])
+
+        gb = self.istemci.post("/api/geri-bildirim", json={
+            "kategori": "fikir",
+            "aciklama": "Arkadaşlarla haftalık seri yarışı çok güzel olur.",
+            "aktif_sekme": "ozet",
+            "tema": "gece",
+        }, headers=BASLIK)
+        self.assertEqual(gb.status_code, 200)
+
+        # Tester yönetici ucuna erişememeli (403)
+        yasak = self.istemci.post(
+            f"/api/geri-bildirim/{BILDIRIM_UUID}/yonet",
+            json={"durum": "inceleniyor", "admin_notu": "Bakiyorum"},
+            headers=BASLIK,
+        )
+        self.assertEqual(yasak.status_code, 403)
+
+        # Admin rolüne geçince yönetebilmeli
+        self.sahte_supabase.rol = "admin"
+        yonet = self.istemci.post(
+            f"/api/geri-bildirim/{BILDIRIM_UUID}/yonet",
+            json={"durum": "inceleniyor", "admin_notu": "Faz 2 planına alındı."},
+            headers=BASLIK,
+        )
+        self.assertEqual(yonet.status_code, 200)
+        self.assertEqual(yonet.json()["kayit"]["status"], "inceleniyor")
+
+    def test_arayuz_dosyalarinda_innerhtml_kullanilmiyor(self):
+        statik = Path(__file__).resolve().parent.parent / "heatmap" / "web" / "static"
+        for dosya_adi in ("uygulama.js", "dashboard.html", "index.html"):
+            metin = (statik / dosya_adi).read_text(encoding="utf-8")
+            # Yorum satırlarını çıkarıp gerçek kodda innerHTML / outerHTML / insertAdjacentHTML olmadığını doğrula
+            kod_satirlari = [
+                satir for satir in metin.splitlines()
+                if not satir.lstrip().startswith("//")
+            ]
+            temiz_kod = "\n".join(kod_satirlari)
+            self.assertIsNone(
+                re.search(r"\.(innerHTML|outerHTML)\b|insertAdjacentHTML", temiz_kod),
+                f"{dosya_adi} içinde güvenli olmayan HTML ataması bulundu!",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -29,6 +29,8 @@ const TEMA_ADLARI = {
 
 let kartTemasiElleSecildi = false;
 let aktifSayfa = "ozet";
+let geriBildirimKaynakSekme = "ozet";
+let calisanSurum = "";
 let kartIlkAcildi = false;
 
 function temaUygula(ad) {
@@ -48,6 +50,9 @@ function temaUygula(ad) {
   try {
     localStorage.setItem("heatmap_tema", gecerli);
   } catch { /* özel pencerede localStorage kapalı olabilir */ }
+  if (typeof geriBildirimBaglamOnizle === "function") {
+    geriBildirimBaglamOnizle();
+  }
 }
 
 try {
@@ -119,6 +124,11 @@ function rozet(hukum) {
 // ---------- Sol menü sekme yönetimi ----------
 
 function sayfaAc(ad) {
+  if (ad === "geribildirim" && aktifSayfa !== "geribildirim") {
+    geriBildirimKaynakSekme = aktifSayfa;
+  } else if (ad !== "geribildirim") {
+    geriBildirimKaynakSekme = ad;
+  }
   aktifSayfa = ad;
   for (const s of document.querySelectorAll(".sayfa")) {
     s.classList.toggle("aktif", s.id === `sayfa-${ad}`);
@@ -128,13 +138,18 @@ function sayfaAc(ad) {
   }
   if (ad === "bekleyenler") {
     bekleyenleriYenile().catch(() => {});
-  } else if (ad === "ayarlar" && !Object.keys(ayarOkuyucular).length) {
-    ayarlariYukle().catch(() => {});
+  } else if (ad === "ayarlar") {
+    if (!Object.keys(ayarOkuyucular).length) ayarlariYukle().catch(() => {});
+    if (typeof bulutDurumuYenile === "function") bulutDurumuYenile().catch(() => {});
+    if (typeof guncellemeDurumuYenile === "function") guncellemeDurumuYenile().catch(() => {});
   } else if (ad === "kart" && !kartIlkAcildi) {
     kartIlkAcildi = true;
     kartiOlustur();
   } else if (ad === "oturumlar") {
     oturumlariYenile(true).catch(() => {});
+  } else if (ad === "geribildirim") {
+    if (typeof geriBildirimBaglamOnizle === "function") geriBildirimBaglamOnizle();
+    if (typeof geriBildirimleriYenile === "function") geriBildirimleriYenile().catch(() => {});
   }
 }
 
@@ -2051,7 +2066,11 @@ miniSayaciYenile();
 setInterval(miniSayaciYenile, 5000);
 
 hepsiniYenile(true);
-api("/api/surum").then((s) => { $("surum").textContent = `v${s.surum}`; }).catch(() => {});
+api("/api/surum").then((s) => {
+  calisanSurum = s.surum || "";
+  $("surum").textContent = `v${s.surum}`;
+  if (typeof geriBildirimBaglamOnizle === "function") geriBildirimBaglamOnizle();
+}).catch(() => {});
 
 // ---------- Ayarlar (form, /api/ayarlar'daki alan tanımlarından oluşturulur) ----------
 
@@ -2226,7 +2245,8 @@ function ayarAlani(alan) {
     ayarOkuyucular[alan.anahtar] = () => (girdi.value.trim() === "" ? null : Number(girdi.value));
   } else {
     girdi = el("input");
-    girdi.type = "text";
+    girdi.type = alan.anahtar.endsWith("_key") ? "password" : "text";
+    if (alan.anahtar.endsWith("_key")) girdi.autocomplete = "off";
     if (alan.en_uzun) girdi.maxLength = alan.en_uzun;
     girdi.value = alan.deger ?? "";
     ayarOkuyucular[alan.anahtar] = () => girdi.value;
@@ -2317,6 +2337,7 @@ async function ayarlariKaydet(olay) {
       : "Değişiklik yok.";
     await ayarlariYukle();
     await hepsiniYenile(true);
+    if (typeof bulutDurumuYenile === "function") await bulutDurumuYenile();
     ayarUyarilariniYenile(veri.uyarilar || []);
   } catch {
     $("ayar-mesaj").textContent = "Kaydedilemedi: Heatmap'e ulaşılamıyor.";
@@ -2359,6 +2380,633 @@ api("/api/ayar-uyarilari").then((uyarilar) => {
   $("ayar-uyarisi").hidden = !uyarilar.length;
   $("ayar-uyari-listesi").replaceChildren(...uyarilar.map((u) => el("li", "", u)));
 }).catch(() => {});
+
+// ---------- 5) GitHub Otomatik Güncelleyici ----------
+
+let gizlenenGuncellemeSurumu = "";
+
+function guncellemeArayuzunuCiz(g) {
+  if (!g) return;
+  const uzak = g.uzak_surum ? `v${g.uzak_surum}` : "";
+  const sayfaUrl = g.sayfa_url || "https://github.com/Mswindler-Mert/Heatmap/releases/latest";
+  const hedefLink = g.indir_url || sayfaUrl;
+
+  // Üst bar bildirim şeridi
+  const cubuk = $("guncelleme-cubuk");
+  if (g.yeni_surum_var && g.uzak_surum && g.uzak_surum !== gizlenenGuncellemeSurumu) {
+    cubuk.hidden = false;
+    $("guncelleme-cubuk-baslik").textContent = g.baslik
+      ? `Yeni sürüm hazır: ${g.baslik} (${uzak})`
+      : `Yeni sürüm hazır: ${uzak}`;
+    $("guncelleme-cubuk-alt").textContent = g.otomatik_uygulanabilir
+      ? "Tek tıkla güncelleme öncesi data/yedek/ içine otomatik yedek alınır; hiçbir kaydın silinmez."
+      : "Verilerin data/ ve config/ klasörlerinde korunur; yeni sürümü güvenle indirebilirsin.";
+    $("guncelleme-cubuk-indir").textContent = g.otomatik_uygulanabilir
+      ? "Tek tıkla indir ve güncelle"
+      : "Yeni sürümü indir";
+    $("guncelleme-cubuk-link").href = sayfaUrl;
+  } else {
+    cubuk.hidden = true;
+  }
+
+  // Ayarlar sekmesindeki Güncelleme kartı
+  $("guncelleme-sayfa-link").href = sayfaUrl;
+  const uygulaDugme = $("guncelleme-uygula-dugme");
+  uygulaDugme.hidden = !g.yeni_surum_var;
+  uygulaDugme.textContent = g.otomatik_uygulanabilir
+    ? `v${g.uzak_surum} indir ve güncelle`
+    : `v${g.uzak_surum} indirme sayfasını aç`;
+  uygulaDugme.dataset.hedefUrl = hedefLink;
+
+  const ozetEl = $("guncelleme-ayar-ozet");
+  if (g.hata) {
+    ozetEl.textContent = `Çalışan: v${g.mevcut_surum} · ${g.hata}`;
+  } else if (g.son_mesaj) {
+    const zamanEk = g.kontrol_zamani ? ` (${g.kontrol_zamani.replace("T", " ")})` : "";
+    ozetEl.textContent = `Çalışan: v${g.mevcut_surum} · ${g.son_mesaj}${zamanEk}`;
+  } else {
+    ozetEl.textContent = `Çalışan sürüm: v${g.mevcut_surum}`;
+  }
+
+  const notlarKutu = $("guncelleme-notlar");
+  if (g.yeni_surum_var && g.notlar) {
+    notlarKutu.hidden = false;
+    notlarKutu.textContent = `${uzak} Sürüm Notları:\n${g.notlar}`;
+  } else {
+    notlarKutu.hidden = true;
+    notlarKutu.textContent = "";
+  }
+}
+
+async function guncellemeDurumuYenile() {
+  try {
+    const g = await api("/api/guncelleme");
+    guncellemeArayuzunuCiz(g);
+  } catch { /* uygulama kapalıysa sessiz kal */ }
+}
+
+async function guncellemeKontrolEt() {
+  const dugme = $("guncelleme-kontrol-dugme");
+  dugme.disabled = true;
+  $("guncelleme-ayar-ozet").textContent = "GitHub üzerinden kontrol ediliyor…";
+  try {
+    const g = await apiGonder("/api/guncelleme/kontrol", "POST");
+    gizlenenGuncellemeSurumu = "";
+    guncellemeArayuzunuCiz(g);
+  } catch {
+    $("guncelleme-ayar-ozet").textContent = "Sürüm kontrolü sırasında bağlantı kurulamadı.";
+  } finally {
+    dugme.disabled = false;
+  }
+}
+
+async function guncellemeBaslat() {
+  const dugmeler = [$("guncelleme-cubuk-indir"), $("guncelleme-uygula-dugme")];
+  for (const d of dugmeler) d.disabled = true;
+  $("guncelleme-ayar-ozet").textContent = "Yedek alınıyor ve yeni sürüm indiriliyor…";
+  $("guncelleme-cubuk-alt").textContent = "Yedek alınıyor ve yeni sürüm indiriliyor, lütfen bekle…";
+  try {
+    const sonuc = await apiGonder("/api/guncelleme/uygula", "POST");
+    if (sonuc.kip === "baglanti" && sonuc.hedef_url) {
+      window.open(sonuc.hedef_url, "_blank", "noopener,noreferrer");
+      $("guncelleme-ayar-ozet").textContent = sonuc.mesaj || "İndirme bağlantısı yeni sekmede açıldı.";
+    } else if (sonuc.tamam && sonuc.kip === "otomatik") {
+      $("guncelleme-ayar-ozet").textContent = sonuc.mesaj;
+      $("guncelleme-cubuk-alt").textContent = sonuc.mesaj;
+    } else {
+      $("guncelleme-ayar-ozet").textContent = sonuc.mesaj || "Güncelleme tamamlanamadı.";
+      await guncellemeDurumuYenile();
+    }
+  } catch {
+    $("guncelleme-ayar-ozet").textContent = "Güncelleme başlatılamadı.";
+  } finally {
+    for (const d of dugmeler) d.disabled = false;
+  }
+}
+
+$("guncelleme-kontrol-dugme").addEventListener("click", guncellemeKontrolEt);
+$("guncelleme-uygula-dugme").addEventListener("click", guncellemeBaslat);
+$("guncelleme-cubuk-indir").addEventListener("click", guncellemeBaslat);
+$("guncelleme-cubuk-kapat").addEventListener("click", async () => {
+  try {
+    const g = await api("/api/guncelleme");
+    gizlenenGuncellemeSurumu = g.uzak_surum || "gizli";
+  } catch {
+    gizlenenGuncellemeSurumu = "gizli";
+  }
+  $("guncelleme-cubuk").hidden = true;
+});
+
+guncellemeDurumuYenile();
+setTimeout(guncellemeDurumuYenile, 4000);
+
+// ---------- 6) Bulut Hesabı & Yetkili Geri Bildirim Paneli ----------
+
+const SEKME_ADLARI = {
+  ozet: "Özet",
+  oturumlar: "Oturumlar",
+  bekleyenler: "Karar Bekleyenler",
+  kart: "Paylaşım Kartı",
+  ayarlar: "Ayarlar",
+  geribildirim: "Geri Bildirim",
+};
+const TEMA_TAM_ADLARI = {
+  gece: "Gece Mürekkebi",
+  kagit: "Sıcak Kâğıt",
+  orman: "Orman & Yosun",
+  karbon: "Karbon & Ateş",
+  gruvbox: "Retro Amber (Gruvbox)",
+};
+const GB_KATEGORI_ADI = { hata: "HATA", tasarim: "TASARIM", fikir: "FİKİR" };
+const GB_DURUM_ADI = {
+  yeni: "YENİ",
+  inceleniyor: "İNCELENİYOR",
+  yapildi: "YAPILDI",
+  reddedildi: "REDDEDİLDİ",
+};
+
+let bulutKip = "giris";
+let sonBulutDurumu = null;
+let tumGeriBildirimler = [];
+let geriBildirimAdminMi = false;
+
+async function panoyaMetinKopyala(metin) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(metin);
+    return;
+  }
+  const gecici = el("textarea");
+  gecici.value = metin;
+  gecici.style.position = "fixed";
+  gecici.style.opacity = "0";
+  document.body.append(gecici);
+  gecici.select();
+  document.execCommand("copy");
+  gecici.remove();
+}
+
+function bulutKipiniAyarla(kip) {
+  bulutKip = kip === "kayit" ? "kayit" : "giris";
+  const kayitMi = bulutKip === "kayit";
+  $("bulut-kip-giris").classList.toggle("aktif", !kayitMi);
+  $("bulut-kip-kayit").classList.toggle("aktif", kayitMi);
+  $("bulut-kullanici-alan").hidden = !kayitMi;
+  $("bulut-gorunen-alan").hidden = !kayitMi;
+  $("bulut-kullanici-adi").required = kayitMi;
+  $("bulut-form-gonder").textContent = kayitMi ? "Kayıt Ol" : "Giriş Yap";
+  $("bulut-hesap-mesaj").textContent = "";
+}
+
+$("bulut-kip-giris").addEventListener("click", () => bulutKipiniAyarla("giris"));
+$("bulut-kip-kayit").addEventListener("click", () => bulutKipiniAyarla("kayit"));
+
+function bulutDurumunuCiz(d) {
+  sonBulutDurumu = d;
+  const rozetEl = $("bulut-durum-rozet");
+  const cekmece = $("bulut-baglanti-cekmece");
+  const girisKutu = $("bulut-giris-kutu");
+  const profilKutu = $("bulut-profil-kutu");
+
+  if (d.supabase_url && !$("bulut-url-girdi").value) {
+    $("bulut-url-girdi").value = d.supabase_url;
+  }
+
+  if (!d.yapilandirildi) {
+    rozetEl.className = "rozet";
+    rozetEl.textContent = "Yerel Mod";
+    cekmece.open = true;
+    girisKutu.hidden = true;
+    profilKutu.hidden = true;
+  } else if (!d.giris_yapildi) {
+    rozetEl.className = "rozet belirsiz";
+    rozetEl.textContent = "Giriş Bekleniyor";
+    girisKutu.hidden = false;
+    profilKutu.hidden = true;
+  } else {
+    const p = d.profil || {};
+    const rol = (d.rol || p.role || "user").toLowerCase();
+    rozetEl.className = "rozet ders";
+    rozetEl.textContent = `Bağlı · @${p.username || "kullanici"}`;
+    cekmece.open = false;
+    girisKutu.hidden = true;
+    profilKutu.hidden = false;
+
+    $("bulut-profil-ad").textContent = p.display_name || p.username || d.eposta || "Kullanıcı";
+    $("bulut-profil-kullanici").textContent = p.username ? `@${p.username}` : d.eposta;
+    const rolEl = $("bulut-profil-rol");
+    rolEl.className = `rozet rol-${rol}`;
+    rolEl.textContent = rol.toUpperCase();
+    $("bulut-arkadas-kodu").textContent = p.friend_code || "—";
+    $("bulut-canli-paylas").checked = Boolean(p.share_live_status);
+
+    if (d.son_hata) {
+      $("bulut-senkron-bilgi").textContent = `Son eşitleme uyarısı: ${d.son_hata}`;
+    } else if (d.son_senkron) {
+      $("bulut-senkron-bilgi").textContent = `Son eşitleme: ${d.son_senkron.replace("T", " ")}`;
+    } else {
+      $("bulut-senkron-bilgi").textContent = "Otomatik özet eşitleme etkin (5 dk ve oturum sonu)";
+    }
+  }
+
+  // Yetkili Geri Bildirim görünürlüğü: YALNIZCA tester ve admin
+  const yetkili = Boolean(d.geri_bildirim_yetkili);
+  $("menu-geribildirim").hidden = !yetkili;
+  $("ust-geribildirim-dugme").hidden = !yetkili;
+  if (!yetkili) {
+    $("menu-geribildirim-rozet").hidden = true;
+    if (aktifSayfa === "geribildirim") {
+      sayfaAc("ozet");
+    }
+  } else {
+    const rolKod = (d.rol || "tester").toLowerCase();
+    const gbRol = $("gb-rol-rozet");
+    gbRol.className = `rozet rol-${rolKod}`;
+    gbRol.textContent = rolKod === "admin" ? "ADMIN · GELEN KUTUSU" : "TESTER · YETKİLİ";
+  }
+}
+
+async function bulutDurumuYenile() {
+  try {
+    const d = await api("/api/bulut/durum");
+    bulutDurumunuCiz(d);
+    if (d.admin_mi) {
+      geriBildirimRozetiniGuncelle().catch(() => {});
+    }
+  } catch { /* yerel mod */ }
+}
+
+async function geriBildirimRozetiniGuncelle() {
+  const veri = await api("/api/geri-bildirim");
+  const yeniSayisi = (veri.kayitlar || []).filter((k) => k.status === "yeni").length;
+  const rozetEl = $("menu-geribildirim-rozet");
+  rozetEl.hidden = yeniSayisi === 0;
+  rozetEl.textContent = String(yeniSayisi);
+}
+
+$("ust-geribildirim-dugme").addEventListener("click", () => sayfaAc("geribildirim"));
+
+$("bulut-baglanti-kaydet").addEventListener("click", async () => {
+  const url = $("bulut-url-girdi").value.trim();
+  const anahtar = $("bulut-anahtar-girdi").value.trim();
+  const mesaj = $("bulut-baglanti-mesaj");
+  const dugme = $("bulut-baglanti-kaydet");
+  const degisiklikler = { "bulut.supabase_url": url };
+  if (anahtar || !url) {
+    degisiklikler["bulut.supabase_anon_key"] = url ? anahtar : "";
+  }
+  dugme.disabled = true;
+  mesaj.textContent = "Kaydediliyor…";
+  try {
+    const yanit = await fetch("/api/ayarlar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify({ degisiklikler }),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "Bağlantı ayarları kaydedilemedi.";
+      return;
+    }
+    $("bulut-anahtar-girdi").value = "";
+    mesaj.textContent = url ? "Supabase bağlantısı kaydedildi." : "Bulut bağlantısı kapatıldı (yerel mod).";
+    await ayarlariYukle().catch(() => {});
+    await bulutDurumuYenile();
+  } catch {
+    mesaj.textContent = "Kaydedilemedi.";
+  } finally {
+    dugme.disabled = false;
+  }
+});
+
+$("bulut-hesap-form").addEventListener("submit", async (olay) => {
+  olay.preventDefault();
+  const mesaj = $("bulut-hesap-mesaj");
+  const dugme = $("bulut-form-gonder");
+  const eposta = $("bulut-eposta").value.trim();
+  const sifre = $("bulut-sifre").value;
+  const yol = bulutKip === "kayit" ? "/api/bulut/kayit" : "/api/bulut/giris";
+  const govde = bulutKip === "kayit"
+    ? {
+        eposta,
+        sifre,
+        kullanici_adi: $("bulut-kullanici-adi").value.trim(),
+        gorunen_ad: $("bulut-gorunen-ad").value.trim(),
+      }
+    : { eposta, sifre };
+
+  dugme.disabled = true;
+  mesaj.textContent = bulutKip === "kayit" ? "Hesap oluşturuluyor…" : "Giriş yapılıyor…";
+  try {
+    const yanit = await fetch(yol, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify(govde),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "İşlem başarısız oldu.";
+      return;
+    }
+    $("bulut-sifre").value = "";
+    mesaj.textContent = veri.mesaj || "Tamamlandı.";
+    if (veri.durum) bulutDurumunuCiz(veri.durum);
+    else await bulutDurumuYenile();
+  } catch {
+    mesaj.textContent = "Sunucuya ulaşılamadı.";
+  } finally {
+    dugme.disabled = false;
+  }
+});
+
+$("bulut-kod-kopyala").addEventListener("click", async () => {
+  const kod = $("bulut-arkadas-kodu").textContent.trim();
+  if (!kod || kod === "—") return;
+  try {
+    await panoyaMetinKopyala(kod);
+    const dugme = $("bulut-kod-kopyala");
+    dugme.textContent = "✓ Kopyalandı";
+    setTimeout(() => { dugme.textContent = "Kodu kopyala"; }, 1800);
+  } catch { /* pano izni kapalı */ }
+});
+
+$("bulut-canli-paylas").addEventListener("change", async (olay) => {
+  const istenen = olay.target.checked;
+  try {
+    const sonuc = await apiGonder("/api/bulut/profil", "POST", { canli_durum_paylas: istenen });
+    if (sonuc.durum) bulutDurumunuCiz(sonuc.durum);
+  } catch {
+    olay.target.checked = !istenen;
+  }
+});
+
+$("bulut-simdi-esitle").addEventListener("click", async () => {
+  const dugme = $("bulut-simdi-esitle");
+  dugme.disabled = true;
+  $("bulut-senkron-bilgi").textContent = "Eşitleniyor…";
+  try {
+    const sonuc = await apiGonder("/api/bulut/senkron", "POST");
+    if (sonuc.durum) bulutDurumunuCiz(sonuc.durum);
+  } catch {
+    $("bulut-senkron-bilgi").textContent = "Eşitleme başarısız oldu.";
+  } finally {
+    dugme.disabled = false;
+  }
+});
+
+$("bulut-cikis-dugme").addEventListener("click", async () => {
+  const sonuc = await apiGonder("/api/bulut/cikis", "POST");
+  if (sonuc.durum) bulutDurumunuCiz(sonuc.durum);
+});
+
+// --- Yetkili Geri Bildirim Fonksiyonları ---
+
+function geriBildirimBaglamOnizle() {
+  const kutu = $("gb-baglam-onizleme");
+  if (!kutu) return;
+  const temaKod = document.body.dataset.tema || "gece";
+  const sekmeAd = SEKME_ADLARI[geriBildirimKaynakSekme] || geriBildirimKaynakSekme;
+  const temaAd = TEMA_TAM_ADLARI[temaKod] || temaKod;
+  const surumMetin = calisanSurum ? `v${calisanSurum}` : ($("surum").textContent || "v—");
+  kutu.replaceChildren(
+    el("span", "gb-baglam-cip", `Sekme: ${sekmeAd}`),
+    el("span", "gb-baglam-cip", `Tema: ${temaAd}`),
+    el("span", "gb-baglam-cip", `Sürüm: ${surumMetin}`),
+  );
+}
+
+function geriBildirimPromptMetni(k) {
+  const kat = GB_KATEGORI_ADI[k.category] || (k.category || "geri bildirim").toUpperCase();
+  const baglam = k.context_json || {};
+  const profil = k.profiles || {};
+  const bildiren = profil.username
+    ? `@${profil.username}${profil.display_name ? ` (${profil.display_name})` : ""}`
+    : (sonBulutDurumu && sonBulutDurumu.profil && sonBulutDurumu.profil.username
+        ? `@${sonBulutDurumu.profil.username}`
+        : k.user_id || "tester");
+  const sekme = SEKME_ADLARI[baglam.aktif_sekme] || baglam.aktif_sekme || "belirtilmedi";
+  const tema = TEMA_TAM_ADLARI[baglam.tema] || baglam.tema || "belirtilmedi";
+  const surum = baglam.surum ? `v${String(baglam.surum).replace(/^v/i, "")}` : "belirtilmedi";
+  const tarih = (k.created_at || "").slice(0, 16).replace("T", " ");
+
+  const satirlar = [
+    `[Heatmap Geri Bildirim · ${kat}]`,
+    `Başlık: ${k.title || ""}`,
+    `Bildiren: ${bildiren}`,
+    `Bağlam: Sürüm ${surum} | Aktif Sekme: ${sekme} | Tema: ${tema}${tarih ? ` | Tarih: ${tarih}` : ""}`,
+    "",
+    "Açıklama:",
+    k.description || "",
+  ];
+  if (k.admin_note && k.admin_note.trim()) {
+    satirlar.push("", "Admin Notu:", k.admin_note.trim());
+  }
+  satirlar.push(
+    "",
+    "Lütfen bu geri bildirimi Heatmap kod tabanında inceleyip yerel-öncelikli mimariye ve mevcut 5 temanın CSS değişkenlerine uygun biçimde çöz.",
+  );
+  return satirlar.join("\n");
+}
+
+function geriBildirimSatiriOlustur(k) {
+  const kart = el("article", "gb-kayit");
+
+  const ust = el("div", "gb-kayit-ust");
+  const solGrup = el("div", "gb-kayit-baslik-grup");
+  const katRozet = el("span", `rozet kat-${k.category}`, GB_KATEGORI_ADI[k.category] || k.category);
+  const baslikEl = el("span", "gb-kayit-baslik", k.title || "Geri bildirim");
+  solGrup.append(katRozet, baslikEl);
+
+  const sagGrup = el("div", "araclar");
+  if (geriBildirimAdminMi && k.profiles && k.profiles.username) {
+    const gonderen = k.profiles.display_name
+      ? `@${k.profiles.username} (${k.profiles.display_name})`
+      : `@${k.profiles.username}`;
+    sagGrup.append(el("span", "gb-baglam-cip", gonderen));
+  }
+  const tarihMetin = (k.created_at || "").slice(0, 16).replace("T", " ");
+  if (tarihMetin) sagGrup.append(el("span", "soluk kucuk-yazi", tarihMetin));
+  sagGrup.append(el("span", `rozet durum-${k.status}`, GB_DURUM_ADI[k.status] || k.status));
+
+  if (geriBildirimAdminMi) {
+    const kopyalaDugme = el("button", "dugme kucuk", "📋 Prompt Kopyala");
+    kopyalaDugme.type = "button";
+    kopyalaDugme.title = "Sorunu bağlamıyla birlikte Antigravity'ye yapıştırılabilir temiz metin olarak panoya kopyalar";
+    kopyalaDugme.addEventListener("click", async () => {
+      try {
+        await panoyaMetinKopyala(geriBildirimPromptMetni(k));
+        kopyalaDugme.textContent = "✓ Kopyalandı";
+        setTimeout(() => { kopyalaDugme.textContent = "📋 Prompt Kopyala"; }, 1800);
+      } catch {
+        kopyalaDugme.textContent = "Kopyalanamadı";
+      }
+    });
+    sagGrup.append(kopyalaDugme);
+  }
+
+  ust.append(solGrup, sagGrup);
+  kart.append(ust, el("div", "gb-kayit-aciklama", k.description || ""));
+
+  // Otomatik bağlam çipleri
+  const baglam = k.context_json || {};
+  const cipler = [];
+  if (baglam.aktif_sekme) cipler.push(el("span", "gb-baglam-cip", `Sekme: ${SEKME_ADLARI[baglam.aktif_sekme] || baglam.aktif_sekme}`));
+  if (baglam.tema) cipler.push(el("span", "gb-baglam-cip", `Tema: ${TEMA_TAM_ADLARI[baglam.tema] || baglam.tema}`));
+  if (baglam.surum) cipler.push(el("span", "gb-baglam-cip", `Sürüm: v${String(baglam.surum).replace(/^v/i, "")}`));
+  if (cipler.length) {
+    const serit = el("div", "gb-baglam-serit");
+    serit.append(...cipler);
+    kart.append(serit);
+  }
+
+  // Tester için varsa admin notunu salt okunur göster; admin için yönetim çubuğu göster
+  if (geriBildirimAdminMi) {
+    const yonetim = el("div", "gb-admin-yonetim");
+    const durumSec = el("select");
+    for (const [kod, etiket] of [
+      ["yeni", "Yeni"],
+      ["inceleniyor", "İnceleniyor"],
+      ["yapildi", "Yapıldı"],
+      ["reddedildi", "Reddedildi"],
+    ]) {
+      const opt = el("option", "", etiket);
+      opt.value = kod;
+      durumSec.append(opt);
+    }
+    durumSec.value = k.status || "yeni";
+
+    const notGirdi = el("input", "gb-admin-not-girdi");
+    notGirdi.type = "text";
+    notGirdi.maxLength = 2000;
+    notGirdi.value = k.admin_note || "";
+    notGirdi.placeholder = "Tester'ın göreceği admin notu veya çözüm açıklaması…";
+
+    const kaydetDugme = el("button", "dugme kucuk vurgu", "Güncelle");
+    kaydetDugme.type = "button";
+    kaydetDugme.addEventListener("click", async () => {
+      kaydetDugme.disabled = true;
+      kaydetDugme.textContent = "Kaydediliyor…";
+      try {
+        await apiGonder(`/api/geri-bildirim/${encodeURIComponent(k.id)}/yonet`, "POST", {
+          durum: durumSec.value,
+          admin_notu: notGirdi.value,
+        });
+        await geriBildirimleriYenile();
+      } catch {
+        kaydetDugme.textContent = "Hata";
+        setTimeout(() => { kaydetDugme.textContent = "Güncelle"; }, 1800);
+      } finally {
+        kaydetDugme.disabled = false;
+      }
+    });
+
+    yonetim.append(durumSec, notGirdi, kaydetDugme);
+    kart.append(yonetim);
+  } else if (k.admin_note && k.admin_note.trim()) {
+    const notKutu = el("div", "gb-admin-not-kutu");
+    const baslik = el("strong", "", "Admin notu: ");
+    notKutu.append(baslik, document.createTextNode(k.admin_note.trim()));
+    kart.append(notKutu);
+  }
+
+  return kart;
+}
+
+function geriBildirimListesiniCiz() {
+  const kutu = $("gb-liste");
+  const durumFiltre = $("gb-filtre-durum").value;
+  const katFiltre = $("gb-filtre-kategori").value;
+
+  const suzulmus = tumGeriBildirimler.filter((k) => {
+    if (durumFiltre && k.status !== durumFiltre) return false;
+    if (katFiltre && k.category !== katFiltre) return false;
+    return true;
+  });
+
+  if (!suzulmus.length) {
+    kutu.replaceChildren(
+      el("div", "bos", tumGeriBildirimler.length
+        ? "Seçili filtreye uyan geri bildirim yok."
+        : "Henüz geri bildirim kaydı bulunmuyor."),
+    );
+    return;
+  }
+  kutu.replaceChildren(...suzulmus.map(geriBildirimSatiriOlustur));
+}
+
+async function geriBildirimleriYenile() {
+  const kutu = $("gb-liste");
+  try {
+    const veri = await api("/api/geri-bildirim");
+    geriBildirimAdminMi = Boolean(veri.admin_mi);
+    tumGeriBildirimler = veri.kayitlar || [];
+
+    $("gb-liste-baslik").textContent = geriBildirimAdminMi
+      ? `Gelen Kutusu (${tumGeriBildirimler.length})`
+      : `Gönderdiğim Bildirimler (${tumGeriBildirimler.length})`;
+    $("gb-liste-alt").textContent = geriBildirimAdminMi
+      ? "Tüm kullanıcı bildirimlerini yönetebilir, not yazabilir ve Antigravity için tek tıkla prompt kopyalayabilirsin."
+      : "Açtığın bildirimlerin güncel durumunu ve admin notlarını buradan takip edebilirsin.";
+
+    if (geriBildirimAdminMi) {
+      const yeniSayisi = tumGeriBildirimler.filter((k) => k.status === "yeni").length;
+      const rozetEl = $("menu-geribildirim-rozet");
+      rozetEl.hidden = yeniSayisi === 0;
+      rozetEl.textContent = String(yeniSayisi);
+    }
+
+    geriBildirimListesiniCiz();
+  } catch (hata) {
+    kutu.replaceChildren(el("div", "bos", "Geri bildirimler şu an yüklenemedi."));
+    console.error(hata);
+  }
+}
+
+$("gb-filtre-durum").addEventListener("change", geriBildirimListesiniCiz);
+$("gb-filtre-kategori").addEventListener("change", geriBildirimListesiniCiz);
+$("gb-yenile-dugme").addEventListener("click", () => geriBildirimleriYenile());
+
+$("gb-form").addEventListener("submit", async (olay) => {
+  olay.preventDefault();
+  const mesaj = $("gb-form-mesaj");
+  const dugme = $("gb-gonder-dugme");
+  const aciklama = $("gb-aciklama").value.trim();
+  if (aciklama.length < 5) {
+    mesaj.textContent = "Lütfen en az 5 karakterlik bir açıklama yaz.";
+    return;
+  }
+  dugme.disabled = true;
+  mesaj.textContent = "Gönderiliyor…";
+  try {
+    const yanit = await fetch("/api/geri-bildirim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify({
+        kategori: $("gb-kategori").value,
+        baslik: $("gb-baslik").value.trim() || null,
+        aciklama,
+        aktif_sekme: geriBildirimKaynakSekme,
+        tema: document.body.dataset.tema || "gece",
+      }),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "Gönderilemedi.";
+      return;
+    }
+    $("gb-baslik").value = "";
+    $("gb-aciklama").value = "";
+    mesaj.textContent = "Geri bildirimin kaydedildi, teşekkürler!";
+    await geriBildirimleriYenile();
+  } catch {
+    mesaj.textContent = "Gönderilemedi: bağlantı kurulamadı.";
+  } finally {
+    dugme.disabled = false;
+  }
+});
+
+geriBildirimBaglamOnizle();
+bulutDurumuYenile();
+setInterval(() => bulutDurumuYenile().catch(() => {}), 30000);
 
 setInterval(() => {
   durumuYenile();

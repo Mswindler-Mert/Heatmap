@@ -1,7 +1,7 @@
 # Heatmap.exe derler. İki şekilde çalışır:
-#   1) "v" ile başlayan bir etiket gönderilince (örn. git tag v0.4.0 && git push origin v0.4.0):
-#      testleri çalıştırır, .exe'yi derler ve GitHub'da o etiket için bir Sürüm (Release)
-#      oluşturup Heatmap.exe'yi ekler.
+#   1) "v" ile başlayan bir etiket gönderilince (örn. git tag v0.8.0 && git push origin v0.8.0):
+#      kod taramasını ve testleri çalıştırır, etiketle __version__ uyumunu doğrular,
+#      Heatmap.exe + Heatmap.exe.sha256 dosyalarını üretir ve GitHub Release'e yükler.
 #   2) Elle (Actions sekmesi > "Sürüm (exe)" > Run workflow): yalnızca derler; .exe çalışmanın
 #      "Artifacts" bölümünden indirilir, Sürüm oluşturulmaz.
 name: Sürüm (exe)
@@ -27,18 +27,43 @@ jobs:
           python-version: "3.14"
       - name: Paketleri kur
         run: python -m pip install -r requirements-dev.txt -r requirements-build.txt
+      - name: Kod taraması (ruff)
+        run: python -m ruff check .
+      - name: Etiket ve sürüm uyumunu doğrula
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $etiket = "${{ github.ref_name }}".TrimStart("v")
+          $kodSurumu = python -c "import heatmap; print(heatmap.__version__)"
+          if ($etiket -ne $kodSurumu.Trim()) {
+            Write-Error "Etiket ($etiket) ile heatmap.__version__ ($kodSurumu) eşleşmiyor!"
+            exit 1
+          }
       - name: Testler
         run: python -m unittest
       - name: Heatmap.exe derle
         run: python paketle.py
+      - name: SHA-256 doğrulama özeti üret
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist/Heatmap.exe")) {
+            Write-Error "dist/Heatmap.exe üretilemedi!"
+            exit 1
+          }
+          $ozet = (Get-FileHash "dist/Heatmap.exe" -Algorithm SHA256).Hash.ToLower()
+          "$ozet  Heatmap.exe" | Set-Content -Path "dist/Heatmap.exe.sha256" -Encoding utf8NoBOM
       - name: Çalışma çıktısı olarak sakla
         uses: actions/upload-artifact@v4
         with:
           name: Heatmap-exe
-          path: dist/Heatmap.exe
+          path: |
+            dist/Heatmap.exe
+            dist/Heatmap.exe.sha256
       - name: Sürüme ekle (yalnızca etiketle)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/Heatmap.exe
+          files: |
+            dist/Heatmap.exe
+            dist/Heatmap.exe.sha256
           generate_release_notes: true

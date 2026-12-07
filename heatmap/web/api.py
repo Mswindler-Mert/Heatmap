@@ -5,12 +5,13 @@ dashboard'u ya da Health Connect birleştirmesi de aynı uçları okuyabilir.
 Otomatik API dokümantasyonu: http://127.0.0.1:8765/api/docs
 """
 
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 import hashlib
 import json
-import time
-from datetime import date, datetime, timedelta
 from pathlib import Path
-from collections.abc import Callable
+import sys
+import time
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -24,10 +25,15 @@ from heatmap.ayar_duzenleyici import (
     AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz, tablolar_ve_degerler,
 )
 from heatmap.ayarlar import ORNEK_DOSYA, UYARILAR, ayarlari_yukle
+from heatmap.bulut import (
+    BulutHatasi, BulutIstemci, BulutSenkronlayici, BulutYetkiHatasi,
+    canli_aktivite_metni, gunluk_ozet_verisi_hazirla,
+)
 from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo, gun_araligi
+from heatmap.guncelleyici import Guncelleyici
 from heatmap.kart import kart_ciz, kart_verisi
 from heatmap.odak import OdakZamanlayici
 from heatmap.ozet import (
@@ -143,6 +149,41 @@ class OdakIstegi(BaseModel):
     proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
 
 
+class BulutKayitIstegi(BaseModel):
+    """Yeni bulut hesabı oluşturma isteği."""
+    eposta: str = Field(min_length=5, max_length=160)
+    sifre: str = Field(min_length=6, max_length=160)
+    kullanici_adi: str = Field(min_length=3, max_length=30)
+    gorunen_ad: str = Field(default="", max_length=60)
+
+
+class BulutGirisIstegi(BaseModel):
+    """Mevcut bulut hesabına giriş isteği."""
+    eposta: str = Field(min_length=3, max_length=160)
+    sifre: str = Field(min_length=1, max_length=160)
+
+
+class BulutProfilIstegi(BaseModel):
+    """Profil görünen adı ve canlı çalışma durumu paylaşımı tercihi."""
+    gorunen_ad: str | None = Field(default=None, max_length=60)
+    canli_durum_paylas: bool | None = None
+
+
+class GeriBildirimEkleIstegi(BaseModel):
+    """Yetkili (`tester` / `admin`) kullanıcı geri bildirim gönderme isteği."""
+    kategori: Literal["hata", "tasarim", "fikir"]
+    baslik: str | None = Field(default=None, max_length=140)
+    aciklama: str = Field(min_length=5, max_length=4000)
+    aktif_sekme: str = Field(default="", max_length=40)
+    tema: str = Field(default="", max_length=40)
+
+
+class GeriBildirimYonetIstegi(BaseModel):
+    """Yalnızca `admin` rolü için geri bildirim durum ve not güncelleme isteği."""
+    durum: Literal["yeni", "inceleniyor", "yapildi", "reddedildi"]
+    admin_notu: str = Field(default="", max_length=2000)
+
+
 def _saat(epoch: float) -> str:
     """Epoch saniyesini okunur ISO metnine çevirir: 2026-11-16T14:05:00"""
     return datetime.fromtimestamp(epoch).isoformat(timespec="seconds")
@@ -209,7 +250,10 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                      yeniden_yukleyici: Callable | None = None,
                      tahminci=None,
                      mini_sayac=None,
-                     odak_zamanlayici: OdakZamanlayici | None = None) -> FastAPI:
+                     odak_zamanlayici: OdakZamanlayici | None = None,
+                     guncelleyici: Guncelleyici | None = None,
+                     bulut_istemci: BulutIstemci | None = None,
+                     bulut_senkron: BulutSenkronlayici | None = None) -> FastAPI:
     """Web uygulamasını kurar.
 
     ayar_dosyasi     : arayüzden kaydedilen ayarların yazılacağı config.toml. None ise (testler)
@@ -221,6 +265,18 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     """
     ortam = Ortam(ayarlar, tarayici, kamera)
     odak = odak_zamanlayici if odak_zamanlayici is not None else OdakZamanlayici()
+    guncel = guncelleyici if guncelleyici is not None else Guncelleyici(
+        paketli=False,
+        veri_klasoru=None,
+        ayar_dosyasi=None,
+        yedek_klasoru=None,
+    )
+    bulut_baslangic = ayarlar.get("bulut", {})
+    bulut = bulut_istemci if bulut_istemci is not None else BulutIstemci(
+        supabase_url=bulut_baslangic.get("supabase_url", ""),
+        supabase_anon_key=bulut_baslangic.get("supabase_anon_key", ""),
+        oturum_dosyasi=None,
+    )
 
     def oneri(baslik: str | None, alan_adi: str | None) -> dict | None:
         """Belirsiz bir tarayıcı oturumu için modelin önerisi (yeterince eminse)."""
@@ -302,10 +358,15 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
         if yeniden_yukleyici is not None:
             yeni, yeni_tarayici, yeni_kamera = yeniden_yukleyici()
-        else:  # Testler: dosyadan oku, dedektörler aynı kalsın ama proje kuralları yenilensin
+        else:  # Testler: dosyadan oku, dedektörler aynı kalsın ama proje ve bulut ayarları yenilensin
             yeni = ayarlari_yukle(ORNEK_DOSYA, ayar_dosyasi)
             yeni_tarayici, yeni_kamera = ortam.tarayici, ortam.kamera
             takipci.ayarlari_uygula(yeni, takipci.dedektorler)
+            yeni_bulut = yeni.get("bulut", {})
+            bulut.ayarlari_guncelle(
+                yeni_bulut.get("supabase_url", ""),
+                yeni_bulut.get("supabase_anon_key", ""),
+            )
         ortam.guncelle(yeni, yeni_tarayici, yeni_kamera)
         return {"tamam": True, "degisen": sorted(degisen), "uyarilar": yeni.get(UYARILAR, [])}
 
@@ -1000,6 +1061,158 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def otomatik_baslatma_ayarla(istek: OtomatikBaslatmaIstegi):
         """Windows açılışında otomatik başlatmayı açar/kapatır (kullanıcının kayıt defteri)."""
         return {"acik": otomatik_baslatma.ayarla(istek.acik)}
+
+    # ------------------------------------------------------------------
+    #  GitHub Otomatik Güncelleyici
+    # ------------------------------------------------------------------
+    @app.get("/api/guncelleme")
+    def guncelleme_durumu():
+        """Çalışan sürüm, yeni sürüm bildirimi ve veri güvenliği durumu."""
+        return guncel.durum()
+
+    @app.post("/api/guncelleme/kontrol")
+    def guncelleme_kontrol():
+        """GitHub Releases API üzerinden yeni sürüm var mı anlık kontrol eder."""
+        return guncel.kontrol_et()
+
+    @app.post("/api/guncelleme/uygula")
+    def guncelleme_uygula():
+        """Verileri yedekleyip yeni sürümü indirir ve günceller (kaynak modunda bağlantı döndürür)."""
+        return guncel.indir_ve_uygula()
+
+    # ------------------------------------------------------------------
+    #  Bulut Hesabı, Günlük Özet Eşitleme ve Yetkili Geri Bildirim
+    # ------------------------------------------------------------------
+    def _bulut_hatasini_yukselt(hata: Exception) -> None:
+        if isinstance(hata, ValueError):
+            raise HTTPException(400, str(hata)) from hata
+        if isinstance(hata, BulutYetkiHatasi):
+            kod = hata.durum_kodu if hata.durum_kodu in (401, 403) else 403
+            raise HTTPException(kod, str(hata)) from hata
+        if isinstance(hata, BulutHatasi):
+            kod = hata.durum_kodu if (hata.durum_kodu and 400 <= hata.durum_kodu < 500) else 502
+            raise HTTPException(kod, str(hata)) from hata
+        raise hata
+
+    def _hemen_esitle() -> dict:
+        if bulut_senkron is not None:
+            return bulut_senkron.simdi_esitle()
+        if not bulut.giris_yapildi_mi():
+            return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
+        takip_durum = takipci.durum()
+        ozet = gunluk_ozet_verisi_hazirla(
+            depo=depo,
+            hedef_sn=ortam.hedef_sn,
+            gun=date.today(),
+            canli_toplam_sn=takip_durum.get("bugun_ders_sn", 0),
+        )
+        profil = bulut.durum().get("profil") or {}
+        paylas = bool(
+            profil.get("share_live_status")
+            if "share_live_status" in profil
+            else ortam.ayarlar.get("bulut", {}).get("canli_durum_paylas", False)
+        )
+        aktivite = canli_aktivite_metni(takip_durum, paylas_acik=paylas)
+        return bulut.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite)
+
+    @app.get("/api/bulut/durum")
+    def bulut_durumu():
+        """Supabase bağlantı durumu, giriş yapılan hesap, rol ve son senkron zamanı."""
+        return bulut.durum()
+
+    @app.post("/api/bulut/kayit")
+    def bulut_kayit(istek: BulutKayitIstegi):
+        """Yeni bulut hesabı açar; otomatik giriş yapıldıysa ilk özeti eşitler."""
+        try:
+            sonuc = bulut.kayit_ol(
+                eposta=istek.eposta,
+                sifre=istek.sifre,
+                kullanici_adi=istek.kullanici_adi,
+                gorunen_ad=istek.gorunen_ad,
+            )
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+        if bulut.giris_yapildi_mi():
+            _hemen_esitle()
+            sonuc["durum"] = bulut.durum()
+        return sonuc
+
+    @app.post("/api/bulut/giris")
+    def bulut_giris(istek: BulutGirisIstegi):
+        """Bulut hesabına giriş yapar ve günlük özeti eşitler."""
+        try:
+            sonuc = bulut.giris_yap(eposta=istek.eposta, sifre=istek.sifre)
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+        _hemen_esitle()
+        sonuc["durum"] = bulut.durum()
+        return sonuc
+
+    @app.post("/api/bulut/cikis")
+    def bulut_cikis():
+        """Bulut hesabından çıkış yapar ve yerel jetonu siler."""
+        return bulut.cikis_yap()
+
+    @app.post("/api/bulut/profil")
+    def bulut_profil_guncelle(istek: BulutProfilIstegi):
+        """Görünen adı ve canlı çalışma durumu paylaşım tercihini günceller."""
+        try:
+            durum_yeni = bulut.profil_guncelle(
+                gorunen_ad=istek.gorunen_ad,
+                canli_durum_paylas=istek.canli_durum_paylas,
+            )
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+        _hemen_esitle()
+        return {"tamam": True, "durum": bulut.durum() or durum_yeni}
+
+    @app.post("/api/bulut/senkron")
+    def bulut_simdi_senkron():
+        """Günlük çalışma özetini ve profil rolünü hemen şimdi eşitler."""
+        if not bulut.yapilandirildi_mi():
+            raise HTTPException(400, "Önce Supabase bağlantısını yapılandır.")
+        if not bulut.giris_yapildi_mi():
+            raise HTTPException(401, "Önce bulut hesabına giriş yap.")
+        sonuc = _hemen_esitle()
+        return {**sonuc, "durum": bulut.durum()}
+
+    @app.get("/api/geri-bildirim")
+    def geri_bildirim_listesi():
+        """`tester` için kendi kayıtlarını, `admin` için tüm gelen kutusunu döndürür."""
+        try:
+            return bulut.geri_bildirim_listele()
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.post("/api/geri-bildirim")
+    def geri_bildirim_olustur(istek: GeriBildirimEkleIstegi):
+        """Yeni geri bildirim kaydı ekler (`tester` ve `admin`)."""
+        try:
+            return bulut.geri_bildirim_gonder(
+                kategori=istek.kategori,
+                aciklama=istek.aciklama,
+                baslik=istek.baslik,
+                baglam={
+                    "aktif_sekme": istek.aktif_sekme,
+                    "tema": istek.tema,
+                    "platform": sys.platform,
+                },
+                surum=__version__,
+            )
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
+
+    @app.post("/api/geri-bildirim/{bildirim_id}/yonet")
+    def geri_bildirim_yonet_ucu(bildirim_id: str, istek: GeriBildirimYonetIstegi):
+        """Geri bildirimin durumunu ve admin notunu günceller (yalnızca `admin`)."""
+        try:
+            return bulut.geri_bildirim_yonet(
+                bildirim_id=bildirim_id,
+                yeni_durum=istek.durum,
+                admin_notu=istek.admin_notu,
+            )
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
 
     # ------------------------------------------------------------------
     #  Arayüz (HTML/CSS/JS dosyaları)

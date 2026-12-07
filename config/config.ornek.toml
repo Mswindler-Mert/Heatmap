@@ -303,3 +303,22 @@ not_alma_esik_sn = 600     # Klavye boşken kafa bu kadar aşağıdaysa süre "b
 ekran_pitch = 0.0          # Kalibrasyon: ekrana normal bakarkenki açı (Kamera satırında görünür)
 asagi_fark_derece = 18     # ekran_pitch'ten bu kadar aşağısı "aşağı bakıyor"
 sahte_senaryo = ""         # Kamerasız deneme: "masada", "yok", "not_aliyor", "telefon"
+
+# ---------------------------------------------------------------------
+#  Otomatik güncelleme kontrolü (GitHub Releases)
+#  Verilerin data/ ve config/ altında ayrı tutulduğu için .exe değişse
+#  bile hiçbir kaydın silinmez; güncelleme öncesi otomatik yedek alınır.
+# ---------------------------------------------------------------------
+[guncelleme]
+acilista_kontrol = true    # Açılışta GitHub'da yeni sürüm var mı sessizce kontrol et
+
+# ---------------------------------------------------------------------
+#  Bulut eşitleme & yetkili geri bildirim (Supabase - isteğe bağlı)
+#  Boş bırakılırsa uygulama %100 yerel çalışır, hiçbir ağ isteği atmaz.
+#  Pencere/sekme başlıkları veya URL'ler buluta ASLA gönderilmez.
+# ---------------------------------------------------------------------
+[bulut]
+supabase_url = ""          # Örn: "https://xxxxxxxxxxxx.supabase.co"
+supabase_anon_key = ""     # Supabase anon/public anahtarı (service_role YAZMA!)
+senkron_araligi_dk = 5     # Giriş yapılmışsa kaç dakikada bir günlük özet eşitlensin
+canli_durum_paylas = false # Arkadaşların şu an çalışıp çalışmadığını görebilsin mi

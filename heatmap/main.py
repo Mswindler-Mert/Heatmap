@@ -20,12 +20,14 @@ import uvicorn
 from heatmap import otomatik_baslatma
 from heatmap.ayarlar import KISISEL_DOSYA, UYARILAR, VERI_KLASORU, ayarlari_yukle
 from heatmap.bildirim import BildirimYoneticisi
+from heatmap.bulut import BulutIstemci, BulutSenkronlayici
 from heatmap.dedektorler.baslik import BaslikDedektoru
 from heatmap.dedektorler.bosta import BostaDedektoru
 from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.dedektorler.pencere import PencereDedektoru
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
+from heatmap.guncelleyici import Guncelleyici
 from heatmap.mini_sayac import MiniSayac
 from heatmap.motor import KararMotoru
 from heatmap.odak import OdakZamanlayici
@@ -212,6 +214,43 @@ def main() -> None:
 
     # --- Ayarlar arayüzden değişince: yeniden başlatmadan uygula ---
     calisan = {"ayarlar": ayarlar, "tepsi": None}  # Değişebilen parçalar (tepsi aşağıda kurulur)
+    cikis_istendi = threading.Event()
+
+    def uygulamayi_kapat() -> None:
+        """Otomatik güncelleyici yeni .exe'yi yerleştirmeden önce uygulamayı düzgünce kapatır."""
+        cikis_istendi.set()
+        tepsi_nesnesi = calisan.get("tepsi")
+        if tepsi_nesnesi is not None:
+            try:
+                tepsi_nesnesi._cikis()
+            except Exception:
+                pass
+
+    # --- Bulut istemcisi ve arka plan özet eşitleyicisi (hesapsız/çevrimdışı %100 uyumlu) ---
+    bulut_ayari = ayarlar.get("bulut", {})
+    bulut_istemci = BulutIstemci(
+        supabase_url=bulut_ayari.get("supabase_url", ""),
+        supabase_anon_key=bulut_ayari.get("supabase_anon_key", ""),
+        oturum_dosyasi=VERI_KLASORU / "bulut_oturum.json",
+    )
+    bulut_senkron = BulutSenkronlayici(
+        istemci=bulut_istemci,
+        depo=depo,
+        takipci=takipci,
+        ayarlar_kaynagi=lambda: calisan["ayarlar"],
+    )
+    takipci.oturum_bitis_kancasi = bulut_senkron.oturum_kapandi_bildir
+    bulut_senkron.baslat()
+
+    # --- GitHub otomatik sürüm kontrolü ve veri güvenli güncelleyici ---
+    guncelleyici = Guncelleyici(
+        veri_klasoru=VERI_KLASORU,
+        ayar_dosyasi=KISISEL_DOSYA,
+        yedek_klasoru=VERI_KLASORU / "yedek",
+        kapanis_tetikleyici=uygulamayi_kapat,
+    )
+    if ayarlar.get("guncelleme", {}).get("acilista_kontrol", True):
+        guncelleyici.arka_planda_kontrol_baslat()
 
     def gunluk_hedef_sn() -> int:
         return int(calisan["ayarlar"].get("hedef", {}).get("gunluk_dk", 0) * 60)
@@ -274,6 +313,11 @@ def main() -> None:
         yeni_kamera = next((d for d in yeni_dedektorler if isinstance(d, KameraDedektoru)), None)
         if calisan["tepsi"] is not None:
             calisan["tepsi"].kamera = yeni_kamera
+        yeni_bulut = yeni.get("bulut", {})
+        bulut_istemci.ayarlari_guncelle(
+            yeni_bulut.get("supabase_url", ""),
+            yeni_bulut.get("supabase_anon_key", ""),
+        )
         calisan["ayarlar"] = yeni
         print("Ayarlar arayüzden değişti ve uygulandı.", flush=True)
         for uyari in yeni.get(UYARILAR, []):
@@ -286,7 +330,8 @@ def main() -> None:
         uygulama_olustur(takipci, depo, ayarlar, tarayici, kamera,
                          ayar_dosyasi=KISISEL_DOSYA, yedek_klasoru=VERI_KLASORU / "yedek", tahminci=tahminci,
                          yeniden_yukleyici=ayarlari_yeniden_yukle, mini_sayac=mini_sayac,
-                         odak_zamanlayici=odak_zamanlayici),
+                         odak_zamanlayici=odak_zamanlayici, guncelleyici=guncelleyici,
+                         bulut_istemci=bulut_istemci, bulut_senkron=bulut_senkron),
         host="127.0.0.1", port=port, log_level="warning",
     ))
     sunucu_thread = threading.Thread(target=sunucu.run, name="web", daemon=True)
@@ -301,8 +346,8 @@ def main() -> None:
     # --- Ana thread: tepsi ikonu (ya da Ctrl+C bekle) ---
     try:
         if "--tepsisiz" in sys.argv:
-            while True:
-                time.sleep(1)
+            while not cikis_istendi.wait(1):
+                pass
         else:
             from heatmap.tepsi import Tepsi  # pystray'i sadece gerekince yükle
             calisan["tepsi"] = Tepsi(takipci, adres, kamera, mini_sayac=mini_sayac,
@@ -311,9 +356,10 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        # --- Düzgün kapanış: açık oturumu veritabanına yaz ---
+        # --- Düzgün kapanış: açık oturumu veritabanına yaz ve son bulut özetini gönder ---
         mini_sayac.sonlandir()
         takipci.durdur()
+        bulut_senkron.durdur()
         if yedekci:
             yedekci.durdur()
         sunucu.should_exit = True

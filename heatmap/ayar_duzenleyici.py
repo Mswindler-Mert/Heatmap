@@ -101,6 +101,23 @@ ALANLAR: list[dict] = [
      "aciklama": "Eklentiden gelen site adını ve ses bilgisini kullan."},
     {"grup": "Diğer", "anahtar": "kamera.etkin", "tur": "evet_hayir", "etiket": "Kamera modülü",
      "aciklama": "Deneysel; önce kamera_isci/README.md'deki kurulum gerekir."},
+
+    # --- Bulut ve güncelleme ---
+    {"grup": "Bulut ve güncelleme", "anahtar": "guncelleme.acilista_kontrol", "tur": "evet_hayir",
+     "etiket": "Açılışta yeni sürüm kontrolü",
+     "aciklama": "Açılışta GitHub üzerinden yeni Heatmap sürümü var mı sessizce kontrol eder."},
+    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.supabase_url", "tur": "metin",
+     "etiket": "Supabase Proje URL", "en_uzun": 300, "bos_olabilir": True,
+     "aciklama": "İsteğe bağlı (örn. https://xxxx.supabase.co). Boş bırakılırsa tamamen yerel çalışır."},
+    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.supabase_anon_key", "tur": "metin",
+     "etiket": "Supabase Anon Anahtarı", "en_uzun": 600, "bos_olabilir": True,
+     "aciklama": "Genel anon/publishable anahtar (service_role anahtarını asla yazma)."},
+    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.senkron_araligi_dk", "tur": "tamsayi",
+     "etiket": "Bulut eşitleme sıklığı", "birim": "dk", "en_az": 1, "en_cok": 120,
+     "aciklama": "Giriş yapılmışsa yalnızca günlük özet süresi bu aralıkla eşitlenir."},
+    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.canli_durum_paylas", "tur": "evet_hayir",
+     "etiket": "Canlı çalışma durumunu paylaş",
+     "aciklama": "Arkadaşlarına yalnızca 'Çalışıyor · Ders' bilgisini gösterir (pencere başlığı paylaşılmaz)."},
 ]
 ALAN = {a["anahtar"]: a for a in ALANLAR}
 
@@ -217,7 +234,7 @@ def _tek_degeri_dogrula(alan: dict, deger):
         if not isinstance(deger, str):
             return None, "Metin olmalı."
         deger = deger.strip()
-        if not deger:
+        if not deger and not alan.get("bos_olabilir", False):
             return None, "Boş olamaz."
         if len(deger) > alan["en_uzun"]:
             return None, f"En fazla {alan['en_uzun']} karakter."

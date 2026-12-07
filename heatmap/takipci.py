@@ -26,11 +26,13 @@ KAYIT_ARALIGI_SN = 5
 
 
 class Takipci:
-    def __init__(self, ayarlar: dict, depo: Depo, dedektorler: list[Dedektor], motor: KararMotoru):
+    def __init__(self, ayarlar: dict, depo: Depo, dedektorler: list[Dedektor], motor: KararMotoru,
+                 oturum_bitis_kancasi=None):
         self.aralik_sn = ayarlar["genel"]["tarama_araligi_sn"]
         self.depo = depo
         self.dedektorler = dedektorler
         self.motor = motor
+        self.oturum_bitis_kancasi = oturum_bitis_kancasi
 
         self.duraklatildi = False
         self._aktif_proje: str | None = None
@@ -242,10 +244,16 @@ class Takipci:
             }
 
     def _oturumu_kapat(self, zaman: float) -> None:
-        if self._oturum_id is not None:
+        kapandi = self._oturum_id is not None
+        if kapandi:
             self.depo.oturum_bitisini_guncelle(self._oturum_id, zaman)
         self._oturum_id = None
         self._oturum_baslangic = None
+        if kapandi and self.oturum_bitis_kancasi is not None:
+            try:
+                self.oturum_bitis_kancasi()
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------
     #  Arayüz / API için
