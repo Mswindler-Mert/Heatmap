@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 import json
+import logging
 from pathlib import Path
 import re
 import secrets
@@ -42,6 +43,7 @@ GUVENLI_BAGLAM_ANAHTARLARI = ("aktif_sekme", "tema", "surum", "platform")
 _KULLANICI_ADI_RE = re.compile(r"^[a-z0-9_]{3,30}$")
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _KOD_ALFABESI = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+_gunluk = logging.getLogger("heatmap.bulut")
 
 AG_ZAMAN_ASIMI_SN = 10
 TOKEN_YENILEME_PAYI_SN = 60
@@ -53,9 +55,10 @@ CANLI_GORULME_TAZELIK_SN = 600.0
 class BulutHatasi(Exception):
     """Supabase ağ, doğrulama veya API hataları için kullanıcıya gösterilebilir Türkçe hata."""
 
-    def __init__(self, mesaj: str, durum_kodu: int | None = None):
+    def __init__(self, mesaj: str, durum_kodu: int | None = None, teknik_detay: str = ""):
         super().__init__(mesaj)
         self.durum_kodu = durum_kodu
+        self.teknik_detay = teknik_detay
 
 
 class BulutYetkiHatasi(BulutHatasi):
@@ -467,23 +470,62 @@ def yaris_araligi_hesapla(sure_secimi: str, simdi_epoch: float) -> tuple[datetim
     return bas.astimezone(timezone.utc), bit.astimezone(timezone.utc)
 
 
-def _supabase_hata_cevir(kod: int, ham_govde: str) -> str:
-    """Supabase Auth / PostgREST hata yanıtlarını anlaşılır Türkçe mesaja çevirir."""
-    ayrinti = ""
+def _supabase_hata_ayristir(ham_govde: str) -> dict[str, str]:
+    """Supabase Auth / PostgREST hata gövdesinden mesaj, kod, details ve hint alanlarını çıkarır."""
+    mesaj = ""
+    hata_kodu = ""
+    detay = ""
+    ipucu = ""
     try:
         veri = json.loads(ham_govde) if ham_govde else {}
         if isinstance(veri, dict):
-            ayrinti = str(
+            mesaj = str(
                 veri.get("msg")
                 or veri.get("error_description")
                 or veri.get("message")
                 or veri.get("error")
                 or ""
             ).strip()
+            ham_kod = veri.get("error_code") if veri.get("error_code") is not None else veri.get("code")
+            if ham_kod is not None and str(ham_kod).strip():
+                hata_kodu = str(ham_kod).strip()
+            if veri.get("details") is not None and str(veri.get("details")).strip():
+                detay = str(veri.get("details")).strip()
+            if veri.get("hint") is not None and str(veri.get("hint")).strip():
+                ipucu = str(veri.get("hint")).strip()
+        elif veri:
+            mesaj = str(veri).strip()[:200]
     except json.JSONDecodeError:
-        ayrinti = (ham_govde or "").strip()[:200]
+        mesaj = (ham_govde or "").strip()[:200]
 
+    parcalar: list[str] = []
+    if hata_kodu and hata_kodu != mesaj:
+        parcalar.append(f"kod={hata_kodu}")
+    if mesaj:
+        parcalar.append(mesaj)
+    if detay:
+        parcalar.append(f"detay={detay}")
+    if ipucu:
+        parcalar.append(f"ipucu={ipucu}")
+    teknik_detay = " | ".join(parcalar)
+    if len(teknik_detay) > 280:
+        teknik_detay = teknik_detay[:277].rstrip() + "..."
+    return {
+        "mesaj": mesaj,
+        "kod": hata_kodu,
+        "detay": detay,
+        "ipucu": ipucu,
+        "teknik_detay": teknik_detay,
+    }
+
+
+def _supabase_hata_cevir(kod: int, ham_govde: str) -> str:
+    """Supabase Auth / PostgREST hata yanıtlarını anlaşılır Türkçe mesaja + teknik detaya çevirir."""
+    ayrisim = _supabase_hata_ayristir(ham_govde)
+    ayrinti = ayrisim["mesaj"]
+    teknik = ayrisim["teknik_detay"]
     kucuk = ayrinti.lower()
+
     if "invalid login credentials" in kucuk:
         return "E-posta veya şifre hatalı."
     if "email not confirmed" in kucuk:
@@ -496,14 +538,19 @@ def _supabase_hata_cevir(kod: int, ham_govde: str) -> str:
         return "Şifre en az 6 karakter olmalı."
     if "rate limit" in kucuk or kod == 429:
         return "Çok sık istek gönderildi; lütfen biraz bekleyip tekrar dene."
+    if "permission denied" in kucuk:
+        ozet = "Veritabanı tablo veya fonksiyon izni reddedildi"
+        return f"{ozet} (HTTP {kod}: {teknik})." if teknik else f"{ozet} (HTTP {kod})."
     if "row-level security" in kucuk or kod == 403:
-        return "Bu işlem için hesabının yetkisi bulunmuyor."
+        ozet = "Bu işlem için hesabının yetkisi bulunmuyor"
+        return f"{ozet} (HTTP {kod}: {teknik})." if teknik else f"{ozet} (HTTP {kod})."
     if kod == 401:
-        return "Oturum süresi doldu veya anahtar geçersiz; lütfen yeniden giriş yap."
+        ozet = "Oturum süresi doldu veya anahtar geçersiz; lütfen yeniden giriş yap"
+        return f"{ozet} (HTTP {kod}: {teknik})." if teknik else f"{ozet} (HTTP {kod})."
     if kod == 400 and ayrinti and not ayrinti.isascii():
         return ayrinti
-    if ayrinti:
-        return f"Bulut hatası ({kod}): {ayrinti}"
+    if teknik:
+        return f"Bulut hatası ({kod}): {teknik}"
     return f"Bulut isteği başarısız oldu (HTTP {kod})."
 
 
@@ -643,10 +690,16 @@ class BulutIstemci:
         tam_url = f"{self.supabase_url}{yol}"
         basliklar = {
             "apikey": self.supabase_anon_key,
-            "Authorization": f"Bearer {token or self.supabase_anon_key}",
             "Accept": "application/json",
             "User-Agent": f"Heatmap/{__version__}",
         }
+        etkin_token = (token or "").strip()
+        if etkin_token:
+            basliklar["Authorization"] = f"Bearer {etkin_token}"
+        elif self.supabase_anon_key and not self.supabase_anon_key.startswith("sb_publishable_"):
+            # Eski JWT anon anahtarlarında Bearer gönderilebilir; `sb_publishable_...` JWT değildir,
+            # yalnızca `apikey` başlığında gönderilir ve Authorization'a yazılmaz.
+            basliklar["Authorization"] = f"Bearer {self.supabase_anon_key}"
         if ek_basliklar:
             basliklar.update(ek_basliklar)
 
@@ -671,10 +724,20 @@ class BulutIstemci:
                     hata.close()
                 except Exception:
                     pass
+            ayrisim = _supabase_hata_ayristir(hata_govde)
             mesaj = _supabase_hata_cevir(hata.code, hata_govde)
+            teknik = ayrisim["teknik_detay"]
+            yol_kisa = yol.split("?", 1)[0]
+            _gunluk.warning(
+                "Supabase HTTP %s (%s %s): %s",
+                hata.code,
+                yontem,
+                yol_kisa,
+                teknik or "(yanıt gövdesi boş)",
+            )
             if hata.code in (401, 403):
-                raise BulutYetkiHatasi(mesaj, durum_kodu=hata.code) from hata
-            raise BulutHatasi(mesaj, durum_kodu=hata.code) from hata
+                raise BulutYetkiHatasi(mesaj, durum_kodu=hata.code, teknik_detay=teknik) from hata
+            raise BulutHatasi(mesaj, durum_kodu=hata.code, teknik_detay=teknik) from hata
         except (urllib.error.URLError, TimeoutError, OSError) as hata:
             raise BulutHatasi("Bulut sunucusuna ulaşılamadı (internet bağlantını kontrol et).") from hata
         except json.JSONDecodeError as hata:
@@ -786,7 +849,7 @@ class BulutIstemci:
             with self._kilit:
                 self._oturum_yanitini_uygula(oturum_verisi)
                 self._son_hata = None
-            self._profil_getir_veya_olustur(temiz_kullanici, temiz_gorunen)
+            self._oturum_sonrasi_profil_hazirla(temiz_kullanici, temiz_gorunen)
             return {
                 "tamam": True,
                 "dogrulama_bekliyor": False,
@@ -819,15 +882,28 @@ class BulutIstemci:
             self._oturum_yanitini_uygula(yanit)
             self._son_hata = None
 
-        varsayilan_ad = re.sub(r"[^a-z0-9_]", "", temiz_eposta.split("@", 1)[0])[:24] or "kullanici"
-        if len(varsayilan_ad) < 3:
-            varsayilan_ad = f"kullanici_{self.kullanici_id()[:6]}"
-        self._profil_getir_veya_olustur(varsayilan_ad, varsayilan_ad)
+        varsayilan_ad = self._varsayilan_kullanici_adi(temiz_eposta, self.kullanici_id())
+        self._oturum_sonrasi_profil_hazirla(varsayilan_ad, varsayilan_ad)
         return {
             "tamam": True,
             "mesaj": "Bulut hesabına giriş yapıldı.",
             "durum": self.durum(),
         }
+
+    def _oturum_sonrasi_profil_hazirla(self, kullanici_adi: str, gorunen_ad: str) -> dict | None:
+        try:
+            return self._profil_getir_veya_olustur(kullanici_adi, gorunen_ad)
+        except BulutHatasi as hata:
+            with self._kilit:
+                self._son_hata = str(hata)
+            raise
+
+    @staticmethod
+    def _varsayilan_kullanici_adi(eposta: str, uid: str) -> str:
+        ad = re.sub(r"[^a-z0-9_]", "", (eposta or "").split("@", 1)[0].lower())[:24] or "kullanici"
+        if len(ad) < 3:
+            ad = f"kullanici_{uid.replace('-', '')[:6]}"
+        return ad
 
     def cikis_yap(self) -> dict:
         """Sunucu oturumunu sonlandırır ve yerel jeton dosyasını her durumda temizler."""
@@ -953,6 +1029,10 @@ class BulutIstemci:
         }
 
         try:
+            if self._profil is None:
+                varsayilan_ad = self._varsayilan_kullanici_adi(str(self._oturum.get("email") or ""), uid)
+                self._profil_getir_veya_olustur(varsayilan_ad, varsayilan_ad)
+
             self._yetkili_istek(
                 "POST",
                 "/rest/v1/daily_summaries?on_conflict=user_id,day",

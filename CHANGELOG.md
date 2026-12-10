@@ -13,6 +13,9 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 - **Süreli Odak Yarışları (Düello / Oda):**
   - `1 Saat`, `2 Saat`, `Bugün` veya `Bu Hafta` süre seçenekleriyle yeni yarış kurma, davet kodu (`ODAK-XXXXX`) paylaşma ve davet koduyla katılma (`GET/POST /api/sosyal/yarislar*`, `public.yarisa_katil`, `public.yarisi_sonuclandir`).
   - Yarış süresince katılımcıların yalnızca o zaman aralığındaki odak dakikalarının 1–2 dakikada bir (arka planda 75 sn) eşitlenmesi, canlı geri sayım ve skor tablosu; süre dolduğunda kazanan ve grup toplamını içeren kalıcı özet sonuç kartı.
+- **Bulut İzin & Hata Raporlama Düzeltmesi (`supabase/schema.sql`, `heatmap/bulut.py`):**
+  - `authenticated` rolü için 6 Supabase tablosuna, sequence'lara ve yardımcı RLS fonksiyonlarına eksik `GRANT` izinleri ile `competitions_okuma` için `creator_id = auth.uid()` kontrolü eklendi.
+  - `sb_publishable_...` anahtarıyla oturumsuz Auth isteklerinde `Authorization: Bearer` başlığı gönderimi düzeltildi, 401/403 yanıtlarındaki PostgREST `code`/`message`/`details`/`hint` ayrıntılarının gizlenmeden gösterilmesi ve eşitleme sırasında eksik profilin otomatik kurtarılması sağlandı.
 
 ## 0.8.0 (2026-12-07)
 

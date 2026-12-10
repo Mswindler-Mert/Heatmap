@@ -343,6 +343,157 @@ class BulutVeGizlilikTesti(unittest.TestCase):
             {"aktif_sekme": "ozet", "surum": "0.8.0"},
         )
 
+    def test_sb_publishable_ve_bearer_basliklari(self):
+        sahte = _SahteSupabase(baslangic_rolu="user")
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=sahte)
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")
+
+        # 1) Oturumsuz Auth isteğinde sb_publishable_ anahtarı Authorization: Bearer olarak gönderilmemeli
+        auth_istek = next(i for i in sahte.istekler if "/auth/v1/token" in i["url"])
+        self.assertEqual(auth_istek["basliklar"]["apikey"], ORNEK_ANON)
+        self.assertNotIn("authorization", auth_istek["basliklar"])
+
+        # 2) Oturumlu REST isteğinde hem apikey hem Authorization: Bearer <access_token> gönderilmeli
+        rest_istek = next(i for i in sahte.istekler if "/rest/v1/profiles" in i["url"])
+        self.assertEqual(rest_istek["basliklar"]["apikey"], ORNEK_ANON)
+        self.assertEqual(rest_istek["basliklar"]["authorization"], "Bearer erisim_jetonu_giris")
+
+        # 3) Eski JWT anon anahtarında Auth isteğinde Authorization: Bearer <anon_key> korunmalı
+        eski_jwt = "eyJhbGciOiJIUzI1NiJ9.eski.imza"
+        sahte2 = _SahteSupabase(baslangic_rolu="user")
+        istemci2 = BulutIstemci(ORNEK_URL, eski_jwt, self.kok / "oturum2.json", http_acici=sahte2)
+        istemci2.giris_yap("mert@ornek.com", "dogrusifre")
+        auth_istek2 = next(i for i in sahte2.istekler if "/auth/v1/token" in i["url"])
+        self.assertEqual(auth_istek2["basliklar"]["authorization"], f"Bearer {eski_jwt}")
+
+    def test_401_ve_403_postgrest_hata_detaylari_gizlenmez_ve_loglanir(self):
+        def hata_donduren_acici(kod: int, govde: dict):
+            def ac(istek, timeout=10):
+                raise urllib.error.HTTPError(
+                    istek.full_url,
+                    kod,
+                    "Error",
+                    {},
+                    io.BytesIO(json.dumps(govde).encode("utf-8")),
+                )
+            return ac
+
+        # 403 permission denied -> code, message, details ve hint kullanıcı mesajında + logda yer almalı
+        self.oturum_dosyasi.write_text(
+            json.dumps({
+                "supabase_url": ORNEK_URL,
+                "access_token": "gecerli_jeton",
+                "refresh_token": "yenileme",
+                "expires_at": 9_999_999_999.0,
+                "user_id": KULLANICI_UUID,
+                "email": "mert@ornek.com",
+            }),
+            encoding="utf-8",
+        )
+        istemci_403 = BulutIstemci(
+            ORNEK_URL,
+            ORNEK_ANON,
+            self.oturum_dosyasi,
+            http_acici=hata_donduren_acici(
+                403,
+                {
+                    "code": "42501",
+                    "message": "permission denied for table daily_summaries",
+                    "details": "role authenticated lacks INSERT",
+                    "hint": "Run GRANT on public.daily_summaries",
+                },
+            ),
+            saat_kaynagi=lambda: 1_000_000.0,
+        )
+        with self.assertLogs("heatmap.bulut", level="WARNING") as log_kaydi:
+            sonuc = istemci_403.gunluk_ozet_esitle(
+                {"day": "2026-12-10", "total_seconds": 60, "project_breakdown_json": {}, "streak_days": 1}
+            )
+        self.assertFalse(sonuc["tamam"])
+        self.assertIn("403", sonuc["hata"])
+        self.assertIn("42501", sonuc["hata"])
+        self.assertIn("permission denied for table daily_summaries", sonuc["hata"])
+        self.assertIn("role authenticated lacks INSERT", sonuc["hata"])
+        self.assertIn("Run GRANT on public.daily_summaries", sonuc["hata"])
+        self.assertTrue(any("42501" in satir and "permission denied" in satir for satir in log_kaydi.output))
+
+        # 401 PostgREST/Auth hatası da asıl kod ve mesajı göstermeli
+        istemci_401 = BulutIstemci(
+            ORNEK_URL,
+            ORNEK_ANON,
+            self.oturum_dosyasi,
+            http_acici=hata_donduren_acici(401, {"code": "PGRST301", "message": "JWT expired"}),
+            saat_kaynagi=lambda: 1_000_000.0,
+        )
+        with self.assertLogs("heatmap.bulut", level="WARNING"):
+            with self.assertRaises(BulutYetkiHatasi) as yakalanan:
+                istemci_401.profil_getir()
+        self.assertIn("401", str(yakalanan.exception))
+        self.assertIn("PGRST301", str(yakalanan.exception))
+        self.assertIn("JWT expired", str(yakalanan.exception))
+
+    def test_esitlemede_eksik_profil_otomatik_kurtarilir(self):
+        # Önce profil olmadan kaydedilmiş yarım bir oturum dosyası hazırla (@kullanici / kod: — durumu)
+        self.oturum_dosyasi.write_text(
+            json.dumps({
+                "supabase_url": ORNEK_URL,
+                "access_token": "erisim_jetonu_giris",
+                "refresh_token": "yenileme_jetonu_giris",
+                "expires_at": 9_999_999_999.0,
+                "user_id": KULLANICI_UUID,
+                "email": "mert@ornek.com",
+            }),
+            encoding="utf-8",
+        )
+        sahte = _SahteSupabase(baslangic_rolu="admin")
+        istemci = BulutIstemci(
+            ORNEK_URL,
+            ORNEK_ANON,
+            self.oturum_dosyasi,
+            http_acici=sahte,
+            saat_kaynagi=lambda: 1_000_000.0,
+        )
+        self.assertIsNone(istemci.durum()["profil"])
+        sonuc = istemci.gunluk_ozet_esitle(
+            {"day": "2026-12-10", "total_seconds": 1200, "project_breakdown_json": {}, "streak_days": 1}
+        )
+        self.assertTrue(sonuc["tamam"])
+        durum = istemci.durum()
+        self.assertEqual(durum["profil"]["username"], "mert_cs")
+        self.assertEqual(durum["profil"]["friend_code"], "HM-AB12CD")
+        self.assertEqual(durum["rol"], "admin")
+
+    def test_supabase_schema_grant_ve_rls_butunlugu(self):
+        sema = (Path(__file__).resolve().parent.parent / "supabase" / "schema.sql").read_text(encoding="utf-8")
+        self.assertIn("GRANT USAGE ON SCHEMA public TO anon, authenticated;", sema)
+        self.assertIn("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;", sema)
+        for tablo in (
+            "profiles",
+            "daily_summaries",
+            "feedback_items",
+            "friendships",
+            "competitions",
+            "competition_participants",
+        ):
+            self.assertIn(f"REVOKE ALL ON TABLE public.{tablo} FROM anon;", sema)
+            self.assertRegex(sema, rf"GRANT SELECT, INSERT, UPDATE(?:, DELETE)? ON TABLE public\.{tablo} TO authenticated;")
+        for fonk in (
+            "arkadas_kodu_uret(text)",
+            "kullanici_rolu()",
+            "admin_mi()",
+            "geri_bildirim_yetkili_mi()",
+            "arkadas_mi(uuid)",
+            "arkadas_baglantisi_var_mi(uuid)",
+            "ortak_yaris_var_mi(uuid)",
+            "yaris_uyesi_mi(uuid)",
+            "arkadas_istegi_gonder(text)",
+            "yarisa_katil(text)",
+            "yarisi_sonuclandir(uuid)",
+        ):
+            self.assertIn(f"GRANT EXECUTE ON FUNCTION public.{fonk} TO authenticated;", sema)
+        self.assertIn("creator_id = auth.uid()", sema.split("CREATE POLICY competitions_okuma", 1)[1].split(";", 1)[0])
+        self.assertIn("NOTIFY pgrst, 'reload schema';", sema)
+
 
 class BulutVeGuncelleyiciApiTesti(unittest.TestCase):
     def setUp(self):

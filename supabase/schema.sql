@@ -658,15 +658,48 @@ BEGIN
 END;
 $$;
 
+-- ============================================================================
+--  3) ROL İZİNLERİ (GRANT / REVOKE) VE ROW LEVEL SECURITY (RLS) POLİTİKALARI
+-- ============================================================================
+
+-- Şema ve sequence izinleri (`authenticated` + şema keşfi için `anon` USAGE)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
+-- Anonim kullanıcıların 6 tabloya doğrudan erişimini kapat; tüm erişim `authenticated` + RLS ile yönetilir
+REVOKE ALL ON TABLE public.profiles FROM anon;
+REVOKE ALL ON TABLE public.daily_summaries FROM anon;
+REVOKE ALL ON TABLE public.feedback_items FROM anon;
+REVOKE ALL ON TABLE public.friendships FROM anon;
+REVOKE ALL ON TABLE public.competitions FROM anon;
+REVOKE ALL ON TABLE public.competition_participants FROM anon;
+
+-- Authenticated rolü için 6 tablo izni (PostgREST 42501 / 403 hatasını önler; satır kontrolü RLS'dedir)
+GRANT SELECT, INSERT, UPDATE ON TABLE public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.daily_summaries TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.feedback_items TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.friendships TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.competitions TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.competition_participants TO authenticated;
+
+-- Yardımcı RLS ve Sosyal RPC fonksiyon çalıştırma izinleri
 GRANT EXECUTE ON FUNCTION public.arkadas_kodu_uret(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.kullanici_rolu() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_mi() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.geri_bildirim_yetkili_mi() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.arkadas_mi(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.arkadas_baglantisi_var_mi(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ortak_yaris_var_mi(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.yaris_uyesi_mi(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.arkadas_istegi_gonder(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.yarisa_katil(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.yarisi_sonuclandir(uuid) TO authenticated;
 
+REVOKE EXECUTE ON FUNCTION public.arkadas_istegi_gonder(text) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.yarisa_katil(text) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.yarisi_sonuclandir(uuid) FROM anon;
 
--- ============================================================================
---  3) ROW LEVEL SECURITY (RLS) POLİTİKALARI
--- ============================================================================
+-- Row Level Security (RLS) etkinleştirme
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.daily_summaries ENABLE ROW LEVEL SECURITY;
@@ -802,7 +835,8 @@ CREATE POLICY competitions_okuma ON public.competitions
     FOR SELECT
     TO authenticated
     USING (
-        public.yaris_uyesi_mi(id)
+        creator_id = auth.uid()
+        OR public.yaris_uyesi_mi(id)
         OR public.admin_mi()
     );
 
@@ -847,3 +881,6 @@ CREATE POLICY competition_participants_ayrilma ON public.competition_participant
     FOR DELETE
     TO authenticated
     USING (user_id = auth.uid() OR public.admin_mi());
+
+-- PostgREST şema ve yetki önbelleğini hemen yenile
+NOTIFY pgrst, 'reload schema';
