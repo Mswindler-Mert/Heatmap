@@ -128,7 +128,8 @@ Arayüzde şu bölümler vardır:
        Bronz halka ya da kalkan günü bu 7'lik bloğu keser; tam olmayan bir gün gelince sayaç sıfırdan
        başlar, ama daha önce kazandığın kalkanlar kalır. Takvim haftasına bağlı değildir. Son 365 gün
        sayılır.
-     - *Biriktirme:* aynı anda en fazla 2 kalkan hakkın olur.
+     - *Biriktirme:* aynı anda en fazla 2 kalkan hakkın olur; hakkın 2 iken kazandığın yeni kalkan
+       boşa gider.
      - *Kullanma:* en az 1 hakkın olmalı, dün hiçbir halka takılmamış olmalı ve **evvelsi gün**
        bir halka (tam, bronz ya da kalkan) bulunmalı. Yalnızca dün kapatılabilir; bugünün durumu
        önemli değildir.

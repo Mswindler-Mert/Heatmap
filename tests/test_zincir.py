@@ -90,6 +90,22 @@ class ZincirVeSaatlerTesti(unittest.TestCase):
         self.assertIsNone(d["kalkan_kullanilabilir_tarih"])
         self.assertEqual(d["zincir_uzunlugu"], 8)
 
+    def test_kalkan_hakki_en_fazla_iki_olur_ve_kullanilinca_duser(self):
+        # 28 gün üst üste tam halka (bugün - 29 .. bugün - 2) -> 4 kalkan kazanılır ama hak 2'yi aşamaz.
+        # Dün boş bırakıldı ki kalkan kullanılabilsin.
+        for fark in range(2, 30):
+            _ders_ekle(self.depo, self.bugun - timedelta(days=fark), 10, 0, 60)
+
+        dun = self.bugun - timedelta(days=1)
+        d = zincir_durumu(self.depo, hedef_sn=3600, kurtarma_sn=1800, otomatik_tak=False, bugun=self.bugun)
+        self.assertEqual(d["kalkan_hakki"], 2)
+
+        # Düne 1 kalkan tak -> hak 1'e düşmeli (hak 2 iken kazanılan fazla kalkanlar boşa gitmiş olmalı)
+        self.depo.zincir_halkasi_kaydet(dun, "kalkan")
+        d = zincir_durumu(self.depo, hedef_sn=3600, kurtarma_sn=1800, otomatik_tak=False, bugun=self.bugun)
+        self.assertEqual(d["kullanilan_kalkan"], 1)
+        self.assertEqual(d["kalkan_hakki"], 1)
+
     def test_kilometre_taslari(self):
         self.assertEqual(kilometre_tasi(0)["kod"], "zumrut")
         self.assertEqual(kilometre_tasi(7)["kod"], "turkuaz")

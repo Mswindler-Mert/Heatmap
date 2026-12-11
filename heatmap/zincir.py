@@ -85,20 +85,23 @@ def _gun_halkalari_hesapla(gunler: list[dict], kayitli: dict[str, str],
 def _kalkan_hesapla(gun_durumlari: list[dict]) -> tuple[int, int, int]:
     """(kalkan_hakki, kullanilan_kalkan, sonraki_kalkana_kalan) döndürür.
 
-    Üst üste her 7 'tam' halka 1 kalkan kazandırır; en fazla EN_FAZLA_KALKAN birikir.
+    Günler kronolojik sırayla gezilir. Üst üste her 7 'tam' halka 1 kalkan kazandırır;
+    hak hiçbir zaman EN_FAZLA_KALKAN'ı aşamaz (hak doluyken kazanılan kalkan boşa gider).
+    Kalkan günü hakkı 1 azaltır; tam olmayan her gün 7'lik tam halka bloğunu sıfırlar.
     """
-    kazanilan = 0
+    hak = 0
     blok = 0
+    kullanilan = 0
     for g in gun_durumlari:
         if g["tur"] == "tam":
             blok += 1
+            if blok % KALKAN_ICIN_TAM_GUN == 0:
+                hak = min(EN_FAZLA_KALKAN, hak + 1)
         else:
-            kazanilan += blok // KALKAN_ICIN_TAM_GUN
             blok = 0
-    kazanilan += blok // KALKAN_ICIN_TAM_GUN
-
-    kullanilan = sum(1 for g in gun_durumlari if g["tur"] == "kalkan")
-    hak = max(0, min(EN_FAZLA_KALKAN, kazanilan - kullanilan))
+            if g["tur"] == "kalkan":
+                kullanilan += 1
+                hak = max(0, hak - 1)
 
     # Mevcut tam halka bloğu (bugün henüz bitmediyse dünden geriye say)
     mevcut_tam = 0

@@ -2,6 +2,10 @@
 
 Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve arayüzün en altında görünür.
 
+## Yayınlanmamış
+
+- **Zinciri Kırma kalkan hakkı düzeltmesi (`heatmap/zincir.py`):** Kalkan hakkı artık günler kronolojik sırayla gezilerek hesaplanıyor; hak hiçbir zaman 2'yi aşmıyor ve hak 2 iken kazanılan kalkan boşa gidiyor. Önceden kazanılan kalkanlar sınırsız sayılıp yalnızca gösterilen hak 2'ye kırpıldığı için, örneğin 28 gün üst üste tam halkadan sonra bir kalkan kullanınca hak 1'e düşmüyor, 2 olarak kalıyordu.
+
 ## 0.9.0 (2026-12-07)
 
 - **Sosyal Sekmesi, Arkadaş Kodu & Canlı Çalışma Durumu:**
