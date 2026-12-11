@@ -263,8 +263,6 @@ class SeriOzetiVeManuelCalismaTestleri(unittest.TestCase):
         self.assertEqual(kapali["bu_ay"]["oran"], 0.0)
 
     def test_manuel_oturum_tum_hesaplara_dahil_ve_cakismaz(self):
-        from heatmap.depo import gun_araligi
-
         # Bilgisayar oturumu 10:00–11:00
         bas = datetime(2026, 11, 16, 10, 0).timestamp()
         oid = self.depo.oturum_baslat(Durum("ders", "Code.exe", "pencere", "", "Code.exe", ""), bas)
@@ -273,7 +271,7 @@ class SeriOzetiVeManuelCalismaTestleri(unittest.TestCase):
         # Aynı güne iki manuel oturum (çakışmadan yerleşir ve gün sınırını aşmaz)
         m1 = self.depo.manuel_oturum_ekle(self.bugun, 60, proje="Veri Yapıları", not_metni="Kütüphane defter")
         m2 = self.depo.manuel_oturum_ekle(self.bugun, 30, proje="Veri Yapıları", baslangic_saat="14:00")
-        gun_bas, gun_bit = gun_araligi(self.bugun)
+        gun_bas, gun_bit = self.depo.gun_araligi(self.bugun)
         for m in (m1, m2):
             self.assertEqual(m["kaynak"], "manuel")
             self.assertGreaterEqual(m["baslangic"], gun_bas)

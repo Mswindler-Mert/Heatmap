@@ -13,7 +13,7 @@ import csv
 import io
 from datetime import date, datetime
 
-from heatmap.depo import Depo, gun_araligi
+from heatmap.depo import Depo
 from heatmap.ozet import Adlandirici
 
 _BOM = "﻿"
@@ -44,8 +44,8 @@ def gunluk_csv(depo: Depo, ilk_gun: date, son_gun: date) -> str:
 def oturumlar_csv(depo: Depo, adlandirici: Adlandirici, ilk_gun: date, son_gun: date,
                   basliklar: bool = False) -> str:
     """Her oturum bir satır, eskiden yeniye. Uygulama/site okunabilir adıyla yazılır."""
-    bas, _ = gun_araligi(ilk_gun)
-    _, bit = gun_araligi(son_gun)
+    bas, _ = depo.gun_araligi(ilk_gun)
+    _, bit = depo.gun_araligi(son_gun)
     sutunlar = ["baslangic", "bitis", "sure_sn", "hukum", "duzeltildi", "uygulama", "site", "kaynak"]
     if basliklar:
         sutunlar.append("pencere_basligi")
@@ -90,8 +90,8 @@ def ozet_markdown(depo: Depo, adlandirici: Adlandirici, ilk_gun: date, son_gun: 
     GİZLİLİK: Pencere ve sekme başlıkları dahil edilmez; yalnızca okunabilir uygulama/site
     adları, ders/proje etiketleri ve günlük süreler yazılır.
     """
-    bas, _ = gun_araligi(ilk_gun)
-    _, bit = gun_araligi(son_gun)
+    bas, _ = depo.gun_araligi(ilk_gun)
+    _, bit = depo.gun_araligi(son_gun)
     gunluk = depo.gunluk_birlesik(ilk_gun, son_gun)
     toplam_sn = sum(g["ders_sn"] for g in gunluk)
     aktif_gun = sum(1 for g in gunluk if g["ders_sn"] > 0)

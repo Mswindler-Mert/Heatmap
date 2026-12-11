@@ -28,6 +28,7 @@ from heatmap.dedektorler.pencere import PencereDedektoru
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.guncelleyici import Guncelleyici
+from heatmap.gun import ayardan_oku as gun_ayardan_oku
 from heatmap.mini_sayac import MiniSayac
 from heatmap.motor import KararMotoru
 from heatmap.odak import OdakZamanlayici
@@ -188,7 +189,8 @@ def main() -> None:
             print(f"UYARI: otomatik başlatma kontrol edilemedi ({hata}).", flush=True)
 
     # --- Parçaları kur ---
-    depo = Depo(VERI_KLASORU / VERITABANI_ADI, yedek_klasoru=VERI_KLASORU / "yedek")
+    depo = Depo(VERI_KLASORU / VERITABANI_ADI, yedek_klasoru=VERI_KLASORU / "yedek",
+                gun_baslangici=gun_ayardan_oku(ayarlar))
     if depo.uygulanan_gocler:
         print(f"Veritabanı şeması güncellendi (taşımalar: {depo.uygulanan_gocler}); "
               f"öncesinin yedeği data/yedek/ içinde.", flush=True)
@@ -279,21 +281,22 @@ def main() -> None:
         if simdi_mono - son_gunluk_bildirim_kontrol["zaman"] >= 15.0:
             son_gunluk_bildirim_kontrol["zaman"] = simdi_mono
             simdi_dt = datetime.now()
+            bugun = depo.bugun()   # Mantıksal gün: gece 02:30'da gun_baslangici 04:00 ise dün
             hedef = gunluk_hedef_sn()
             z_ayar = calisan["ayarlar"].get("zincir", {})
             kurtarma = int(z_ayar.get("kurtarma_dk", 30) * 60)
             otomatik = bool(z_ayar.get("otomatik_tak", False))
-            z = zincir_durumu(depo, hedef, kurtarma, otomatik, simdi_dt.date(), gorunen_gun=1)
+            z = zincir_durumu(depo, hedef, kurtarma, otomatik, bugun, gorunen_gun=1)
             durum = takipci.durum()
             tamamlanan_blok = depo.son_tamamlanan_ders_blogu(
-                simdi_dt.date(),
+                bugun,
                 acik_oturum_id=durum.get("oturum_id"),
                 calisiyor=bool(durum.get("calisiyor")),
             )
             bildirimler.extend(bildirimci.kontrol_et(
                 simdi_dt, durum["bugun_ders_sn"], hedef,
                 z["zincir_uzunlugu"], calisan["ayarlar"],
-                tamamlanan_blok=tamamlanan_blok,
+                tamamlanan_blok=tamamlanan_blok, bugun=bugun,
             ))
         return bildirimler
 
@@ -318,6 +321,7 @@ def main() -> None:
             yeni_bulut.get("supabase_url", ""),
             yeni_bulut.get("supabase_anon_key", ""),
         )
+        depo.gun_baslangicini_ayarla(gun_ayardan_oku(yeni))  # Gün sınırı da yeniden başlatmadan değişir
         calisan["ayarlar"] = yeni
         print("Ayarlar arayüzden değişti ve uygulandı.", flush=True)
         for uyari in yeni.get(UYARILAR, []):

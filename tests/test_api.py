@@ -12,7 +12,7 @@ import os
 import tempfile
 import time
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
 from pathlib import Path
 
@@ -25,6 +25,7 @@ from heatmap.depo import Depo
 from heatmap.motor import Durum, KararMotoru
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
+from tests.yardimci import sabit_saat
 
 AYARLAR = {
     "genel": {"tarama_araligi_sn": 1},
@@ -39,20 +40,20 @@ GIZLI = "COKGIZLIBASLIK"
 class ApiTesti(unittest.TestCase):
     def setUp(self):
         self.klasor = tempfile.TemporaryDirectory()
-        self.depo = Depo(os.path.join(self.klasor.name, "api.db"))
+        self.depo = Depo(os.path.join(self.klasor.name, "api.db"), saat=sabit_saat())
         self.tarayici = TarayiciDedektoru()
         takipci = Takipci(AYARLAR, self.depo, [], KararMotoru(5, 15))
         app = uygulama_olustur(takipci, self.depo, AYARLAR, self.tarayici)
         # base_url önemli: sunucu yalnızca 127.0.0.1 / localhost adını kabul eder.
         self.istemci = TestClient(app, base_url="http://127.0.0.1")
-        self.bugun = date.today()
+        self.bugun = self.depo.bugun()   # Sabit saatten: gerçek saate bağlı değil
 
     def tearDown(self):
         self.istemci.close()
         self.klasor.cleanup()
 
     def oturum_ekle(self, uygulama, kaynak, baslik, dakika, alan_adi=""):
-        bas = datetime.combine(self.bugun, datetime.min.time()).timestamp() + 3600
+        bas = self.depo.gun_araligi(self.bugun)[0] + 3600
         oid = self.depo.oturum_baslat(Durum("ders", uygulama, kaynak, "", uygulama, baslik, alan_adi), bas)
         self.depo.oturum_bitisini_guncelle(oid, bas + dakika * 60)
         return oid

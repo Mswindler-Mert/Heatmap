@@ -191,7 +191,7 @@ dosyayı elle düzenle (tepsi menüsünde "Ayar dosyasını aç") ve Heatmap'i y
 | `[siteler]` | Site adı → sekme başlığında aranan kelimeler ve alan adları; tanınmayanlar "Diğer web" olur |
 | `[tarayici]` | Tarayıcı eklentisi modülü |
 | `[kategoriler]` | Kategori adı → içindeki uygulama/site adları (dökümde gruplama için) |
-| `[hedef]` | Günlük hedef (dakika); seri hesabında kullanılır |
+| `[hedef]` | Günlük hedef (dakika; seri hesabında kullanılır) ve `gun_baslangici`: günün başladığı saat (`"00:00"`-`"12:00"`, varsayılan `"00:00"`). Gece geç çalışıyorsan `"04:00"` yap: 04:00'ten önceki çalışma önceki günün sayılır. Bulut (arkadaş kıyası, yarışlar) herkes için takvim gece yarısını kullanır |
 | `[zincir]` | Zinciri Kırma: `otomatik_tak` (hedefe ulaşınca halkayı kendiliğinden tak) ve `kurtarma_dk` (bronz kurtarma halkası için en az dakika; `0` = kapalı) |
 | `[tahmin]` | Öğrenen tahmin: öneriler, otomatik karar (varsayılan kapalı), güven eşiği |
 | `[kart]` | Paylaşım kartının sol üstündeki yazı (`ust_metin`) |
@@ -209,7 +209,7 @@ Sunucu yalnızca `127.0.0.1` üzerinde dinler. Etkileşimli dokümantasyon:
 |---|---|
 | `GET /api/surum` | Çalışan sürüm |
 | `GET /api/ayarlar` · `POST /api/ayarlar` (`{"degisiklikler": {"hedef.gunluk_dk": 90}}`) | Düzenlenebilir ayarlar; kaydet ve yeniden başlatmadan uygula |
-| `GET /api/durum` | Şu an algılanan durum, sayaç, bugünkü toplam |
+| `GET /api/durum` | Şu an algılanan durum, sayaç, bugünkü toplam, `bugun` (gün sınırına göre bugünün tarihi) ve `gun_baslangici_dk` |
 | `GET /api/ozet/bugun` | Bugünkü ders süresi |
 | `GET /api/ozet/hafta` | Bu haftanın gün gün süreleri |
 | `GET /api/gunluk?baslangic=2026-11-01&bitis=2026-11-30` | Tarih aralığı için gün gün çalışma süresi + sağlık verisi (adım, egzersiz, uyku; yoksa `null`) |

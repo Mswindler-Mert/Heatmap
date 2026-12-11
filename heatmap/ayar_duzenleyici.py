@@ -15,16 +15,21 @@ from datetime import datetime
 from pathlib import Path
 
 from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
+from heatmap.gun import GUN_BASLANGICI_EN_GEC, gun_baslangici_coz, gun_baslangici_metni
 
 # Grup adı -> o gruptaki alanlar. Her alan:
 #   anahtar  : "bolum.ayar" (config.toml'daki yeri)
-#   tur      : tamsayi | metin | liste | secim | evet_hayir
+#   tur      : tamsayi | metin | liste | secim | evet_hayir | saat ("SS:DD")
 #   etiket   : arayüzde görünen ad;  aciklama: kısa yardım metni
 #   en_az / en_cok (tamsayi), en_uzun (metin), secenekler (secim: [(değer, görünen ad), ...])
 ALANLAR: list[dict] = [
     # --- Hedef ve süreler ---
     {"grup": "Hedef ve süreler", "anahtar": "hedef.gunluk_dk", "tur": "tamsayi", "etiket": "Günlük hedef",
      "birim": "dk", "en_az": 0, "en_cok": 1440, "aciklama": "Seri ve kartlardaki hedef. 0 = hedef yok."},
+    {"grup": "Hedef ve süreler", "anahtar": "hedef.gun_baslangici", "tur": "saat",
+     "etiket": "Günün başladığı saat", "en_az": "00:00", "en_cok": gun_baslangici_metni(GUN_BASLANGICI_EN_GEC),
+     "aciklama": "Gece geç saate kadar çalışıyorsan 04:00 yap: 04:00'ten önceki çalışma önceki günün sayılır. "
+                 "Geçmiş günler de yeni sınırla yeniden hesaplanır; oturumların silinmez."},
     {"grup": "Hedef ve süreler", "anahtar": "zincir.otomatik_tak", "tur": "evet_hayir",
      "etiket": "Zincir halkasını otomatik tak",
      "aciklama": "Kapalıyken hedefe ulaşınca halkayı sen sürükleyip (veya tıklayıp) zincire takarsın."},
@@ -239,6 +244,13 @@ def _tek_degeri_dogrula(alan: dict, deger):
         if len(deger) > alan["en_uzun"]:
             return None, f"En fazla {alan['en_uzun']} karakter."
         return deger, None
+    if tur == "saat":
+        if not isinstance(deger, str):
+            return None, "SS:DD biçiminde saat olmalı (örn. 04:00)."
+        try:
+            return gun_baslangici_metni(gun_baslangici_coz(deger)), None   # "4:00" -> "04:00"
+        except ValueError as hata:
+            return None, str(hata)
     if tur == "liste":
         if not isinstance(deger, list) or not all(isinstance(o, str) for o in deger):
             return None, "Metin listesi olmalı."

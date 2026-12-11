@@ -40,7 +40,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from heatmap.depo import Depo, gun_araligi
+from heatmap.depo import Depo
 from heatmap.ozet import GUN_ADLARI, Adlandirici, en_uzun_seri, seri_hesapla, seviye
 
 GENISLIK, YUKSEKLIK = 1080, 1920
@@ -268,13 +268,13 @@ def kart_verisi(depo: Depo, adlandirici: Adlandirici, hedef_sn: int, tur: str,
     """
     if tur not in KART_TURLERI:
         raise ValueError(f"Bilinmeyen kart türü: {tur}")
-    bugun = bugun or date.today()
+    bugun = bugun or depo.bugun()
     ilk, son = _araligi_belirle(tur, tarih)
     gecmis_son = min(son, bugun)  # Sayılabilecek son gün
 
     # Toplam süre ve alt liste dökümü (yalnızca okunabilir adlar / etiketler; pencere başlığı YOK)
-    bas, _ = gun_araligi(ilk)
-    _, bit = gun_araligi(max(ilk, gecmis_son))
+    bas, _ = depo.gun_araligi(ilk)
+    _, bit = depo.gun_araligi(max(ilk, gecmis_son))
     uygulama_dokum = depo.uygulama_dokumu(bas, bit, adlandirici.etiket) if ilk <= bugun else []
     toplam = sum(d["sure_sn"] for d in uygulama_dokum)
 

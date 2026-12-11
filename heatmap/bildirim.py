@@ -21,9 +21,15 @@ class BildirimYoneticisi:
 
     def kontrol_et(self, simdi: datetime, bugun_sn: int, hedef_sn: int,
                    zincir_uzunlugu: int, ayarlar: dict,
-                   tamamlanan_blok: dict | None = None) -> list[tuple[str, str]]:
-        """Gösterilmesi gereken (baslik, mesaj) bildirimlerinin listesini döndürür."""
-        bugun = simdi.date()
+                   tamamlanan_blok: dict | None = None,
+                   bugun: date | None = None) -> list[tuple[str, str]]:
+        """Gösterilmesi gereken (baslik, mesaj) bildirimlerinin listesini döndürür.
+
+        bugun: MANTIKSAL gün (gun_baslangici'na göre; bkz. heatmap/gun.py). Verilmezse takvim günü.
+        Hedef bildirimi ve akşam hatırlatması günde bir kez bu güne göre verilir. Hatırlatma saati ise
+        duvar saatidir (`simdi.hour`): gün sınırı 04:00 olsa da 22:00'de hatırlatır.
+        """
+        bugun = bugun or simdi.date()
 
         # Uygulama açıldığında hedef zaten tamamlanmışsa veya eski bir odak bloğu varsa tekrar bildirme.
         if self._ilk_kontrol:

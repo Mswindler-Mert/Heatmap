@@ -23,10 +23,12 @@ from heatmap.bulut import (
     yerel_arkadas_kodu_uret,
 )
 from heatmap.depo import Depo
+from heatmap.gun import takvim_gunu
 from heatmap.motor import Durum, KararMotoru
 from heatmap.sinyal import DERS, Dedektor, Sinyal
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
+from tests.yardimci import SABIT_SIMDI
 
 BASLIK = {"X-Heatmap": "1"}
 ORNEK_URL = "https://sosyaltest.supabase.co"
@@ -357,9 +359,9 @@ class SosyalVeYarisTesti(unittest.TestCase):
     def setUp(self):
         self.gecici = tempfile.TemporaryDirectory()
         self.kok = Path(self.gecici.name)
-        self.depo = Depo(self.kok / "sosyal.db")
-        self.bugun = date.today()
-        self.simdi = datetime.now(timezone.utc).timestamp()
+        self.simdi = SABIT_SIMDI   # Gerçek saate bakılmaz: test günün hangi saatinde çalışırsa çalışsın aynı
+        self.depo = Depo(self.kok / "sosyal.db", saat=lambda: self.simdi)
+        self.bugun = takvim_gunu(self.simdi)
         simdi_iso = datetime.fromtimestamp(self.simdi, tz=timezone.utc).isoformat(timespec="seconds")
         self.sahte = _SahteSosyalSupabase(simdi_iso=simdi_iso)
         self.bulut = BulutIstemci(
@@ -498,7 +500,7 @@ class SosyalVeYarisTesti(unittest.TestCase):
 
         ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": 120}, "bulut": {"senkron_araligi_dk": 5}}
         takipci = Takipci(ayarlar, self.depo, [_CanliDedektor()], KararMotoru(baslatma_sn=0, durdurma_sn=15))
-        senkron = BulutSenkronlayici(self.bulut, self.depo, takipci, lambda: ayarlar)
+        senkron = BulutSenkronlayici(self.bulut, self.depo, takipci, lambda: ayarlar, saat=lambda: self.simdi)
         self.assertEqual(senkron._aralik_sn(), 300.0)
 
         app = uygulama_olustur(takipci, self.depo, ayarlar, bulut_istemci=self.bulut, bulut_senkron=senkron)

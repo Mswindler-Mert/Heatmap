@@ -27,13 +27,15 @@ from heatmap.ayar_duzenleyici import (
 from heatmap.ayarlar import ORNEK_DOSYA, UYARILAR, ayarlari_yukle
 from heatmap.bulut import (
     BulutHatasi, BulutIstemci, BulutSenkronlayici, BulutYetkiHatasi,
-    canli_aktivite_metni, gecmis_gunluk_ozetleri_hazirla, gunluk_ozet_verisi_hazirla,
+    canli_aktivite_metni, canli_takvim_gunu_sn, gecmis_aralik, gecmis_gunluk_ozetleri_hazirla,
+    gunluk_ozet_verisi_hazirla,
     yaris_araligi_hesapla,
 )
 from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
-from heatmap.depo import Depo, gun_araligi
+from heatmap.depo import Depo
+from heatmap.gun import ayardan_oku as gun_ayardan_oku, takvim_gunu
 from heatmap.guncelleyici import Guncelleyici
 from heatmap.kart import kart_ciz, kart_verisi
 from heatmap.odak import OdakZamanlayici
@@ -383,6 +385,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         else:  # Testler: dosyadan oku, dedektörler aynı kalsın ama proje ve bulut ayarları yenilensin
             yeni = ayarlari_yukle(ORNEK_DOSYA, ayar_dosyasi)
             yeni_tarayici, yeni_kamera = ortam.tarayici, ortam.kamera
+            depo.gun_baslangicini_ayarla(gun_ayardan_oku(yeni))
             takipci.ayarlari_uygula(yeni, takipci.dedektorler)
             yeni_bulut = yeni.get("bulut", {})
             bulut.ayarlari_guncelle(
@@ -394,13 +397,13 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/ozet/bugun")
     def ozet_bugun():
-        bugun = date.today()
+        bugun = depo.bugun()
         return depo.gunluk_sureler(bugun, bugun)[0]
 
     @app.get("/api/ozet/hafta")
     def ozet_hafta():
         """Bu haftanın (Pazartesi-Pazar) gün gün ders süreleri."""
-        bugun = date.today()
+        bugun = depo.bugun()
         pazartesi = bugun - timedelta(days=bugun.weekday())
         gunler = depo.gunluk_birlesik(pazartesi, pazartesi + timedelta(days=6))
         for sira, gun in enumerate(gunler):
@@ -411,7 +414,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.get("/api/ozet/kiyaslama")
     def ozet_kiyaslama():
         """Geçen hafta ile bu haftanın toplam süre, en uzun odak bloğu ve en aktif proje kıyası."""
-        return haftalik_kiyaslama(depo, date.today())
+        return haftalik_kiyaslama(depo, depo.bugun())
 
     @app.get("/api/gunluk")
     def gunluk(baslangic: date, bitis: date):
@@ -429,7 +432,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.get("/api/saglik")
     def saglik_listesi(baslangic: date | None = None, bitis: date | None = None):
         """Kayıtlı sağlık verisi (varsayılan: bu hafta). Yalnızca kaydı olan günler döner."""
-        bugun = date.today()
+        bugun = depo.bugun()
         ilk = baslangic or bugun - timedelta(days=bugun.weekday())
         son = bitis or ilk + timedelta(days=6)
         if son < ilk:
@@ -439,7 +442,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.post("/api/saglik")
     def saglik_kaydet(kayit: SaglikKaydi):
         """Bir günün adım / egzersiz / uyku verisini elle kaydeder."""
-        if kayit.tarih > date.today():
+        if kayit.tarih > depo.bugun():
             raise HTTPException(400, "Gelecekteki bir gün için veri girilemez")
         if kayit.adim is None and kayit.egzersiz_dk is None and kayit.uyku_dk is None:
             raise HTTPException(400, "En az bir değer girilmeli")
@@ -460,12 +463,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         Tarih verilmezse bugün; iki tarih de dahildir.
         Örn: /api/dokum?baslangic=2026-11-16&bitis=2026-11-22&gruplama=proje
         """
-        ilk = baslangic or date.today()
+        ilk = baslangic or depo.bugun()
         son = bitis or ilk
         if son < ilk:
             raise HTTPException(400, "bitis, baslangic tarihinden önce olamaz")
-        bas, _ = gun_araligi(ilk)
-        _, bit = gun_araligi(son)
+        bas, _ = depo.gun_araligi(ilk)
+        _, bit = depo.gun_araligi(son)
         if gruplama == "proje":
             uygulamalar = depo.proje_dokumu(bas, bit)
         else:
@@ -505,8 +508,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         else:
             aktif_proje = d.get("proje") or d.get("aktif_manuel_proje") or ""
             proje_kaynagi = d.get("proje_kaynagi") or ("manuel" if d.get("aktif_manuel_proje") else "")
-        bugun = date.today()
-        bas, bit = gun_araligi(bugun)
+        bugun = depo.bugun()
+        bas, bit = depo.gun_araligi(bugun)
         dokum = depo.uygulama_dokumu(bas, bit, ortam.adlandirici.etiket)
         toplam = sum(u["sure_sn"] for u in dokum) or 1
         proje_dokum = [p for p in depo.proje_dokumu(bas, bit) if p["ad"] != "Etiketsiz"]
@@ -565,7 +568,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.get("/api/seri")
     def seri():
         """Günlük hedef, mevcut seri, en uzun seri ve bu ay hedeflenen/tamamlanan gün oranı."""
-        return seri_ozeti(depo, ortam.hedef_sn, date.today())
+        return seri_ozeti(depo, ortam.hedef_sn, depo.bugun())
 
     @app.get("/api/isi-haritasi")
     def isi_haritasi_ucu(bitis: date | None = None, hafta: int = 53):
@@ -575,7 +578,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """
         if not 1 <= hafta <= 106:
             raise HTTPException(400, "hafta 1 ile 106 arasında olmalı")
-        return isi_haritasi(depo, ortam.hedef_sn, bitis or date.today(), hafta)
+        return isi_haritasi(depo, ortam.hedef_sn, bitis or depo.bugun(), hafta)
 
     def _zincir_ayarlari() -> tuple[int, bool]:
         z = ortam.ayarlar.get("zincir", {})
@@ -585,12 +588,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def zincir_ucu():
         """Zinciri Kırma: son 14 günün halkaları, bekleyen halka, kalkan hakkı ve kilometre taşı."""
         kurtarma_sn, otomatik_tak = _zincir_ayarlari()
-        return zincir_durumu(depo, ortam.hedef_sn, kurtarma_sn, otomatik_tak, date.today())
+        return zincir_durumu(depo, ortam.hedef_sn, kurtarma_sn, otomatik_tak, depo.bugun())
 
     @app.post("/api/zincir/halka")
     def zincir_halka_tak(istek: ZincirHalkaIstegi):
         """Günlük hedefe (veya kurtarma/kalkan şartına) ulaşıldığında halkayı zincire takar."""
-        bugun = date.today()
+        bugun = depo.bugun()
         kurtarma_sn, otomatik_tak = _zincir_ayarlari()
         durum = zincir_durumu(depo, ortam.hedef_sn, kurtarma_sn, otomatik_tak, bugun)
         hata = halka_tak_dogrula(durum, istek.tarih, istek.tur, bugun)
@@ -604,14 +607,14 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """Son N günde çalışma süresinin günün 24 saatine (00..23) dağılımı."""
         if not 1 <= gun <= 365:
             raise HTTPException(400, "gun 1 ile 365 arasında olmalı")
-        return verimli_saatler(depo, date.today(), gun)
+        return verimli_saatler(depo, depo.bugun(), gun)
 
     @app.get("/api/saat-gun-matrisi")
     def saat_gun_matrisi_ucu(gun: int = 30):
         """Son N günde haftanın günleri (Pzt..Paz) × 2'şer saatlik dilimler odak yoğunluğu matrisi."""
         if not 1 <= gun <= 365:
             raise HTTPException(400, "gun 1 ile 365 arasında olmalı")
-        return saat_gun_matrisi(depo, date.today(), gun)
+        return saat_gun_matrisi(depo, depo.bugun(), gun)
 
     @app.get("/api/kart")
     def kart(tur: Literal["gunluk", "haftalik", "aylik", "yillik"] = "gunluk",
@@ -625,7 +628,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         `tema`: mevcut 5 temadan biri (gece, kagit, orman, karbon, gruvbox).
         Kartta pencere/sekme başlığı bulunmaz; yalnızca uygulama, site veya ders/proje adları (bkz. kart.py).
         """
-        bugun = date.today()
+        bugun = depo.bugun()
         tarih = tarih or bugun
         if tarih > bugun:
             raise HTTPException(400, "Gelecekteki bir gün için kart oluşturulamaz")
@@ -656,7 +659,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                         headers={"Content-Disposition": f'attachment; filename="{dosya_adi}"'})
 
     def _aktarma_araligi(baslangic: date | None, bitis: date | None) -> tuple[date, date]:
-        son = bitis or date.today()
+        son = bitis or depo.bugun()
         ilk = baslangic or son - timedelta(days=364)  # Varsayılan: son 365 gün
         if son < ilk:
             raise HTTPException(400, "bitis, baslangic tarihinden önce olamaz")
@@ -691,12 +694,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.get("/api/zaman-cizelgesi")
     def zaman_cizelgesi_ucu(tarih: date | None = None):
         """Günün saat saat şeridi: oturum parçaları (dakika cinsinden), hüküm ve okunabilir ad."""
-        return zaman_cizelgesi(depo, ortam.adlandirici, tarih or date.today())
+        return zaman_cizelgesi(depo, ortam.adlandirici, tarih or depo.bugun())
 
     @app.get("/api/oturumlar")
     def oturumlar(tarih: date | None = None):
         """Bir güne ait oturumlar (varsayılan: bugün), yeniden eskiye."""
-        bas, bit = gun_araligi(tarih or date.today())
+        bas, bit = depo.gun_araligi(tarih or depo.bugun())
         acik = takipci.durum().get("oturum_id")
         sonuc = []
         for o in depo.oturumlari_getir(bas, bit):
@@ -709,7 +712,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.post("/api/oturumlar/manuel")
     def manuel_oturum_ekle(istek: ManuelOturumIstegi):
         """Bilgisayar dışı (manuel) çalışma oturumunu veritabanına ekler."""
-        if istek.tarih > date.today():
+        if istek.tarih > depo.bugun():
             raise HTTPException(400, "Gelecekteki bir gün için manuel çalışma eklenemez")
         try:
             kayit = depo.manuel_oturum_ekle(
@@ -718,7 +721,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                 proje=istek.proje,
                 not_metni=istek.not_metni,
                 baslangic_saat=istek.baslangic_saat,
-                simdi=time.time(),
+                simdi=depo.simdi(),
             )
         except ValueError as hata:
             raise HTTPException(400, str(hata)) from hata
@@ -873,7 +876,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             "algilanan_proje": d.get("proje") or "",
             "proje_kaynagi": d.get("proje_kaynagi") or "",
             "etiketler": depo.proje_etiketleri(),
-            "hedefler": proje_hedef_ozeti(depo, date.today()),
+            "hedefler": proje_hedef_ozeti(depo, depo.bugun()),
         }
 
     @app.get("/api/proje")
@@ -894,7 +897,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.get("/api/proje/hedefler")
     def proje_hedefleri_getir():
         """Kayıtlı ders/proje etiketlerinin haftalık hedef ilerlemesi ve sınav/teslim geri sayımı."""
-        bugun = date.today()
+        bugun = depo.bugun()
         pazartesi = bugun - timedelta(days=bugun.weekday())
         return {
             "hafta_baslangic": pazartesi.isoformat(),
@@ -1122,8 +1125,9 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         if not bulut.giris_yapildi_mi():
             return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
         takip_durum = takipci.durum()
-        bugun = date.today()
-        canli_bugun = int(takip_durum.get("bugun_ders_sn", 0))
+        simdi = depo.simdi()
+        bugun = takvim_gunu(simdi)   # Bulutun ortak günü: takvim gece yarısı (yerel gun_baslangici'ndan bağımsız)
+        canli_bugun = canli_takvim_gunu_sn(depo, takipci, simdi)
         if tam_gecmis:
             try:
                 gecmis = gecmis_gunluk_ozetleri_hazirla(
@@ -1132,7 +1136,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                     bugun=bugun,
                     canli_bugun_sn=canli_bugun,
                 )
-                bulut.gecmis_ozetleri_esitle(gecmis)
+                bulut.gecmis_ozetleri_esitle(gecmis, aralik=gecmis_aralik(bugun))
             except BulutHatasi:
                 pass
         ozet = gunluk_ozet_verisi_hazirla(
@@ -1253,7 +1257,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     #  Sosyal: Arkadaşlar, Profil Isı Haritası ve Süreli Odak Yarışları
     # ------------------------------------------------------------------
     def _yaris_aralik_hesapla(bas_epoch: float, bit_epoch: float) -> tuple[int, int]:
-        return takipci.aralik_ders_ozeti(bas_epoch, bit_epoch, simdi=time.time())
+        return takipci.aralik_ders_ozeti(bas_epoch, bit_epoch, simdi=depo.simdi())
 
     @app.get("/api/sosyal/arkadaslar")
     def sosyal_arkadas_listesi():
@@ -1291,7 +1295,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def sosyal_arkadas_profili(arkadas_id: str):
         """Arkadaşın yıllık ısı haritası, mevcut/en uzun serisi ve haftalık Sen vs Arkadaşın kıyası."""
         try:
-            canli_bugun = int(takipci.durum().get("bugun_ders_sn", 0))
+            canli_bugun = canli_takvim_gunu_sn(depo, takipci, depo.simdi())  # Bulutla aynı takvim günü
             return bulut.arkadas_profil_detayi(
                 arkadas_id=arkadas_id,
                 yerel_depo=depo,
@@ -1316,7 +1320,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def sosyal_yaris_kur(istek: YarisKurIstegi):
         """Yeni bir süreli odak yarışı (1 saat / 2 saat / Bugün / Bu Hafta) kurar."""
         try:
-            simdi_epoch = time.time()
+            simdi_epoch = depo.simdi()
             bas_dt, bit_dt = yaris_araligi_hesapla(istek.sure_secimi, simdi_epoch)
             etkin_bit = min(bit_dt.timestamp(), simdi_epoch)
             odak_sn, oturum_sayisi = (

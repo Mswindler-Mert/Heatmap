@@ -14,6 +14,7 @@ basit ve güvenli olanı: takip döngüsü ile web sunucusu ayrı thread'lerde
 çalıştığı için ortak bir bağlantıyı paylaşmak sorun çıkarabilirdi.
 """
 
+import copy
 import re
 import sqlite3
 import threading
@@ -22,6 +23,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 
+from heatmap import gun as gun_modulu
 from heatmap.motor import Durum
 from heatmap.proje import ETIKETSIZ_PROJE, proje_temizle
 from heatmap.sema import semayi_guncelle
@@ -32,13 +34,6 @@ from heatmap.sinyal import BELIRSIZ, DERS
 
 # Geçerli hüküm: düzeltme varsa o, yoksa programın kararı.
 _ETKIN_HUKUM = "COALESCE(duzeltme, hukum)"
-
-
-def gun_araligi(gun: date) -> tuple[float, float]:
-    """Bir günün başlangıç ve bitiş anını (yerel saatle) epoch saniyesi olarak verir."""
-    baslangic = datetime.combine(gun, datetime.min.time())
-    bitis = baslangic + timedelta(days=1)
-    return baslangic.timestamp(), bitis.timestamp()
 
 
 def _bos_aralik_bul(mesgul: list[tuple[float, float]], sinir_bas: float, sinir_bit: float,
@@ -76,14 +71,60 @@ def _bos_aralik_bul(mesgul: list[tuple[float, float]], sinir_bas: float, sinir_b
 
 
 class Depo:
-    def __init__(self, yol: Path | str, yedek_klasoru: Path | None = None):
+    def __init__(self, yol: Path | str, yedek_klasoru: Path | None = None,
+                 gun_baslangici: "str | dt_time" = gun_modulu.GUN_BASLANGICI_VARSAYILAN,
+                 saat=time.time):
         """yol: veritabanı dosyası. yedek_klasoru: şema taşıması gerekirse önce yedeğin
-        alınacağı klasör (program data/yedek verir; testler genelde vermez)."""
+        alınacağı klasör (program data/yedek verir; testler genelde vermez).
+
+        gun_baslangici: "bir gün"ün başladığı saat (örn. "04:00"; bkz. heatmap/gun.py).
+        saat: şu anki zamanı (epoch saniyesi) veren işlev; yalnızca `bugun()` kullanır.
+              Testler sabit bir saat vererek günün hangi saatinde çalışırsa çalışsın aynı sonucu alır."""
         self.yol = str(yol)
+        self._gun_baslangici = gun_modulu.gun_baslangici_coz(gun_baslangici)
+        self._saat = saat
         self._kural_kilidi = threading.Lock()
         self._kural_onbellegi: list[dict] | None = None
         # Dosya yoksa oluşturur, eskiyse sürüm sürüm günceller (bkz. heatmap/sema.py).
         self.uygulanan_gocler = semayi_guncelle(self.yol, yedek_klasoru)
+
+    # ------------------------------------------------------------------
+    #  Gün sınırı (tek tanım: heatmap/gun.py; burası yalnızca ayarı tutar)
+    # ------------------------------------------------------------------
+    @property
+    def gun_baslangici(self) -> dt_time:
+        return self._gun_baslangici
+
+    @property
+    def gun_baslangici_dk(self) -> int:
+        """Gün sınırı, gece yarısından itibaren dakika (04:00 -> 240)."""
+        return gun_modulu.gun_baslangici_dk(self._gun_baslangici)
+
+    def gun_baslangicini_ayarla(self, deger: "str | dt_time") -> None:
+        """Ayarlar arayüzden değişince çağrılır (yeniden başlatma gerekmez). Geçersizse ValueError."""
+        self._gun_baslangici = gun_modulu.gun_baslangici_coz(deger)
+
+    def gun_baslangiciyla(self, deger: "str | dt_time") -> "Depo":
+        """Aynı veritabanını başka bir gün sınırıyla gören bir görünüm döndürür (şemayı yeniden denetlemez).
+
+        Bulut özetleri herkes için takvim gece yarısına göre hesaplandığından (bkz. gun.takvim_gunu)
+        yerel ekranlar 04:00 kullansa bile buluta giden sayılar bununla üretilir.
+        """
+        gorunum = copy.copy(self)
+        gorunum._gun_baslangici = gun_modulu.gun_baslangici_coz(deger)
+        return gorunum
+
+    def gun_araligi(self, gun: date) -> tuple[float, float]:
+        """Bir günün [başlangıç, bitiş) anını (yerel saatle) epoch saniyesi olarak verir."""
+        return gun_modulu.gun_araligi(gun, self._gun_baslangici)
+
+    def simdi(self) -> float:
+        """Şu anki zaman (epoch). Testler `saat=` ile sabit bir saat vererek gerçek saatten bağımsız çalışır."""
+        return self._saat()
+
+    def bugun(self) -> date:
+        """Şu anın ait olduğu gün (gece 02:30'da gun_baslangici 04:00 ise dünün tarihi)."""
+        return gun_modulu.bugunun_gunu(self._saat(), self._gun_baslangici)
 
     @contextmanager
     def _baglan(self):
@@ -130,7 +171,7 @@ class Depo:
         if not 1 <= sure_dk <= 1440:
             raise ValueError("Süre 1 ile 1440 dakika arasında olmalı.")
         sure_sn = float(sure_dk * 60)
-        gun_bas, gun_bit = gun_araligi(gun)
+        gun_bas, gun_bit = self.gun_araligi(gun)
         if sure_sn > gun_bit - gun_bas:
             raise ValueError("Seçilen süre bu günün toplam uzunluğunu aşıyor.")
 
@@ -140,7 +181,8 @@ class Depo:
             if not eslesme:
                 raise ValueError("Başlangıç saati SS:DD biçiminde olmalı (örn. 14:30).")
             saat, dakika = int(eslesme.group(1)), int(eslesme.group(2))
-            bas = datetime.combine(gun, dt_time(saat, dakika)).timestamp()
+            # Gün sınırından önceki saatler (örn. 04:00 sınırında 02:30) günün ertesi takvim gününe düşer.
+            bas = gun_modulu.duvar_saati_zamani(gun, saat, dakika, self._gun_baslangici)
             bit = bas + sure_sn
             if bas < gun_bas or bit > gun_bit:
                 raise ValueError("Başlangıç saati ve süre seçilen günün dışına taşıyor.")
@@ -153,7 +195,7 @@ class Depo:
             if simdi is not None and gun_bas < simdi < gun_bit:
                 secilen = _bos_aralik_bul(mevcut, gun_bas, simdi, sure_sn, sondan=True)
             if secilen is None:
-                sabah_bas = min(gun_bit, gun_bas + 9 * 3600)
+                sabah_bas = min(gun_bit, gun_modulu.duvar_saati_zamani(gun, 9, 0, self._gun_baslangici))
                 secilen = _bos_aralik_bul(mevcut, sabah_bas, gun_bit, sure_sn, sondan=False)
             if secilen is None:
                 secilen = _bos_aralik_bul(mevcut, gun_bas, gun_bit, sure_sn, sondan=False)
@@ -292,8 +334,8 @@ class Depo:
 
     def gunluk_proje_sureleri(self, ilk_gun: date, son_gun: date) -> dict[str, dict[str, int]]:
         """İki tarih arasındaki her gün için ders/proje süre dağılımını tek sorguda döndürür."""
-        aralik_bas, _ = gun_araligi(ilk_gun)
-        _, aralik_bit = gun_araligi(son_gun)
+        aralik_bas, _ = self.gun_araligi(ilk_gun)
+        _, aralik_bit = self.gun_araligi(son_gun)
         with self._baglan() as vt:
             satirlar = vt.execute(
                 f"SELECT proje, baslangic, bitis FROM oturumlar"
@@ -306,14 +348,9 @@ class Depo:
             ad = (satir["proje"] or ETIKETSIZ_PROJE)[:80]
             bas = max(satir["baslangic"], aralik_bas)
             bit = min(satir["bitis"], aralik_bit)
-            gun = datetime.fromtimestamp(bas).date()
-            while bas < bit:
-                _, gun_sonu = gun_araligi(gun)
-                parca_sonu = min(bit, gun_sonu)
+            for gun, parca_bas, parca_sonu in gun_modulu.gunlere_bol(bas, bit, self._gun_baslangici):
                 gun_sozluk = ham.setdefault(gun, {})
-                gun_sozluk[ad] = gun_sozluk.get(ad, 0.0) + (parca_sonu - bas)
-                bas = parca_sonu
-                gun += timedelta(days=1)
+                gun_sozluk[ad] = gun_sozluk.get(ad, 0.0) + (parca_sonu - parca_bas)
 
         sonuc: dict[str, dict[str, int]] = {}
         for gun, projeler in ham.items():
@@ -473,8 +510,8 @@ class Depo:
         Bildirim kontrolü için kullanılır: `manuel` kaynaklı oturumları kapsamaz ve
         hâlâ devam eden açık oturum bloğunu tamamlanmış saymaz.
         """
-        baslangic, _ = gun_araligi(gun - timedelta(days=1))
-        _, bitis = gun_araligi(gun)
+        baslangic, _ = self.gun_araligi(gun - timedelta(days=1))
+        _, bitis = self.gun_araligi(gun)
         with self._baglan() as vt:
             satirlar = vt.execute(
                 f"SELECT id, baslangic, bitis FROM oturumlar"
@@ -519,8 +556,8 @@ class Depo:
         Isı haritası bir yılı (365 gün) tek seferde istediği için gün başına
         ayrı sorgu atmak yerine böyle yapıyoruz.
         """
-        aralik_bas, _ = gun_araligi(ilk_gun)
-        _, aralik_bit = gun_araligi(son_gun)
+        aralik_bas, _ = self.gun_araligi(ilk_gun)
+        _, aralik_bit = self.gun_araligi(son_gun)
         with self._baglan() as vt:
             satirlar = vt.execute(
                 f"SELECT baslangic, bitis FROM oturumlar"
@@ -532,13 +569,8 @@ class Depo:
         for satir in satirlar:
             bas = max(satir["baslangic"], aralik_bas)
             bit = min(satir["bitis"], aralik_bit)
-            gun = datetime.fromtimestamp(bas).date()
-            while bas < bit:
-                _, gun_sonu = gun_araligi(gun)
-                parca_sonu = min(bit, gun_sonu)
-                gunluk[gun] = gunluk.get(gun, 0.0) + (parca_sonu - bas)
-                bas = parca_sonu
-                gun += timedelta(days=1)
+            for gun, parca_bas, parca_sonu in gun_modulu.gunlere_bol(bas, bit, self._gun_baslangici):
+                gunluk[gun] = gunluk.get(gun, 0.0) + (parca_sonu - parca_bas)
 
         sonuc = []
         gun = ilk_gun
@@ -548,9 +580,13 @@ class Depo:
         return sonuc
 
     def _saatlik_matris_ham(self, ilk_gun: date, son_gun: date) -> list[list[float]]:
-        """İki tarih arasındaki ders süresini gün (0=Pzt..6=Paz) × saat (0..23) ham saniye olarak böler."""
-        aralik_bas, _ = gun_araligi(ilk_gun)
-        _, aralik_bit = gun_araligi(son_gun)
+        """İki tarih arasındaki ders süresini gün (0=Pzt..6=Paz) × saat (0..23) ham saniye olarak böler.
+
+        Satır MANTIKSAL günden (gun_baslangici'na göre), sütun duvar saatinden gelir: gün sınırı 04:00 iken
+        Cuma gecesi 01:00'deki çalışma "Cuma" satırının "01" sütununa yazılır.
+        """
+        aralik_bas, _ = self.gun_araligi(ilk_gun)
+        _, aralik_bit = self.gun_araligi(son_gun)
         with self._baglan() as vt:
             satirlar = vt.execute(
                 f"SELECT baslangic, bitis FROM oturumlar"
@@ -564,9 +600,12 @@ class Depo:
             bit = min(satir["bitis"], aralik_bit)
             while bas < bit:
                 dt = datetime.fromtimestamp(bas)
+                mantiksal_gun = gun_modulu.gun_anahtari(dt, self._gun_baslangici)
                 sonraki_saat = (dt.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)).timestamp()
-                parca_sonu = min(bit, sonraki_saat)
-                matris[dt.weekday()][dt.hour] += parca_sonu - bas
+                # Gün sınırı saatin ortasına denk gelebilir (örn. 04:30); parça sınırı geçmesin.
+                _, gun_sonu = self.gun_araligi(mantiksal_gun)
+                parca_sonu = min(bit, sonraki_saat, gun_sonu)
+                matris[mantiksal_gun.weekday()][dt.hour] += parca_sonu - bas
                 bas = parca_sonu
         return matris
 

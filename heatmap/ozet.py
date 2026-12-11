@@ -100,9 +100,7 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
     Her parça: başlangıç/bitiş (günün başından itibaren dakika), geçerli hüküm, okunabilir ad.
     GİZLİLİK: pencere/sekme başlığı DÖNMEZ; yalnızca uygulama/site adı.
     """
-    from heatmap.depo import gun_araligi  # döngüsel içe aktarmayı önlemek için burada
-
-    gun_bas, gun_bit = gun_araligi(gun)
+    gun_bas, gun_bit = depo.gun_araligi(gun)
     parcalar = []
     toplamlar = {"ders": 0.0, "ders_degil": 0.0, "belirsiz": 0.0}
     for o in reversed(depo.oturumlari_getir(gun_bas, gun_bit)):  # eskiden yeniye
@@ -129,6 +127,8 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
         toplamlar[hukum] = toplamlar.get(hukum, 0.0) + (bit - bas)
     return {
         "tarih": gun.isoformat(),
+        # Şeridin 0. dakikası günün başıdır; eksen etiketleri (dk + gun_baslangici_dk) % 1440 ile yazılır.
+        "gun_baslangici_dk": depo.gun_baslangici_dk,
         "parcalar": parcalar,
         "toplam_sn": {k: round(v) for k, v in toplamlar.items()},
     }
@@ -377,12 +377,10 @@ def saat_gun_matrisi(depo, bugun: date, gun_sayisi: int = 30) -> dict:
 
 def proje_hedef_ozeti(depo, bugun: date) -> list[dict]:
     """Kayıtlı ders/proje etiketlerinin haftalık hedef ilerlemesi ve sınav/teslim geri sayımı."""
-    from heatmap.depo import gun_araligi
-
     pazartesi = bugun - timedelta(days=bugun.weekday())
     pazar = pazartesi + timedelta(days=6)
-    bas, _ = gun_araligi(pazartesi)
-    _, bit = gun_araligi(pazar)
+    bas, _ = depo.gun_araligi(pazartesi)
+    _, bit = depo.gun_araligi(pazar)
 
     haftalik_sureler: dict[str, int] = {}
     for kayit in depo.proje_dokumu(bas, bit):
@@ -415,10 +413,8 @@ def proje_hedef_ozeti(depo, bugun: date) -> list[dict]:
 
 
 def _tek_hafta_ozeti(depo, ilk_gun: date, son_gun: date) -> dict:
-    from heatmap.depo import gun_araligi
-
-    bas, _ = gun_araligi(ilk_gun)
-    _, bit = gun_araligi(son_gun)
+    bas, _ = depo.gun_araligi(ilk_gun)
+    _, bit = depo.gun_araligi(son_gun)
     toplam_sn = round(depo.ders_suresi(bas, bit))
     en_uzun_blok_sn = depo.en_uzun_ders_blogu(bas, bit)
     projeler = [p for p in depo.proje_dokumu(bas, bit) if p["ad"] != ETIKETSIZ_PROJE and p["sure_sn"] > 0]

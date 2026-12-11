@@ -11,9 +11,9 @@ Arka planda (ayrı bir thread'de) saniyede bir şunları yapar:
 from dataclasses import replace
 import threading
 import time
-from datetime import date, datetime
+from datetime import datetime
 
-from heatmap.depo import Depo, gun_araligi
+from heatmap.depo import Depo
 from heatmap.motor import Durum, KararMotoru, anlik_karar
 from heatmap.proje import proje_ayristir, proje_kurali_eslestir, proje_temizle
 from heatmap.sinyal import DERS, DEVAM, FIKRIM_YOK, Dedektor, Sinyal
@@ -268,9 +268,13 @@ class Takipci:
             duraklatildi = self.duraklatildi
             aktif_manuel = self._aktif_proje
 
-        bas, bit = gun_araligi(date.today())
+        bugun_gunu = self.depo.bugun()
+        bas, bit = self.depo.gun_araligi(bugun_gunu)
         bugun = self.depo.ders_suresi(bas, bit) + yazilmamis
         return {
+            # Arayüz "bugün"ü tarayıcı saatinden değil buradan alır (gun_baslangici'na göre mantıksal gün).
+            "bugun": bugun_gunu.isoformat(),
+            "gun_baslangici_dk": self.depo.gun_baslangici_dk,
             "duraklatildi": duraklatildi,
             "calisiyor": calisiyor,          # Sayaç şu an ilerliyor mu?
             "bugun_ders_sn": round(bugun),

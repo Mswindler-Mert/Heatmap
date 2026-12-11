@@ -5,7 +5,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from heatmap.depo import Depo, gun_araligi
+from heatmap.depo import Depo
 from heatmap.motor import Durum
 from heatmap.ozet import verimli_saatler
 from heatmap.sinyal import DERS
@@ -42,7 +42,7 @@ class ZincirVeSaatlerTesti(unittest.TestCase):
         self.assertIsNone(halka_tak_dogrula(d, self.bugun, "tam", self.bugun))
 
         # Kullanıcı halkayı takar -> zincir 1 olur
-        self.depo.zincir_halkasi_kaydet(self.bugun, "tam", zaman=gun_araligi(self.bugun)[0] + 100)
+        self.depo.zincir_halkasi_kaydet(self.bugun, "tam", zaman=self.depo.gun_araligi(self.bugun)[0] + 100)
         d = zincir_durumu(self.depo, hedef_sn=3600, kurtarma_sn=1800, otomatik_tak=False, bugun=self.bugun)
         self.assertIsNone(d["bekleyen_halka"])
         self.assertEqual(d["zincir_uzunlugu"], 1)

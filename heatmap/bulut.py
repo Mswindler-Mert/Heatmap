@@ -25,7 +25,8 @@ import urllib.parse
 import urllib.request
 
 from heatmap import __version__
-from heatmap.depo import Depo, gun_araligi
+from heatmap.depo import Depo
+from heatmap.gun import takvim_gunu
 from heatmap.ozet import GUN_ADLARI, seri_ozeti, seviye
 from heatmap.proje import proje_temizle
 
@@ -50,6 +51,30 @@ TOKEN_YENILEME_PAYI_SN = 60
 EN_SIK_OTURUM_SENKRON_SN = 20.0
 YARIS_AKTIF_SENKRON_SN = 75.0
 CANLI_GORULME_TAZELIK_SN = 600.0
+GECMIS_GUN_SAYISI = 371   # Girişte buluta yeniden yazılan geçmiş (≈ 53 hafta)
+
+
+# --- Bulutun ortak gün tanımı ---------------------------------------------------------
+# Arkadaşların gun_baslangici ayarı farklı olabilir. Buluta giden günlük özetler ve arkadaş
+# kıyasları bu yüzden HERKES İÇİN takvim gece yarısına (00:00) göre hesaplanır; yerel ekranlar
+# ise kullanıcının kendi gün sınırını kullanır. Yarış "Bugün"/"Bu hafta" pencereleri de aynı
+# nedenle takvim günüdür (bkz. yaris_araligi_hesapla).
+def takvim_depo(depo: Depo) -> Depo:
+    """Aynı veritabanının gün sınırı 00:00 olan görünümü (bulut hesapları bununla yapılır)."""
+    return depo.gun_baslangiciyla("00:00")
+
+
+def canli_takvim_gunu_sn(depo: Depo, takipci, simdi: float) -> int:
+    """Takvim gününün (00:00-24:00) çalışma süresi; takipçinin henüz yazılmamış canlı saniyeleri dahil."""
+    bas, bit = takvim_depo(depo).gun_araligi(takvim_gunu(simdi))
+    if hasattr(takipci, "aralik_ders_ozeti"):
+        return int(takipci.aralik_ders_ozeti(bas, bit)[0])
+    return round(depo.ders_suresi(bas, bit))
+
+
+def gecmis_aralik(bugun: date, gun_sayisi: int = GECMIS_GUN_SAYISI) -> tuple[date, date]:
+    """Geçmiş yüklemesinin kapsadığı [ilk gün, son gün]."""
+    return bugun - timedelta(days=max(1, gun_sayisi - 1)), bugun
 
 
 class BulutHatasi(Exception):
@@ -140,8 +165,12 @@ def gunluk_ozet_verisi_hazirla(
     gun: date,
     canli_toplam_sn: int | None = None,
 ) -> dict:
-    """`daily_summaries` tablosuna gönderilecek başlıksız ve URL'siz günlük özeti üretir."""
-    bas, bit = gun_araligi(gun)
+    """`daily_summaries` tablosuna gönderilecek başlıksız ve URL'siz günlük özeti üretir.
+
+    `gun` takvim günüdür: hesap, yerel gun_baslangici ayarından bağımsız 00:00-24:00 ile yapılır.
+    """
+    depo = takvim_depo(depo)
+    bas, bit = depo.gun_araligi(gun)
     kayitli_sn = round(depo.ders_suresi(bas, bit))
     toplam_sn = max(kayitli_sn, int(canli_toplam_sn or 0))
     toplam_sn = min(86_400, max(0, toplam_sn))
@@ -201,7 +230,7 @@ def gecmis_gunluk_ozetleri_hazirla(
     depo: Depo,
     hedef_sn: int,
     bugun: date,
-    gun_sayisi: int = 371,
+    gun_sayisi: int = GECMIS_GUN_SAYISI,
     canli_bugun_sn: int | None = None,
 ) -> list[dict]:
     """Son ~1 yıldaki aktif günlerin başlıksız/URL'siz günlük özetlerini tek seferde hazırlar.
@@ -209,7 +238,8 @@ def gecmis_gunluk_ozetleri_hazirla(
     Yeni giriş yapıldığında veya elle eşitleme istendiğinde çalışır; böylece arkadaş profilindeki
     53 haftalık ısı haritası, seri ve haftalık kıyaslama geçmiş verilerle hemen dolar.
     """
-    ilk_gun = bugun - timedelta(days=max(1, gun_sayisi - 1))
+    depo = takvim_depo(depo)   # Bulut herkes için takvim gününe göre hesaplar
+    ilk_gun, _ = gecmis_aralik(bugun, gun_sayisi)
     gunluk = depo.gunluk_sureler(ilk_gun, bugun)
     proje_harita = depo.gunluk_proje_sureleri(ilk_gun, bugun)
 
@@ -377,9 +407,9 @@ def arkadas_isi_ve_kiyaslama_hesapla(
     en_uzun_seri = max(kayitli_en_uzun_seri, mevcut_seri, hesaplanan_en_uzun)
 
     # Bu hafta: Sen vs Arkadaşın (Pazartesi..Pazar)
-    sen_hafta_kayitlar = {
+    sen_hafta_kayitlar = {   # Arkadaşla aynı tanım: takvim günü (yerel gun_baslangici'ndan bağımsız)
         s["tarih"]: int(s["ders_sn"])
-        for s in yerel_depo.gunluk_sureler(bu_pazartesi, son_gun)
+        for s in takvim_depo(yerel_depo).gunluk_sureler(bu_pazartesi, son_gun)
     }
     bugun_iso = bugun.isoformat()
     if canli_bugun_sn > 0:
@@ -444,7 +474,11 @@ def arkadas_isi_ve_kiyaslama_hesapla(
 
 
 def yaris_araligi_hesapla(sure_secimi: str, simdi_epoch: float) -> tuple[datetime, datetime]:
-    """Seçilen yarış kipine ('1h', '2h', 'today', 'week') göre UTC başlangıç ve bitiş zamanını üretir."""
+    """Seçilen yarış kipine ('1h', '2h', 'today', 'week') göre UTC başlangıç ve bitiş zamanını üretir.
+
+    'today' ve 'week' BİLEREK takvim gece yarısına göredir (yerel gun_baslangici'ndan bağımsız): yarışa
+    katılan arkadaşların gün sınırı ayarı farklı olabilir ve pencere herkes için aynı zaman aralığıdır.
+    """
     if sure_secimi not in GECERLI_YARIS_SURELERI:
         raise ValueError("Yarış süresi 1h, 2h, today veya week olmalı.")
 
@@ -1069,8 +1103,29 @@ class BulutIstemci:
                 self._son_hata = str(hata)
             return {"tamam": False, "hata": str(hata)}
 
-    def gecmis_ozetleri_esitle(self, ozet_listesi: list[dict], simdi: float | None = None) -> dict:
-        """Son 1 yılın aktif gün özetlerini tek bir toplu istekle Supabase'e aktarır."""
+    def _bulutta_kalan_dolu_gunler(self, uid: str, aralik: tuple[date, date]) -> set[str]:
+        """KENDİ satırlarım arasında, aralıkta süresi 0'dan büyük görünen günler (ISO tarih metni)."""
+        sorgu = urllib.parse.urlencode({
+            "user_id": f"eq.{uid}",
+            "and": f"(day.gte.{aralik[0].isoformat()},day.lte.{aralik[1].isoformat()})",
+            "total_seconds": "gt.0",
+            "select": "day",
+            "limit": "500",
+        })
+        satirlar = self._yetkili_istek("GET", f"/rest/v1/daily_summaries?{sorgu}")
+        return {str(s["day"]) for s in satirlar if isinstance(s, dict) and s.get("day")} \
+            if isinstance(satirlar, list) else set()
+
+    def gecmis_ozetleri_esitle(self, ozet_listesi: list[dict], simdi: float | None = None,
+                               aralik: tuple[date, date] | None = None) -> dict:
+        """Son 1 yılın aktif gün özetlerini tek bir toplu istekle Supabase'e aktarır.
+
+        aralik verilirse (ilk gün, son gün) bulutta KENDİ satırlarımda o aralıkta süresi > 0 görünüp
+        yerelde artık süresi 0 olan günler de sıfırlanır (örn. oturum silinmiş ya da düzeltmeyle
+        "çalışma değil" yapılmış). Başkasının satırına dokunulmaz: yalnızca user_id = ben olan satırlar
+        sorgulanır, RLS de başkasının satırını güncellemeye zaten izin vermez. Silme izni olmadığı için
+        satır silinmez, 0'a çekilir.
+        """
         if not self.giris_yapildi_mi() or not ozet_listesi:
             return {"tamam": False, "atlandi": True}
         uid = self.kullanici_id()
@@ -1088,13 +1143,33 @@ class BulutIstemci:
             }
             for o in ozet_listesi
         ]
+
+        sifirlanan = 0
+        temizleme_hatasi = ""
+        if aralik is not None:
+            yerel_gunler = {k["day"] for k in kayitlar}
+            try:
+                eski_gunler = self._bulutta_kalan_dolu_gunler(uid, aralik)
+            except BulutHatasi as hata:   # Temizlik başarısızsa asıl yükleme yine de yapılır
+                eski_gunler = set()
+                temizleme_hatasi = str(hata)
+            for gun in sorted(eski_gunler - yerel_gunler):
+                kayitlar.append({
+                    "user_id": uid, "day": gun, "total_seconds": 0, "project_breakdown_json": {},
+                    "streak_days": 0, "updated_at": utc_iso,
+                })
+                sifirlanan += 1
+
         self._yetkili_istek(
             "POST",
             "/rest/v1/daily_summaries?on_conflict=user_id,day",
             govde=kayitlar,
             ek_basliklar={"Prefer": "resolution=merge-duplicates,return=minimal"},
         )
-        return {"tamam": True, "aktarilan_gun": len(kayitlar)}
+        sonuc = {"tamam": True, "aktarilan_gun": len(kayitlar) - sifirlanan, "sifirlanan_gun": sifirlanan}
+        if temizleme_hatasi:
+            sonuc["temizleme_hatasi"] = temizleme_hatasi
+        return sonuc
 
     # ------------------------------------------------------------------
     #  Sosyal: Arkadaş Ekleme, Liste ve Profil Isı Haritası
@@ -1108,7 +1183,7 @@ class BulutIstemci:
         """Kabul edilmiş arkadaşları (canlı durum + bugünkü süre ile) ve bekleyen istekleri döndürür."""
         uid = self._giris_zorunlu()
         an = simdi if simdi is not None else self._saat()
-        hedef_gun = bugun or date.today()
+        hedef_gun = bugun or takvim_gunu(an)
 
         sorgu = urllib.parse.urlencode({
             "or": f"(requester_id.eq.{uid},addressee_id.eq.{uid})",
@@ -1305,7 +1380,7 @@ class BulutIstemci:
         if not isinstance(p_satirlar, list) or not p_satirlar:
             raise BulutHatasi("Arkadaş profili bulunamadı.", durum_kodu=404)
 
-        etkin_bugun = bugun or date.today()
+        etkin_bugun = bugun or takvim_gunu(simdi if simdi is not None else self._saat())
         bu_pazartesi = etkin_bugun - timedelta(days=etkin_bugun.weekday())
         ilk_gun = bu_pazartesi - timedelta(weeks=52)
 
@@ -1716,7 +1791,9 @@ class BulutSenkronlayici:
         takipci,
         ayarlar_kaynagi: Callable[[], dict],
         en_sik_oturum_senkron_sn: float = EN_SIK_OTURUM_SENKRON_SN,
+        saat: Callable[[], float] = time.time,
     ):
+        self._saat = saat   # Testler sabit bir saat verir
         self.istemci = istemci
         self.depo = depo
         self.takipci = takipci
@@ -1767,8 +1844,9 @@ class BulutSenkronlayici:
         ayarlar = self._ayarlar_al() or {}
         hedef_sn = int(ayarlar.get("hedef", {}).get("gunluk_dk", 0) * 60)
         takip_durum = self.takipci.durum()
-        bugun = date.today()
-        canli_bugun = int(takip_durum.get("bugun_ders_sn", 0))
+        simdi_epoch = self._saat()
+        bugun = takvim_gunu(simdi_epoch)   # Bulutun ortak günü: takvim gece yarısı
+        canli_bugun = canli_takvim_gunu_sn(self.depo, self.takipci, simdi_epoch)
         uid = self.istemci.kullanici_id()
 
         with self._kilit:
@@ -1783,7 +1861,7 @@ class BulutSenkronlayici:
                     bugun=bugun,
                     canli_bugun_sn=canli_bugun,
                 )
-                self.istemci.gecmis_ozetleri_esitle(gecmis)
+                self.istemci.gecmis_ozetleri_esitle(gecmis, aralik=gecmis_aralik(bugun))
                 with self._kilit:
                     self._gecmis_aktarilan_kullanici = uid
             except BulutHatasi:
@@ -1805,7 +1883,7 @@ class BulutSenkronlayici:
         # Aktif odak yarışları varsa skorları güncelle ve 75 sn'lik hızlı kipi ayarla
         if hasattr(self.takipci, "aralik_ders_ozeti"):
             try:
-                simdi_epoch = time.time()
+                simdi_epoch = self._saat()
                 yaris_veri = self.istemci.yarislari_listele_ve_guncelle(
                     aralik_hesaplayici=lambda b, s: self.takipci.aralik_ders_ozeti(b, s, simdi=simdi_epoch),
                     simdi=simdi_epoch,

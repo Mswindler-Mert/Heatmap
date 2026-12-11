@@ -3,7 +3,7 @@
 Gerçek config.toml'a dokunulmaz: her test geçici bir klasörde kendi config dosyasını kullanır.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 import os
 import tempfile
 import tomllib
@@ -21,6 +21,7 @@ from heatmap.motor import Durum, KararMotoru
 from heatmap.sinyal import DERS
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
+from tests.yardimci import sabit_saat
 
 BASLIK = {"X-Heatmap": "1"}
 KISISEL = """# Kişisel ayarlarım
@@ -42,7 +43,7 @@ class AyarKaydetmeApiTesti(unittest.TestCase):
         self.dosya = self.klasor / "config.toml"
         self.dosya.write_text(KISISEL, encoding="utf-8")
         ayarlar = ayarlari_yukle(ORNEK_DOSYA, self.dosya)
-        self.depo = Depo(os.path.join(self.klasor, "t.db"))
+        self.depo = Depo(os.path.join(self.klasor, "t.db"), saat=sabit_saat())
         takipci = Takipci(ayarlar, self.depo, [], KararMotoru(5, 15))
         self.istemci = TestClient(
             uygulama_olustur(takipci, self.depo, ayarlar, ayar_dosyasi=self.dosya, yedek_klasoru=self.klasor / "yedek"),
@@ -104,7 +105,7 @@ class AyarKaydetmeApiTesti(unittest.TestCase):
         istemci.close()
 
     def test_tablolar_kaydedince_adlandirici_aninda_guncellenir(self):
-        bugun = date.today()
+        bugun = self.depo.bugun()   # Sabit saatten
         bas = datetime(bugun.year, bugun.month, bugun.day, 10, 0).timestamp()
         oid = self.depo.oturum_baslat(Durum(DERS, "pencere", "ders", "", "OzelApp.exe", ""), bas)
         self.depo.oturum_bitisini_guncelle(oid, bas + 600)

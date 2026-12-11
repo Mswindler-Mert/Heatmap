@@ -1,6 +1,5 @@
 """Supabase bulut istemcisi, gizlilik, yetkili geri bildirim ve arayüz güvenliği testleri."""
 
-from datetime import date, datetime
 import io
 import json
 from pathlib import Path
@@ -22,10 +21,12 @@ from heatmap.bulut import (
     kullanici_adi_temizle,
 )
 from heatmap.depo import Depo
+from heatmap.gun import takvim_gunu
 from heatmap.guncelleyici import Guncelleyici
 from heatmap.motor import Durum, KararMotoru
 from heatmap.sinyal import DERS, DERS_DEGIL, Dedektor, Sinyal
 from heatmap.takipci import Takipci
+from tests.yardimci import sabit_saat
 from heatmap.web.api import uygulama_olustur
 
 BASLIK = {"X-Heatmap": "1"}
@@ -57,6 +58,7 @@ class _SahteSupabase:
         self.rol = baslangic_rolu
         self.istekler: list[dict] = []
         self.gunluk_ozetler: list[dict] = []
+        self.bulut_satirlari: list[dict] = []   # GET /daily_summaries bunu döndürür (kendi satırlarım)
         self.bildirimler: list[dict] = []
         self.profil = {
             "id": KULLANICI_UUID,
@@ -131,6 +133,8 @@ class _SahteSupabase:
 
         # REST: daily_summaries
         if yol.startswith("/rest/v1/daily_summaries"):
+            if istek.get_method() == "GET":
+                return _JsonYanit(list(self.bulut_satirlari))
             self.gunluk_ozetler.append(govde)
             return _JsonYanit(None)
 
@@ -172,7 +176,7 @@ class BulutVeGizlilikTesti(unittest.TestCase):
     def setUp(self):
         self.gecici = tempfile.TemporaryDirectory()
         self.kok = Path(self.gecici.name)
-        self.depo = Depo(self.kok / "test.db")
+        self.depo = Depo(self.kok / "test.db", saat=sabit_saat())
         self.oturum_dosyasi = self.kok / "bulut_oturum.json"
 
     def tearDown(self):
@@ -200,8 +204,8 @@ class BulutVeGizlilikTesti(unittest.TestCase):
     def test_gizlilik_ozet_ve_canli_durumda_pencere_basligi_ve_url_yok(self):
         gizli_baslik = "COKGIZLI_BANKA_HESAP_OZETI_9988"
         gizli_alan = "gizlibanka.ornek.com"
-        bugun = date.today()
-        bas = datetime.combine(bugun, datetime.min.time()).timestamp() + 3600
+        bugun = takvim_gunu(self.depo.simdi())   # Sabit saatten; bulut takvim gününü kullanır
+        bas = self.depo.gun_araligi(bugun)[0] + 3600
 
         oid = self.depo.oturum_baslat(
             Durum(DERS, "brave.exe", "baslik", "", "brave.exe", gizli_baslik, gizli_alan, proje="Veri Yapıları"),
@@ -499,7 +503,7 @@ class BulutVeGuncelleyiciApiTesti(unittest.TestCase):
     def setUp(self):
         self.gecici = tempfile.TemporaryDirectory()
         self.kok = Path(self.gecici.name)
-        self.depo = Depo(self.kok / "api_bulut.db")
+        self.depo = Depo(self.kok / "api_bulut.db", saat=sabit_saat())
         self.sahte_supabase = _SahteSupabase(baslangic_rolu="tester")
         self.bulut = BulutIstemci(
             ORNEK_URL,

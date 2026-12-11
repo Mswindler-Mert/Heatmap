@@ -3,7 +3,7 @@
 import os
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -19,6 +19,7 @@ from heatmap.proje import ETIKETSIZ_PROJE, proje_ayristir, proje_kurali_eslestir
 from heatmap.sinyal import DERS, FIKRIM_YOK, Dedektor, Sinyal
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
+from tests.yardimci import sabit_saat
 
 BASLIK = {"X-Heatmap": "1"}
 AYARLAR = {
@@ -207,7 +208,7 @@ class ProjeApiTesti(unittest.TestCase):
     def setUp(self):
         self.klasor = tempfile.TemporaryDirectory()
         self.addCleanup(self.klasor.cleanup)
-        self.depo = Depo(os.path.join(self.klasor.name, "t.db"))
+        self.depo = Depo(os.path.join(self.klasor.name, "t.db"), saat=sabit_saat())
         ayar = {"genel": {"tarama_araligi_sn": 1}}
         self.takipci = Takipci(ayar, self.depo, [], KararMotoru(5, 15))
         self.istemci = TestClient(uygulama_olustur(self.takipci, self.depo, ayar), base_url="http://127.0.0.1")
@@ -229,7 +230,7 @@ class ProjeApiTesti(unittest.TestCase):
         self.assertEqual(kapat["etiketler"], ["Algoritmalar"])
 
         # Bugüne iki oturum ekle ve geçmiş oturumun etiketini sonradan düzenle
-        bugun = date.today()
+        bugun = self.depo.bugun()   # Sabit saatten
         bas = datetime(bugun.year, bugun.month, bugun.day, 10, 0).timestamp()
         o1 = self.depo.oturum_baslat(Durum(DERS, "Code.exe", "pencere", "", "Code.exe", "", "", "Heatmap"), bas)
         self.depo.oturum_bitisini_guncelle(o1, bas + 1800)
@@ -257,7 +258,7 @@ class ProjeApiTesti(unittest.TestCase):
         self.assertNotIn("Algoritmalar", sil.json()["etiketler"])
 
     def test_proje_haftalik_hedef_ve_geri_sayim(self):
-        bugun = date.today()
+        bugun = self.depo.bugun()   # Sabit saatten
         # Etiket oluştur ve bu haftaya 90 dk çalışma oturumu ekle
         self.istemci.post("/api/proje", json={"proje": "Veri Yapıları"}, headers=BASLIK)
         self.istemci.post("/api/proje", json={"proje": None}, headers=BASLIK)

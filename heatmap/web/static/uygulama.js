@@ -153,6 +153,24 @@ function tarihMetni(d) {
   return `${d.getFullYear()}-${ikiHane(d.getMonth() + 1)}-${ikiHane(d.getDate())}`;
 }
 
+// "Bugün"ü SUNUCU söyler (/api/durum -> bugun): gün sınırı 04:00 ise gece 02:30'da bugün hâlâ dünkü tarihtir.
+// Tarayıcı saatine yalnızca ilk yanıt gelene kadar bakılır.
+let sunucuBugunu = null;
+
+function bugunMetni() {
+  return sunucuBugunu || tarihMetni(new Date());
+}
+
+// Bugünün Date nesnesi (öğlen 12:00: yaz/kış saati kaymasında gün atlamasın)
+function bugunTarihi() {
+  return new Date(`${bugunMetni()}T12:00:00`);
+}
+
+// Yalnızca bulut (arkadaş) verisi için: bulut herkes için takvim gece yarısına göre hesaplanır.
+function takvimBugunuMetni() {
+  return tarihMetni(new Date());
+}
+
 function rozet(hukum) {
   return el("span", `rozet ${hukum}`, HUKUM_ADI[hukum] || hukum);
 }
@@ -251,6 +269,21 @@ function hedefHalkasiniGuncelle() {
   }
 }
 
+// Sunucunun "bugün"ü ilk kez geldiğinde ya da gün sınırı geçildiğinde: eski "bugün"de duran tarih kutularını taşır.
+function bugunDegisti(yeniBugun) {
+  const eski = bugunMetni();   // İlk yanıtta: sayfa açılırken kutulara yazılan tarayıcı tarihi
+  sunucuBugunu = yeniBugun;
+  for (const kimlik of ["tarih", "kart-tarih", "manuel-tarih", "saglik-tarih"]) {
+    const kutu = $(kimlik);
+    if (!kutu) continue;
+    if (kimlik !== "tarih") kutu.max = yeniBugun;
+    if (kutu.value === eski && eski !== yeniBugun) kutu.value = yeniBugun;
+  }
+  if (eski === yeniBugun) return;   // Tarayıcı ve sunucu aynı günü söylüyor: yenilemeye gerek yok
+  oturumDisaAktarLinkleriniGuncelle();
+  oturumlariYenile(true);
+}
+
 async function durumuYenile() {
   let d;
   try {
@@ -262,6 +295,7 @@ async function durumuYenile() {
     return;
   }
   $("baglanti").textContent = "";
+  if (d.bugun && d.bugun !== sunucuBugunu) bugunDegisti(d.bugun);
   duraklatildi = d.duraklatildi;
   $("duraklat-dugme").textContent = duraklatildi ? "Takibe devam et" : "Takibi duraklat";
 
@@ -727,7 +761,7 @@ const AY_KISA = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl"
 
 async function isiHaritasiniYenile() {
   const v = await api("/api/isi-haritasi");
-  const bugun = tarihMetni(new Date());
+  const bugun = bugunMetni();
 
   const izgara = $("isi-izgara");
   izgara.replaceChildren();
@@ -775,7 +809,7 @@ async function isiHaritasiniYenile() {
 
 function kartAdresi() {
   const tur = $("kart-tur").value;
-  const tarih = $("kart-tarih").value || tarihMetni(new Date());
+  const tarih = $("kart-tarih").value || bugunMetni();
   const tema = $("kart-tema") ? $("kart-tema").value : "gece";
   return `/api/kart?tur=${tur}&tarih=${tarih}&liste=${$("kart-liste").value}&tema=${tema}`;
 }
@@ -1184,7 +1218,7 @@ async function kiyaslamayiYenile() {
 }
 
 function aralikTarihleri(aralik) {
-  const bugun = new Date();
+  const bugun = bugunTarihi();
   let ilk = new Date(bugun);
   if (aralik === "hafta") {
     ilk.setDate(bugun.getDate() - ((bugun.getDay() + 6) % 7));
@@ -1255,6 +1289,9 @@ function dakikaSaat(dk) {
 
 async function cizelgeyiYenile() {
   const d = await api(`/api/zaman-cizelgesi?tarih=${$("tarih").value}`);
+  // Şeridin 0. dakikası günün başıdır (gun_baslangici); saat etiketleri duvar saatine çevrilir.
+  const gb = d.gun_baslangici_dk || 0;
+  const duvarSaati = (dk) => dakikaSaat(dk + gb);
   const serit = $("cizelge");
   const saatler = $("cizelge-saatler");
   let bas = 0, son = 1440;
@@ -1274,7 +1311,7 @@ async function cizelgeyiYenile() {
     const parca = el("div", `parca ${p.tur === "bosta" ? "bosta" : p.hukum}`);
     parca.style.left = konum(p.bas_dk);
     parca.style.width = `${((p.bit_dk - p.bas_dk) / genislik) * 100}%`;
-    const yazi = `${dakikaSaat(p.bas_dk)}–${dakikaSaat(p.bit_dk)} · ${p.ad} · ` +
+    const yazi = `${duvarSaati(p.bas_dk)}–${duvarSaati(p.bit_dk)} · ${p.ad} · ` +
       `${p.tur === "bosta" ? "Başında değil" : HUKUM_YAZI[p.hukum] || p.hukum} (${sureBicimi(p.sure_sn)})` +
       (p.duzeltildi ? " · sen düzelttin" : "");
     parca.title = yazi;
@@ -1291,7 +1328,7 @@ async function cizelgeyiYenile() {
   const adim = genislik <= 480 ? 60 : genislik <= 900 ? 120 : 180;
   const etiketler = [];
   for (let dk = bas; dk <= son; dk += adim) {
-    const etiket = el("span", "", dk === 1440 ? "24:00" : dakikaSaat(dk));
+    const etiket = el("span", "", dk === 1440 && gb === 0 ? "24:00" : duvarSaati(dk));
     etiket.style.left = konum(dk);
     if (dk === bas) etiket.style.transform = "none";
     if (dk === son) etiket.style.transform = "translateX(-100%)";
@@ -1838,7 +1875,7 @@ function gunKaydir(fark) {
   oturumlariYenile(true);
 }
 
-$("tarih").value = tarihMetni(new Date());
+$("tarih").value = bugunMetni();
 oturumDisaAktarLinkleriniGuncelle();
 $("tarih").addEventListener("change", () => {
   oturumDisaAktarLinkleriniGuncelle();
@@ -1859,12 +1896,12 @@ $("kisalari-gizle").addEventListener("change", oturumlariSuzVeCiz);
 $("onceki-gun").addEventListener("click", () => gunKaydir(-1));
 $("sonraki-gun").addEventListener("click", () => gunKaydir(1));
 $("bugun-dugme").addEventListener("click", () => {
-  $("tarih").value = tarihMetni(new Date());
+  $("tarih").value = bugunMetni();
   oturumDisaAktarLinkleriniGuncelle();
   oturumlariYenile(true);
 });
 
-$("manuel-tarih").value = $("manuel-tarih").max = tarihMetni(new Date());
+$("manuel-tarih").value = $("manuel-tarih").max = bugunMetni();
 $("manuel-calisma-form").addEventListener("submit", async (olay) => {
   olay.preventDefault();
   const mesaj = $("manuel-mesaj");
@@ -1912,14 +1949,14 @@ $("manuel-calisma-form").addEventListener("submit", async (olay) => {
 });
 
 function oturumDisaAktarLinkleriniGuncelle() {
-  const tarih = $("tarih").value || tarihMetni(new Date());
+  const tarih = $("tarih").value || bugunMetni();
   const sorgu = `baslangic=${encodeURIComponent(tarih)}&bitis=${encodeURIComponent(tarih)}`;
   $("oturum-disa-aktar-csv").href = `/api/disa-aktar/oturumlar.csv?${sorgu}`;
   $("oturum-disa-aktar-md").href = `/api/disa-aktar/ozet.md?${sorgu}`;
 }
 
 function disaAktarLinkleriniGuncelle() {
-  const bas = $("aktar-baslangic").value || tarihMetni(new Date());
+  const bas = $("aktar-baslangic").value || bugunMetni();
   const bit = $("aktar-bitis").value || bas;
   const gecerli = bit >= bas;
   const uyari = $("aktar-uyari");
@@ -1937,7 +1974,7 @@ function disaAktarLinkleriniGuncelle() {
 }
 
 function disaAktarAralikAyarla(tur) {
-  const bugun = new Date();
+  const bugun = bugunTarihi();
   let ilk = new Date(bugun);
   if (tur === "hafta") {
     ilk.setDate(bugun.getDate() - ((bugun.getDay() + 6) % 7));
@@ -2048,14 +2085,14 @@ $("kart-tema").addEventListener("change", () => {
   kartiOlustur();
 });
 $("kart-tema").value = document.body.dataset.tema || "gece";
-$("kart-tarih").value = $("kart-tarih").max = tarihMetni(new Date());
+$("kart-tarih").value = $("kart-tarih").max = bugunMetni();
 
 $("kamera-acik").addEventListener("change", kameraAcKapat);
 $("kamera-kalibre").addEventListener("click", kameraKalibre);
 kamerayiYenile().catch(() => {});
 setInterval(() => kamerayiYenile().catch(() => {}), 3000);
 
-$("saglik-tarih").value = $("saglik-tarih").max = tarihMetni(new Date());
+$("saglik-tarih").value = $("saglik-tarih").max = bugunMetni();
 $("saglik-tarih").addEventListener("change", saglikFormunuDoldur);
 $("saglik-form").addEventListener("submit", saglikKaydet);
 $("saglik-sil").addEventListener("click", saglikSil);
@@ -2268,6 +2305,13 @@ function ayarAlani(alan) {
     girdi.type = "checkbox";
     girdi.checked = Boolean(alan.deger);
     ayarOkuyucular[alan.anahtar] = () => girdi.checked;
+  } else if (alan.tur === "saat") {
+    girdi = el("input");
+    girdi.type = "time";
+    girdi.min = alan.en_az;
+    girdi.max = alan.en_cok;
+    girdi.value = alan.deger || "";
+    ayarOkuyucular[alan.anahtar] = () => girdi.value;
   } else if (alan.tur === "tamsayi") {
     girdi = el("input");
     girdi.type = "number";
@@ -3252,7 +3296,7 @@ async function sosyalArkadaslariYenile() {
 }
 
 function arkadasIsiHaritasiniCiz(isi) {
-  const bugun = tarihMetni(new Date());
+  const bugun = takvimBugunuMetni();   // Bulut verisi herkes için takvim gününe göre
   const izgara = $("arkadas-isi-izgara");
   izgara.replaceChildren();
   for (const g of isi.gunler || []) {

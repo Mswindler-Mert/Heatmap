@@ -74,6 +74,11 @@ statik dosya klasörü eklersen `paketle.py`'deki `--add-data` listesine de ekle
 
 - ⚠️ **Zaman parametredir.** Motor ve `Takipci.tik(simdi)` saati kendisi okumaz; testler bu sayede
   beklemeden çalışır. Yeni kodda da `time.time()`'ı mantığın içine gömme, dışarıdan ver.
+- ⚠️ **"Gün" tek yerde tanımlı** (`heatmap/gun.py`; `[hedef] gun_baslangici`, varsayılan "00:00"). Gün
+  hesabı için `depo.bugun()` ve `depo.gun_araligi(gun)` kullan; `date.today()`, `datetime.now().date()` ya da
+  "00:00'da böl" yazma (`tests/test_gun.py` bekçi testi bunu yakalar). Bulut BİLEREK takvim gece yarısını kullanır
+  (`bulut.takvim_depo` / `gun.takvim_gunu`): arkadaşların ayarı farklı olabilir. Arayüz "bugün"ü `/api/durum` →
+  `bugun` alanından alır, tarayıcı saatinden değil. Testlerde `Depo(saat=sabit_saat())` kullan (`tests/yardimci.py`).
 - ⚠️ **Çalışan kopya eski kodu tutar.** Kullanıcı uygulamayı `baslat.bat` ile açık bırakıyor
   (port 8765). Kod/ayar değişince yeniden başlatması gerekir; bunu her seferinde söyle. Doğrulama
   için kullanıcının verisine dokunmadan, geçici veritabanıyla başka bir portta (8766) çalıştır.
