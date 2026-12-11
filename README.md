@@ -116,6 +116,29 @@ Arayüzde şu bölümler vardır:
 7. **Karar bekleyenler:** bütün günlerde hâlâ belirsiz olan başlık ve uygulamalar, toplam süreye göre;
    tek tıkla o başlığın bütün oturumlarına karar ver. Yanında öğrenen tahminin önerisi görünür.
 8. **Öğrenilen kurallar:** düzeltmelerden oluşan kurallar; buradan silinebilir.
+9. **Zinciri Kırma:** günlük hedefe ulaşınca o gün için bir halka kazanırsın; halkaları zincire
+   sürükleyip (ya da tıklayıp) takarsın, `otomatik_tak = true` ise hedefe ulaştığın an kendiliğinden
+   takılır. Zinciri korumak için üç tür halka vardır:
+   - **Tam halka:** günlük hedefe ulaştın. Yalnızca bugün için takılabilir.
+   - **Bronz kurtarma halkası:** yoğun ya da hasta bir günde hedefe ulaşamasan bile en az
+     `kurtarma_dk` (varsayılan 30 dk) çalıştıysan takarak zincirin kopmasını önlersin. Yalnızca bugün
+     için takılabilir. O gün sonradan hedefe ulaşırsan halka "tam"a yükselir.
+   - **Gümüş kalkan:** geçmişte kaçırdığın **dünü** kapatıp zinciri kurtarır.
+     - *Kazanma:* kesintisiz her 7 **tam** halka 1 kalkan kazandırır (14 tam halka = 2 kalkan).
+       Bronz halka ya da kalkan günü bu 7'lik bloğu keser; tam olmayan bir gün gelince sayaç sıfırdan
+       başlar, ama daha önce kazandığın kalkanlar kalır. Takvim haftasına bağlı değildir. Son 365 gün
+       sayılır.
+     - *Biriktirme:* aynı anda en fazla 2 kalkan hakkın olur.
+     - *Kullanma:* en az 1 hakkın olmalı, dün hiçbir halka takılmamış olmalı ve **evvelsi gün**
+       bir halka (tam, bronz ya da kalkan) bulunmalı. Yalnızca dün kapatılabilir; bugünün durumu
+       önemli değildir.
+
+   Zincir uzunluğu (tam, bronz ve kalkan halkaları sayılır) renk ve unvanı belirler: Başlangıç
+   (0-6 gün), Haftalık Zincir (7-13), Gümüş Zincir (14-29), Altın Zincir (30-59), Efsane Zincir
+   (60 ve üstü). Kademe tablosu 100 günlük ayrı bir kademe içermez; 100 ve 365 yalnızca sıradaki hedef
+   olarak gösterilir (60-99 gün için hedef 100, 100'den sonrası için 365). Isı haritasının altındaki
+   **seri** ve **en uzun seri** ise halkalardan bağımsızdır; yalnızca günlük hedefe gerçekten ulaşılan
+   günleri sayar (bronz halka ve kalkan seriyi korumaz).
 
 ## Tarayıcı eklentisi (önerilir)
 
@@ -168,6 +191,7 @@ dosyayı elle düzenle (tepsi menüsünde "Ayar dosyasını aç") ve Heatmap'i y
 | `[tarayici]` | Tarayıcı eklentisi modülü |
 | `[kategoriler]` | Kategori adı → içindeki uygulama/site adları (dökümde gruplama için) |
 | `[hedef]` | Günlük hedef (dakika); seri hesabında kullanılır |
+| `[zincir]` | Zinciri Kırma: `otomatik_tak` (hedefe ulaşınca halkayı kendiliğinden tak) ve `kurtarma_dk` (bronz kurtarma halkası için en az dakika; `0` = kapalı) |
 | `[tahmin]` | Öğrenen tahmin: öneriler, otomatik karar (varsayılan kapalı), güven eşiği |
 | `[kart]` | Paylaşım kartının sol üstündeki yazı (`ust_metin`) |
 | `[yedek]` | Günlük otomatik yedek ve kaç gün saklanacağı |
@@ -192,6 +216,8 @@ Sunucu yalnızca `127.0.0.1` üzerinde dinler. Etkileşimli dokümantasyon:
 | `GET /api/kamera` · `POST /api/kamera` (`{"acik": false}`) · `POST /api/kamera/kalibre` | Kamera durumu, geçici aç/kapat, kalibrasyon |
 | `GET /api/dokum?baslangic=2026-11-16&bitis=2026-11-22&gruplama=kategori` | Sürenin uygulamalara/sitelere ya da kategorilere dağılımı (tarih verilmezse bugün) |
 | `GET /api/seri` | Günlük hedef ve üst üste hedefe ulaşılan gün sayısı |
+| `GET /api/zincir` | Zinciri Kırma: son 14 günün halkaları, bekleyen halka, kalkan hakkı, kilometre taşı |
+| `POST /api/zincir/halka` | Zincire halka tak (tür: `tam`, `kurtarma` ya da `kalkan`) |
 | `GET /api/isi-haritasi?bitis=2026-11-21&hafta=53` | Isı haritası: her gün için süre ve 0-4 seviye, seri istatistikleri |
 | `GET /api/otomatik-baslatma` · `POST` (`{"acik": true}`) | Windows açılışında başlatma durumu |
 | `GET /api/kart?tur=gunluk&tarih=2026-11-21&liste=kategori&tema=kagit` | Paylaşım kartı (PNG); `tur`: `gunluk`, `haftalik`, `aylik`, `yillik`; `liste`: `uygulama`, `kategori`, `proje`, `yok`; `tema`: `gece`, `kagit`, `orman`, `karbon`, `gruvbox`; `indir=true` dosya olarak indirir |
