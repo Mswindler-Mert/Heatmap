@@ -28,7 +28,7 @@ from heatmap.ayarlar import ORNEK_DOSYA, PAKETLI, UYARILAR, ayarlari_yukle
 from heatmap.bulut import (
     BulutHatasi, BulutIstemci, BulutSenkronlayici, BulutYetkiHatasi,
     canli_aktivite_metni, canli_takvim_gunu_sn, gecmis_aralik, gecmis_gunluk_ozetleri_hazirla,
-    gunluk_ozet_verisi_hazirla,
+    gunluk_ozet_verisi_hazirla, takvim_depo,
     yaris_araligi_hesapla,
 )
 from heatmap.dedektorler.kamera import KameraDedektoru
@@ -1138,13 +1138,19 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         canli_bugun = canli_takvim_gunu_sn(depo, takipci, simdi)
         if tam_gecmis:
             try:
+                aralik = gecmis_aralik(bugun)
                 gecmis = gecmis_gunluk_ozetleri_hazirla(
                     depo=depo,
                     hedef_sn=ortam.hedef_sn,
                     bugun=bugun,
                     canli_bugun_sn=canli_bugun,
                 )
-                bulut.gecmis_ozetleri_esitle(gecmis, aralik=gecmis_aralik(bugun))
+                kayitli_gunler = takvim_depo(depo).kayitli_gunler(*aralik)
+                bulut.gecmis_ozetleri_esitle(
+                    gecmis,
+                    aralik=aralik,
+                    sifirlanabilir_gunler=kayitli_gunler,
+                )
             except BulutHatasi:
                 pass
         ozet = gunluk_ozet_verisi_hazirla(

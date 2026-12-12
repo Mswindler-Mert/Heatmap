@@ -120,7 +120,6 @@ class BosYerelVeritabaniTesti(SenkronTemeli):
     def bulut_dolu(self, gunler: list[date]):
         self.sahte.bulut_satirlari = [{"day": g.isoformat()} for g in gunler]
 
-    @unittest.expectedFailure   # Y1: boş yerel veritabanı buluttaki 20 dolu günü sıfırlıyor
     def test_bos_yerel_veritabani_bulut_gecmisini_sifirlamaz(self):
         bulut_gunleri = [D18 - timedelta(days=g) for g in range(1, 21)]   # Bugünden önceki 20 gün
         self.bulut_dolu(bulut_gunleri)
@@ -132,7 +131,6 @@ class BosYerelVeritabaniTesti(SenkronTemeli):
         ]
         self.assertEqual(sifirlananlar, [], f"{len(sifirlananlar)} dolu bulut günü sıfırlandı")
 
-    @unittest.expectedFailure   # Y1: hangi günün "yerelde kaydı olup 0'a indiği" henüz ayırt edilmiyor
     def test_yalniz_yerelde_kaydi_olan_gunler_sifirlanir(self):
         # YORUM (plandaki varyantın okunuşu): yerelde son 3 gün dolu, D10'da yalnızca "çalışma değil"
         # oturumu var (kayıt var ama süre 0), bulutta ise 30 gün dolu. Yalnızca D10 sıfırlanmalı;

@@ -1124,15 +1124,22 @@ class BulutIstemci:
         return {str(s["day"]) for s in satirlar if isinstance(s, dict) and s.get("day")} \
             if isinstance(satirlar, list) else set()
 
-    def gecmis_ozetleri_esitle(self, ozet_listesi: list[dict], simdi: float | None = None,
-                               aralik: tuple[date, date] | None = None) -> dict:
+    def gecmis_ozetleri_esitle(
+        self,
+        ozet_listesi: list[dict],
+        simdi: float | None = None,
+        aralik: tuple[date, date] | None = None,
+        sifirlanabilir_gunler: set[str] | None = None,
+    ) -> dict:
         """Son 1 yılın aktif gün özetlerini tek bir toplu istekle Supabase'e aktarır.
 
         aralik verilirse (ilk gün, son gün) bulutta KENDİ satırlarımda o aralıkta süresi > 0 görünüp
         yerelde artık süresi 0 olan günler de sıfırlanır (örn. oturum silinmiş ya da düzeltmeyle
-        "çalışma değil" yapılmış). Başkasının satırına dokunulmaz: yalnızca user_id = ben olan satırlar
-        sorgulanır, RLS de başkasının satırını güncellemeye zaten izin vermez. Silme izni olmadığı için
-        satır silinmez, 0'a çekilir.
+        "çalışma değil" yapılmış). sifirlanabilir_gunler verilirse sıfırlama yalnızca yerelde
+        gerçekten oturum kaydı bulunan bu günlerle sınırlanır; boş/yeni bir yerel veritabanı
+        buluttaki geçmişi (veya başka cihazdan gelen günleri) 0'a çekmez. Başkasının satırına
+        dokunulmaz: yalnızca user_id = ben olan satırlar sorgulanır, RLS de başkasının satırını
+        güncellemeye zaten izin vermez. Silme izni olmadığı için satır silinmez, 0'a çekilir.
         """
         if not self.giris_yapildi_mi() or not ozet_listesi:
             return {"tamam": False, "atlandi": True}
@@ -1161,7 +1168,11 @@ class BulutIstemci:
             except BulutHatasi as hata:   # Temizlik başarısızsa asıl yükleme yine de yapılır
                 eski_gunler = set()
                 temizleme_hatasi = str(hata)
-            for gun in sorted(eski_gunler - yerel_gunler):
+            silinecek_gunler = eski_gunler - yerel_gunler
+            if sifirlanabilir_gunler is not None:
+                # Yalnızca yerelde gerçekten kaydı bulunan (ama süresi 0'a inen) günleri sıfırla.
+                silinecek_gunler &= sifirlanabilir_gunler
+            for gun in sorted(silinecek_gunler):
                 kayitlar.append({
                     "user_id": uid, "day": gun, "total_seconds": 0, "project_breakdown_json": {},
                     "streak_days": 0, "updated_at": utc_iso,
@@ -1912,13 +1923,21 @@ class BulutSenkronlayici:
         # İlk girişte veya elle senkronda son 1 yılın aktif günlerini tek seferde buluta aktar
         if (tam_gecmis or ilk_kez) and not canli_durum_temizle:
             try:
+                aralik = gecmis_aralik(bugun)
                 gecmis = gecmis_gunluk_ozetleri_hazirla(
                     depo=self.depo,
                     hedef_sn=hedef_sn,
                     bugun=bugun,
                     canli_bugun_sn=canli_bugun,
                 )
-                self.istemci.gecmis_ozetleri_esitle(gecmis, aralik=gecmis_aralik(bugun))
+                # Yalnızca yerelde gerçekten oturum kaydı bulunan günler sıfırlanabilir;
+                # boş veya yeni yerel veritabanı buluttaki eski günleri 0'a çekmez.
+                kayitli_gunler = takvim_depo(self.depo).kayitli_gunler(*aralik)
+                self.istemci.gecmis_ozetleri_esitle(
+                    gecmis,
+                    aralik=aralik,
+                    sifirlanabilir_gunler=kayitli_gunler,
+                )
                 with self._kilit:
                     self._gecmis_aktarilan_kullanici = uid
             except BulutHatasi:

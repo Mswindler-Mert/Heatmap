@@ -579,6 +579,29 @@ class Depo:
             gun += timedelta(days=1)
         return sonuc
 
+    def kayitli_gunler(self, ilk_gun: date, son_gun: date) -> set[str]:
+        """İki tarih arasında (ikisi de dahil) en az bir oturum kaydı bulunan günler (ISO tarih kümesi).
+
+        Hükmünden bağımsız olarak (çalışma, çalışma değil, belirsiz) herhangi bir oturumun
+        değdiği günleri döndürür. Bulut geçmiş eşitlemesinde "yerelde kayıt var ama çalışma
+        süresi 0'a inmiş" günleri, yerelde hiç verisi olmayan günlerden ayırmak için kullanılır.
+        """
+        aralik_bas, _ = self.gun_araligi(ilk_gun)
+        _, aralik_bit = self.gun_araligi(son_gun)
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                "SELECT baslangic, bitis FROM oturumlar WHERE bitis > ? AND baslangic < ?",
+                (aralik_bas, aralik_bit),
+            ).fetchall()
+
+        gunler: set[str] = set()
+        for satir in satirlar:
+            bas = max(satir["baslangic"], aralik_bas)
+            bit = min(satir["bitis"], aralik_bit)
+            for gun, _parca_bas, _parca_sonu in gun_modulu.gunlere_bol(bas, bit, self._gun_baslangici):
+                gunler.add(gun.isoformat())
+        return gunler
+
     def _saatlik_matris_ham(self, ilk_gun: date, son_gun: date) -> list[list[float]]:
         """İki tarih arasındaki ders süresini gün (0=Pzt..6=Paz) × saat (0..23) ham saniye olarak böler.
 
