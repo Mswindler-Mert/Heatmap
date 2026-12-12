@@ -134,23 +134,45 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
     }
 
 
-def seri_hesapla(depo, hedef_sn: int, bugun: date) -> int:
-    """Günlük hedefe üst üste kaç gündür ulaşıldığını sayar.
+def _seri_say_geriye(gunler: list[dict], hedef_sn: int, bugun_muaf: bool = True) -> tuple[int, bool]:
+    """Artan sıralı gün listesinden sondan geriye doğru kesintisiz hedef günlerini sayar.
 
-    Bugün hedefe henüz ulaşılmadıysa seri bozulmuş sayılmaz (gün daha bitmedi);
-    dünden geriye doğru sayılır.
+    Döndürür: (seri_gun, pencere_basina_dayandi_mi).
     """
-    if hedef_sn <= 0:
-        return 0
-    # Son bir yılı tek sorguda al, sonra bugünden geriye doğru say.
-    gunler = depo.gunluk_sureler(bugun - timedelta(days=365), bugun)
+    if hedef_sn <= 0 or not gunler:
+        return 0, False
     seri = 0
     for sira, gun in enumerate(reversed(gunler)):
         if gun["ders_sn"] >= hedef_sn:
             seri += 1
-        elif sira != 0:  # sira 0 = bugün; bugün henüz bitmedi, seriyi bozmaz
+        elif bugun_muaf and sira == 0:  # sira 0 = bugün; bugün henüz bitmedi, seriyi bozmaz
+            continue
+        else:
+            return seri, False
+    return seri, True
+
+
+def seri_hesapla(depo, hedef_sn: int, bugun: date, bugun_muaf: bool = True) -> int:
+    """Günlük hedefe üst üste kaç gündür ulaşıldığını sayar.
+
+    Bugün hedefe henüz ulaşılmadıysa seri bozulmuş sayılmaz (gün daha bitmedi);
+    dünden geriye doğru sayılır. 365 günü aşan serilerde pencere geriye doğru genişletilir.
+    """
+    if hedef_sn <= 0:
+        return 0
+    toplam = 0
+    pencere_sonu = bugun
+    muaf = bugun_muaf
+    while True:
+        pencere_basi = pencere_sonu - timedelta(days=365)
+        gunler = depo.gunluk_sureler(pencere_basi, pencere_sonu)
+        parca, dayandi = _seri_say_geriye(gunler, hedef_sn, bugun_muaf=muaf)
+        toplam += parca
+        if not dayandi or parca == 0:
             break
-    return seri
+        pencere_sonu = pencere_basi - timedelta(days=1)
+        muaf = False
+    return toplam
 
 
 def en_uzun_seri(gunler: list[dict], hedef_sn: int) -> int:
@@ -175,15 +197,11 @@ def seri_ozeti(depo, hedef_sn: int, bugun: date) -> dict:
     yillik_gunler = [g for g in gunler if g["tarih"] >= yillik_bas_str]
     ay_gunler = [g for g in gunler if g["tarih"] >= ay_bas_str]
 
-    mevcut = 0
-    if hedef_sn > 0:
-        for sira, gun in enumerate(reversed(yillik_gunler)):
-            if gun["ders_sn"] >= hedef_sn:
-                mevcut += 1
-            elif sira != 0:
-                break
+    mevcut, dayandi = _seri_say_geriye(yillik_gunler, hedef_sn, bugun_muaf=True)
+    if dayandi and mevcut > 0:
+        mevcut += seri_hesapla(depo, hedef_sn, yillik_bas - timedelta(days=1), bugun_muaf=False)
 
-    en_uzun = en_uzun_seri(yillik_gunler, hedef_sn)
+    en_uzun = max(en_uzun_seri(yillik_gunler, hedef_sn), mevcut)
     bugun_sn = ay_gunler[-1]["ders_sn"] if ay_gunler else 0
     hedeflenen_gun = bugun.day
     tamamlanan_gun = sum(1 for g in ay_gunler if hedef_sn > 0 and g["ders_sn"] >= hedef_sn)

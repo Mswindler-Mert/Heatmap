@@ -27,7 +27,7 @@ import urllib.request
 from heatmap import __version__
 from heatmap.depo import Depo
 from heatmap.gun import takvim_gunu
-from heatmap.ozet import GUN_ADLARI, seri_ozeti, seviye
+from heatmap.ozet import GUN_ADLARI, seri_hesapla, seri_ozeti, seviye
 from heatmap.proje import proje_temizle
 
 GECERLI_KATEGORILER = ("hata", "tasarim", "fikir")
@@ -268,7 +268,12 @@ def gecmis_gunluk_ozetleri_hazirla(
     gunluk = depo.gunluk_sureler(ilk_gun, bugun)
     proje_harita = depo.gunluk_proje_sureleri(ilk_gun, bugun) if proje_paylas else {}
 
-    seri = 0
+    # 371 günlük pencerenin ilk günü zaten hedefteyse öncesindeki kesintisiz seriyi ekle (T-S6).
+    seri = (
+        seri_hesapla(depo, hedef_sn, ilk_gun - timedelta(days=1), bugun_muaf=False)
+        if (hedef_sn > 0 and gunluk and int(gunluk[0]["ders_sn"] or 0) >= hedef_sn)
+        else 0
+    )
     bugun_iso = bugun.isoformat()
     sonuc: list[dict] = []
     for satir in gunluk:

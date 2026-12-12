@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta
 
+from heatmap.bulut import gecmis_gunluk_ozetleri_hazirla, gunluk_ozet_verisi_hazirla
 from heatmap.depo import Depo
 from heatmap.motor import Durum
 from heatmap.ozet import (
@@ -99,6 +100,41 @@ class SeriTestleri(unittest.TestCase):
         self.calis(1, 30)
         self.calis(2, 130)
         self.assertEqual(seri_hesapla(self.depo, 120 * 60, self.bugun), 0)
+
+    def _tum_seri_hesaplari(self, hedef_sn: int) -> tuple[int, int, int, int]:
+        """T-S6: 4 ayrı yerdeki seri hesabı aynı sabit veride birebir aynı sonucu vermeli."""
+        return (
+            seri_hesapla(self.depo, hedef_sn, self.bugun),
+            seri_ozeti(self.depo, hedef_sn, self.bugun)["mevcut_seri"],
+            gecmis_gunluk_ozetleri_hazirla(self.depo, hedef_sn, self.bugun)[-1]["streak_days"],
+            gunluk_ozet_verisi_hazirla(self.depo, hedef_sn, self.bugun)["streak_days"],
+        )
+
+    def test_seri_tutarliligi_dort_yolda_ayni_sonuc(self):
+        # T-S6: hedef=0, ara verilmiş seri, bugün hedefin altında ve 400 günlük kesintisiz seri.
+        hedef = 3600
+        # 1) Bugün hedefin altında (dün + önceki gün dolu -> seri 2)
+        self.calis(1, 70)
+        self.calis(2, 70)
+        self.calis(4, 70)   # arada 3. gün boş
+        self.assertEqual(self._tum_seri_hesaplari(hedef), (2, 2, 2, 2))
+        # 2) Hedef = 0 -> hepsi 0
+        self.assertEqual(self._tum_seri_hesaplari(0), (0, 0, 0, 0))
+
+        # 3) 400 günlük kesintisiz seri (365/371 günlük pencereyi aşar; hepsi 400 vermeli)
+        bas_tarih = self.bugun - timedelta(days=399)
+        with self.depo._baglan() as vt:
+            vt.execute("DELETE FROM oturumlar")
+            satirlar = []
+            for fark in range(400):
+                bas = datetime.combine(bas_tarih + timedelta(days=fark), datetime.min.time()).timestamp() + 12 * 3600
+                satirlar.append((bas, bas + 4000, "ders", "pencere", "", "Code.exe", "", None, None))
+            vt.executemany(
+                "INSERT INTO oturumlar (baslangic, bitis, hukum, kaynak, aciklama, uygulama, baslik, alan_adi, proje)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                satirlar,
+            )
+        self.assertEqual(self._tum_seri_hesaplari(hedef), (400, 400, 400, 400))
 
 
 class IsiHaritasiTestleri(unittest.TestCase):
