@@ -1639,7 +1639,7 @@ function zincirHalkaSvg(doluMu) {
     dis.setAttribute("height", "26");
     dis.setAttribute("rx", "13");
     dis.setAttribute("fill", "none");
-    dis.setAttribute("stroke", "#18181b");
+    dis.setAttribute("stroke", "var(--murekkep)");
     dis.setAttribute("stroke-width", "10.5");
     svg.append(dis);
   }

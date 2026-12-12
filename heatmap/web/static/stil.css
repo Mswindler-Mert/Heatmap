@@ -1,188 +1,7 @@
 /* ============================================================================
-   HEATMAP — Göz yormayan 5 karakterli tema (Gece Mürekkebi, Sıcak Kâğıt,
-   Orman & Yosun, Karbon & Ateş, Retro Amber / Gruvbox)
+   HEATMAP — Ana arayüz stilleri
+   5 tema paleti tek kaynak olarak /static/temalar.css içinde tanımlıdır.
    ============================================================================ */
-
-/* 1) Varsayılan: Gece Mürekkebi (sıcak kömür/taş — parlama yok, lacivert AI şablonu değil) */
-:root {
-  --zemin: #151412;
-  --nokta: rgba(235, 228, 216, .085);
-  --kenar: #1c1a17;
-  --kart: #211f1b;
-  --kart-ic: #2b2823;
-  --kart-vurgu-turuncu: #2d2118;
-  --murekkep: #080706;
-  --cizgi: #433e37;
-  --cizgi-ince: rgba(235, 228, 216, .14);
-  --yazi: #ebe4d8;
-  --soluk: #a79e92;
-  --golge: 4px 4px 0 #080706;
-  --golge-kucuk: 2px 2px 0 #080706;
-
-  --yesil: #10b981;
-  --yesil-parlak: #34d399;
-  --yesil-koyu: #0d5b49;
-  --turuncu: #f97316;
-  --turuncu-parlak: #fb923c;
-  --sari: #f59e0b;
-  --kirmizi: #f87171;
-  --mavi: #60a5fa;
-  --mor: #a78bfa;
-  --pembe: #f472b6;
-  --turkuaz: #2dd4bf;
-  --isi1: rgba(16, 185, 129, .24);
-  --isi2: rgba(16, 185, 129, .48);
-  --isi3: rgba(16, 185, 129, .74);
-  --isi4: #34d399;
-  --bosta-renk: #44403c;
-  --menu-hover: rgba(255, 255, 255, .06);
-  --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
-  color-scheme: dark;
-}
-
-/* 2) Sıcak Kâğıt (parlak beyaz YOK — göz yormayan yumuşak parşömen/kraft defter) */
-body[data-tema="kagit"] {
-  --zemin: #ddd4c3;
-  --nokta: rgba(36, 31, 26, .13);
-  --kenar: #d2c7b4;
-  --kart: #e9e1d2;
-  --kart-ic: #dfd6c5;
-  --kart-vurgu-turuncu: #ebd9c5;
-  --murekkep: #241f1a;
-  --cizgi: #2c2620;
-  --cizgi-ince: rgba(36, 31, 26, .18);
-  --yazi: #241f1a;
-  --soluk: #60584e;
-  --golge: 4px 4px 0 #2c2620;
-  --golge-kucuk: 2px 2px 0 #2c2620;
-
-  --yesil: #0f766e;
-  --yesil-parlak: #0d9488;
-  --yesil-koyu: #115e59;
-  --turuncu: #c2410c;
-  --turuncu-parlak: #ea580c;
-  --sari: #b45309;
-  --kirmizi: #b91c1c;
-  --mavi: #1d4ed8;
-  --mor: #6d28d9;
-  --pembe: #be185d;
-  --turkuaz: #0f766e;
-  --isi1: #a7d7c5;
-  --isi2: #5cb89b;
-  --isi3: #1f8a70;
-  --isi4: #0f5c4a;
-  --bosta-renk: #a89f91;
-  --menu-hover: rgba(36, 31, 26, .08);
-  color-scheme: light;
-}
-
-/* 3) Orman & Yosun (sakin, derin çam yeşili & kehribar — uzun çalışma seansları için) */
-body[data-tema="orman"] {
-  --zemin: #0f1714;
-  --nokta: rgba(214, 232, 222, .085);
-  --kenar: #14201b;
-  --kart: #182620;
-  --kart-ic: #20312a;
-  --kart-vurgu-turuncu: #29261b;
-  --murekkep: #060b09;
-  --cizgi: #334d42;
-  --cizgi-ince: rgba(214, 232, 222, .14);
-  --yazi: #dfece5;
-  --soluk: #90aba0;
-  --golge: 4px 4px 0 #060b09;
-  --golge-kucuk: 2px 2px 0 #060b09;
-
-  --yesil: #34d399;
-  --yesil-parlak: #6ee7b7;
-  --yesil-koyu: #14533c;
-  --turuncu: #eab308;
-  --turuncu-parlak: #facc15;
-  --sari: #f59e0b;
-  --kirmizi: #f87171;
-  --mavi: #38bdf8;
-  --mor: #c084fc;
-  --pembe: #f472b6;
-  --turkuaz: #2dd4bf;
-  --isi1: rgba(52, 211, 153, .22);
-  --isi2: rgba(52, 211, 153, .45);
-  --isi3: rgba(52, 211, 153, .72);
-  --isi4: #6ee7b7;
-  --bosta-renk: #35473f;
-  --menu-hover: rgba(255, 255, 255, .06);
-  color-scheme: dark;
-}
-
-/* 4) Karbon & Ateş (mat saf karbon + Strava ateş turuncusu & volt) */
-body[data-tema="karbon"] {
-  --zemin: #0c0c0e;
-  --nokta: rgba(255, 255, 255, .07);
-  --kenar: #121215;
-  --kart: #17171b;
-  --kart-ic: #212127;
-  --kart-vurgu-turuncu: #2a1912;
-  --murekkep: #000000;
-  --cizgi: #32323a;
-  --cizgi-ince: rgba(255, 255, 255, .12);
-  --yazi: #f0f0f3;
-  --soluk: #9494a3;
-  --golge: 4px 4px 0 #000000;
-  --golge-kucuk: 2px 2px 0 #000000;
-
-  --yesil: #84cc16;
-  --yesil-parlak: #a3e635;
-  --yesil-koyu: #2b4714;
-  --turuncu: #ff5a1f;
-  --turuncu-parlak: #ff7847;
-  --sari: #facc15;
-  --kirmizi: #fb7185;
-  --mavi: #38bdf8;
-  --mor: #a78bfa;
-  --pembe: #f472b6;
-  --turkuaz: #22d3ee;
-  --isi1: rgba(163, 230, 53, .22);
-  --isi2: rgba(163, 230, 53, .45);
-  --isi3: rgba(163, 230, 53, .72);
-  --isi4: #a3e635;
-  --bosta-renk: #36363f;
-  --menu-hover: rgba(255, 255, 255, .06);
-  color-scheme: dark;
-}
-
-/* 5) Retro Amber (Gruvbox — yazılımcıların en az göz yoran klasik sıcak paleti) */
-body[data-tema="gruvbox"] {
-  --zemin: #1d2021;
-  --nokta: rgba(235, 219, 178, .09);
-  --kenar: #242424;
-  --kart: #282828;
-  --kart-ic: #32302f;
-  --kart-vurgu-turuncu: #38281c;
-  --murekkep: #111212;
-  --cizgi: #504945;
-  --cizgi-ince: rgba(235, 219, 178, .14);
-  --yazi: #ebdbb2;
-  --soluk: #a89984;
-  --golge: 4px 4px 0 #111212;
-  --golge-kucuk: 2px 2px 0 #111212;
-
-  --yesil: #98971a;
-  --yesil-parlak: #b8bb26;
-  --yesil-koyu: #425b36;
-  --turuncu: #fe8019;
-  --turuncu-parlak: #fabd2f;
-  --sari: #d79921;
-  --kirmizi: #fb4934;
-  --mavi: #83a598;
-  --mor: #d3869b;
-  --pembe: #d3869b;
-  --turkuaz: #8ec07c;
-  --isi1: rgba(184, 187, 38, .22);
-  --isi2: rgba(184, 187, 38, .45);
-  --isi3: rgba(184, 187, 38, .72);
-  --isi4: #b8bb26;
-  --bosta-renk: #504945;
-  --menu-hover: rgba(235, 219, 178, .07);
-  color-scheme: dark;
-}
 
 * { box-sizing: border-box; }
 
@@ -303,11 +122,11 @@ code {
   outline-offset: 2px;
   transform: scale(1.08);
 }
-.tema-nokta[data-tema="gece"] { background: linear-gradient(135deg, #211f1b 50%, #f97316 50%); }
-.tema-nokta[data-tema="kagit"] { background: linear-gradient(135deg, #e5dccb 50%, #0f766e 50%); }
-.tema-nokta[data-tema="orman"] { background: linear-gradient(135deg, #182620 50%, #34d399 50%); }
-.tema-nokta[data-tema="karbon"] { background: linear-gradient(135deg, #111114 50%, #ff5a1f 50%); }
-.tema-nokta[data-tema="gruvbox"] { background: linear-gradient(135deg, #282828 50%, #fabd2f 50%); }
+.tema-nokta[data-tema="gece"] { background: linear-gradient(135deg, var(--ornek-gece) 50%, var(--ornek-gece-vurgu) 50%); }
+.tema-nokta[data-tema="kagit"] { background: linear-gradient(135deg, var(--ornek-kagit) 50%, var(--ornek-kagit-vurgu) 50%); }
+.tema-nokta[data-tema="orman"] { background: linear-gradient(135deg, var(--ornek-orman) 50%, var(--ornek-orman-vurgu) 50%); }
+.tema-nokta[data-tema="karbon"] { background: linear-gradient(135deg, var(--ornek-karbon) 50%, var(--ornek-karbon-vurgu) 50%); }
+.tema-nokta[data-tema="gruvbox"] { background: linear-gradient(135deg, var(--ornek-gruvbox) 50%, var(--ornek-gruvbox-vurgu) 50%); }
 
 /* Kenar çubuğu canlı mini durum kutusu */
 .mini-durum {
@@ -335,16 +154,16 @@ code {
 }
 .canli-nokta.ders {
   background: var(--yesil-parlak);
-  box-shadow: 0 0 0 0 rgba(16, 185, 129, .65);
+  box-shadow: 0 0 0 0 var(--nabiz-renk);
   animation: nabiz 1.9s infinite;
 }
 .canli-nokta.belirsiz { background: var(--sari); }
 .canli-nokta.ders_degil { background: var(--kirmizi); }
 
 @keyframes nabiz {
-  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, .65); }
-  70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0% { box-shadow: 0 0 0 0 var(--nabiz-renk); }
+  70% { box-shadow: 0 0 0 7px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 /* Gezinme menüsü */
@@ -376,7 +195,7 @@ code {
 .menu-rozet {
   margin-left: auto;
   background: var(--turuncu);
-  color: #ffffff;
+  color: var(--vurgu-uzeri-yazi);
   border: 1.5px solid var(--cizgi);
   border-radius: 999px;
   padding: 1px 8px;
@@ -421,7 +240,7 @@ code {
 
 .motivasyon-hap {
   background: var(--turuncu);
-  color: #ffffff;
+  color: var(--vurgu-uzeri-yazi);
   border: 2px solid var(--cizgi);
   box-shadow: var(--golge-kucuk);
   padding: 6px 14px;
@@ -477,12 +296,12 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
 .dugme:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: none; }
 .dugme.tam { width: 100%; }
 .dugme.kucuk { padding: 5px 10px; font-size: 12.5px; }
-.dugme.vurgu { background: var(--turuncu); color: #ffffff; }
+.dugme.vurgu { background: var(--turuncu); color: var(--vurgu-uzeri-yazi); }
 .dugme.vurgu:hover { background: var(--turuncu-parlak); }
-.dugme.ders { background: rgba(16, 185, 129, .14); color: var(--yesil); }
-.dugme.degil { background: rgba(220, 38, 38, .12); color: var(--kirmizi); }
-.dugme.secili.ders { background: var(--yesil); color: #ffffff; }
-.dugme.secili.degil { background: var(--kirmizi); color: #ffffff; }
+.dugme.ders { background: var(--ders-zemin); color: var(--yesil); }
+.dugme.degil { background: var(--degil-zemin); color: var(--kirmizi); }
+.dugme.secili.ders { background: var(--yesil); color: var(--yesil-uzeri-yazi); }
+.dugme.secili.degil { background: var(--kirmizi); color: var(--kirmizi-uzeri-yazi); }
 .dugme.onerilen { outline: 2.5px dashed var(--turuncu); outline-offset: 2px; }
 
 .araclar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -521,7 +340,7 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
   transition: transform .16s, background .16s;
 }
 .salter input:checked + .salter-ray { background: var(--yesil); }
-.salter input:checked + .salter-ray::after { transform: translateX(17px); background: #ffffff; }
+.salter input:checked + .salter-ray::after { transform: translateX(17px); background: var(--yesil-uzeri-yazi); }
 
 /* ================= Asimetrik Bento Hero ================= */
 .bento-hero {
@@ -595,7 +414,7 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
 /* Sağ Bento Bloğu: DOLGUN RENKLİ Hedef & Zincir Kartı */
 .renkli-hedef {
   background: var(--yesil-koyu);
-  color: #fffdf8;
+  color: var(--hedef-kart-yazi);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -603,7 +422,7 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
   transition: background .35s ease;
 }
 .renkli-hedef.tamam {
-  background: linear-gradient(155deg, #ea580c, #c2410c);
+  background: var(--hedef-kart-tamam-zemin);
 }
 .renkli-ust, .renkli-alt {
   display: flex;
@@ -613,26 +432,26 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
 }
 .renkli-alt {
   padding-top: 10px;
-  border-top: 1.5px solid rgba(255, 253, 248, .22);
+  border-top: 1.5px solid var(--hedef-kart-cizgi);
 }
-.renkli-etiket { font: 700 11px var(--mono); letter-spacing: .1em; color: rgba(255, 253, 248, .78); }
-.renkli-alt-etiket { font: 600 12px var(--mono); color: rgba(255, 253, 248, .85); text-align: right; }
-.renkli-deger { font: 800 22px/1.1 var(--mono); color: #ffffff; margin-top: 2px; }
+.renkli-etiket { font: 700 11px var(--mono); letter-spacing: .1em; color: var(--hedef-kart-yazi-soluk); }
+.renkli-alt-etiket { font: 600 12px var(--mono); color: var(--hedef-kart-yazi-soluk); text-align: right; }
+.renkli-deger { font: 800 22px/1.1 var(--mono); color: var(--hedef-kart-yazi); margin-top: 2px; }
 
 .halka-kutu { position: relative; width: 156px; height: 156px; margin: 0 auto; display: grid; place-items: center; }
 .halka { transform: rotate(-90deg); overflow: visible; }
-.halka-ray { fill: none; stroke: rgba(255, 253, 248, .22); stroke-width: 13; }
+.halka-ray { fill: none; stroke: var(--hedef-kart-cizgi); stroke-width: 13; }
 .halka-dolgu {
   fill: none;
-  stroke: #fde68a;
+  stroke: var(--altin-acik);
   stroke-width: 13;
   stroke-linecap: round;
   transition: stroke-dashoffset .7s cubic-bezier(.22, 1, .36, 1);
 }
-.renkli-hedef.tamam .halka-dolgu { stroke: #ffffff; }
+.renkli-hedef.tamam .halka-dolgu { stroke: var(--hedef-kart-yazi); }
 .halka-orta { position: absolute; text-align: center; }
-.halka-yuzde { font: 800 32px/1 var(--mono); color: #ffffff; }
-.halka-alt-yazi { font-size: 11.5px; color: rgba(255, 253, 248, .8); margin-top: 3px; }
+.halka-yuzde { font: 800 32px/1 var(--mono); color: var(--hedef-kart-yazi); }
+.halka-alt-yazi { font-size: 11.5px; color: var(--hedef-kart-yazi-soluk); margin-top: 3px; }
 
 /* Rozetler */
 .rozet {
@@ -648,9 +467,9 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
   border: 1.5px solid var(--cizgi);
   white-space: nowrap;
 }
-.rozet.ders { background: var(--yesil); color: #ffffff; }
-.rozet.ders_degil { background: var(--kirmizi); color: #ffffff; }
-.rozet.belirsiz { background: #fde68a; color: #18181b; }
+.rozet.ders { background: var(--yesil); color: var(--yesil-uzeri-yazi); }
+.rozet.ders_degil { background: var(--kirmizi); color: var(--kirmizi-uzeri-yazi); }
+.rozet.belirsiz { background: var(--altin-acik); color: var(--altin-uzeri-yazi); }
 
 /* ================= 3'lü Karakterli KPI Şeridi ================= */
 .kpi-izgara {
@@ -688,13 +507,13 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--yesil);
-  color: #ffffff;
+  color: var(--yesil-uzeri-yazi);
   border: 1.5px solid var(--cizgi);
 }
-.kademe-rozet.turkuaz { background: var(--turkuaz); }
-.kademe-rozet.gumus { background: var(--mavi); }
-.kademe-rozet.altin { background: #eab308; color: #18181b; }
-.kademe-rozet.efsane { background: var(--mor); }
+.kademe-rozet.turkuaz { background: var(--turkuaz); color: var(--yesil-uzeri-yazi); }
+.kademe-rozet.gumus { background: var(--mavi); color: var(--yesil-uzeri-yazi); }
+.kademe-rozet.altin { background: var(--altin); color: var(--altin-uzeri-yazi); }
+.kademe-rozet.efsane { background: var(--mor); color: var(--yesil-uzeri-yazi); }
 
 .zincir-kaydirma { overflow-x: auto; padding: 10px 4px 10px; }
 .zincir-serit {
@@ -752,21 +571,21 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
 
 /* Dolu gerçek metalik / renkli zincir halkaları */
 .zincir-svg-kutu.tam .zincir-halka-yol { stroke: var(--turuncu); stroke-dasharray: none; }
-.zincir-svg-kutu.tam .zincir-halka-ic { stroke: rgba(255, 255, 255, .55); }
+.zincir-svg-kutu.tam .zincir-halka-ic { stroke: var(--halka-parilti); }
 .zincir-svg-kutu.tam .zincir-gun-simge { color: var(--yazi); }
 
 .zincir-kart.kademe-turkuaz .zincir-svg-kutu.tam .zincir-halka-yol { stroke: var(--turkuaz); }
 .zincir-kart.kademe-gumus .zincir-svg-kutu.tam .zincir-halka-yol { stroke: var(--mavi); }
-.zincir-kart.kademe-altin .zincir-svg-kutu.tam .zincir-halka-yol { stroke: #eab308; }
+.zincir-kart.kademe-altin .zincir-svg-kutu.tam .zincir-halka-yol { stroke: var(--altin); }
 .zincir-kart.kademe-efsane .zincir-svg-kutu.tam .zincir-halka-yol { stroke: var(--mor); }
 
-.zincir-svg-kutu.kurtarma .zincir-halka-yol { stroke: #b45309; stroke-dasharray: none; }
-.zincir-svg-kutu.kurtarma .zincir-halka-ic { stroke: #fde68a; }
-.zincir-svg-kutu.kurtarma .zincir-gun-simge { color: #b45309; }
+.zincir-svg-kutu.kurtarma .zincir-halka-yol { stroke: var(--bronz); stroke-dasharray: none; }
+.zincir-svg-kutu.kurtarma .zincir-halka-ic { stroke: var(--altin-acik); }
+.zincir-svg-kutu.kurtarma .zincir-gun-simge { color: var(--bronz); }
 
-.zincir-svg-kutu.kalkan .zincir-halka-yol { stroke: #2563eb; stroke-dasharray: none; }
-.zincir-svg-kutu.kalkan .zincir-halka-ic { stroke: #bfdbfe; }
-.zincir-svg-kutu.kalkan .zincir-gun-simge { color: #2563eb; }
+.zincir-svg-kutu.kalkan .zincir-halka-yol { stroke: var(--kalkan-renk); stroke-dasharray: none; }
+.zincir-svg-kutu.kalkan .zincir-halka-ic { stroke: var(--kalkan-ic); }
+.zincir-svg-kutu.kalkan .zincir-gun-simge { color: var(--kalkan-renk); }
 
 /* Sürükle-bırak hedef yuvası */
 .zincir-svg-kutu.hedef-yuva .zincir-halka-yol {
@@ -775,7 +594,7 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
   stroke-dasharray: 7 4;
   animation: yuvaYanipSon 1.5s infinite;
 }
-.zincir-svg-kutu.hedef-yuva.kurtarma-yuva .zincir-halka-yol { stroke: #b45309; }
+.zincir-svg-kutu.hedef-yuva.kurtarma-yuva .zincir-halka-yol { stroke: var(--bronz); }
 .zincir-svg-kutu.hedef-yuva.kalkan-yuva .zincir-halka-yol { stroke: var(--mavi); }
 .zincir-svg-kutu.surukleme-ustu { transform: scale(1.18); }
 .zincir-svg-kutu.surukleme-ustu .zincir-halka-yol { stroke-dasharray: none; stroke: var(--yesil); }
@@ -812,7 +631,7 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
   border-radius: 999px;
   border: 2px solid var(--cizgi);
   background: var(--turuncu);
-  color: #ffffff;
+  color: var(--vurgu-uzeri-yazi);
   font: 700 13px inherit;
   cursor: grab;
   user-select: none;
@@ -821,13 +640,13 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
 }
 .halka-jeton:hover { transform: translate(-1px, -2px); box-shadow: var(--golge); }
 .halka-jeton:active { cursor: grabbing; transform: translate(1px, 1px); box-shadow: none; }
-.halka-jeton.kurtarma { background: #b45309; }
-.halka-jeton.kalkan { background: var(--mavi); }
+.halka-jeton.kurtarma { background: var(--bronz); color: var(--bronz-uzeri-yazi); }
+.halka-jeton.kalkan { background: var(--mavi); color: var(--yesil-uzeri-yazi); }
 .halka-jeton-daire {
   width: 22px;
   height: 12px;
   border-radius: 999px;
-  border: 3px solid #ffffff;
+  border: 3px solid currentColor;
   display: inline-block;
 }
 
@@ -1087,7 +906,7 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
 .cizelge .parca:hover, .cizelge .parca.secili { outline: 2.5px solid var(--yazi); outline-offset: -2px; z-index: 2; }
 .cz, .cizelge .parca { background: var(--soluk); }
 .cz.ders, .cizelge .parca.ders { background: var(--yesil); }
-.cz.belirsiz, .cizelge .parca.belirsiz { background: #f59e0b; }
+.cz.belirsiz, .cizelge .parca.belirsiz { background: var(--sari); }
 .cz.ders_degil, .cizelge .parca.ders_degil { background: var(--kirmizi); }
 .cz.bosta, .cizelge .parca.bosta { background: var(--bosta-renk); }
 
@@ -1148,8 +967,8 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
   color: var(--yazi);
   white-space: nowrap;
 }
-.oneri.ders { background: rgba(16, 185, 129, .16); border-color: var(--yesil); color: var(--yesil); }
-.oneri.ders_degil { background: rgba(220, 38, 38, .12); border-color: var(--kirmizi); color: var(--kirmizi); }
+.oneri.ders { background: var(--ders-zemin); border-color: var(--yesil); color: var(--yesil); }
+.oneri.ders_degil { background: var(--degil-zemin); border-color: var(--kirmizi); color: var(--kirmizi); }
 
 .bekleyen-araclar {
   display: flex;

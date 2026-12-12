@@ -1,0 +1,362 @@
+/* ============================================================================
+   HEATMAP — Tek kaynak tema paleti (O7 / O8)
+   Ana arayüz (index.html) ve masaüstü paneli (dashboard.html) bu dosyayı ortak
+   olarak yükler. 5 temanın tamamı birebir aynı değişken kümesini tanımlar.
+   ============================================================================ */
+
+/* Ortak sabitler ve varsayılan tema: 1) Gece Mürekkebi */
+:root {
+  --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --ornek-gece: #211f1b;
+  --ornek-gece-vurgu: #f97316;
+  --ornek-kagit: #e9e1d2;
+  --ornek-kagit-vurgu: #0f766e;
+  --ornek-orman: #182620;
+  --ornek-orman-vurgu: #34d399;
+  --ornek-karbon: #17171b;
+  --ornek-karbon-vurgu: #ff5a1f;
+  --ornek-gruvbox: #282828;
+  --ornek-gruvbox-vurgu: #fe8019;
+
+  --zemin: #151412;
+  --nokta: rgba(235, 228, 216, .085);
+  --nokta-doku: rgba(235, 228, 216, .075);
+  --parilti-1: rgba(16, 185, 129, .10);
+  --parilti-2: rgba(249, 115, 22, .07);
+  --kenar: #1c1a17;
+  --kart: #211f1b;
+  --kart-ic: #2b2823;
+  --kart-vurgu-turuncu: #2d2118;
+  --panel: rgba(33, 31, 27, .92);
+  --panel-ic: #2b2823;
+  --murekkep: #080706;
+  --cizgi: #433e37;
+  --cizgi-ince: rgba(235, 228, 216, .14);
+  --yazi: #ebe4d8;
+  --soluk: #a79e92;
+  --golge: 4px 4px 0 #080706;
+  --golge-kucuk: 2px 2px 0 #080706;
+
+  --yesil: #10b981;
+  --yesil-parlak: #34d399;
+  --yesil-koyu: #0d5b49;
+  --yesil-uzeri-yazi: #080706;
+  --turuncu: #f97316;
+  --turuncu-parlak: #fb923c;
+  --vurgu-uzeri-yazi: #080706;
+  --sari: #f59e0b;
+  --kirmizi: #f87171;
+  --kirmizi-uzeri-yazi: #080706;
+  --mavi: #60a5fa;
+  --mor: #a78bfa;
+  --pembe: #f472b6;
+  --turkuaz: #2dd4bf;
+
+  --altin: #eab308;
+  --altin-acik: #fde68a;
+  --altin-uzeri-yazi: #18181b;
+  --bronz: #b45309;
+  --bronz-uzeri-yazi: #fffdf8;
+  --kalkan-renk: #2563eb;
+  --kalkan-ic: #bfdbfe;
+  --halka-parilti: rgba(255, 255, 255, .55);
+
+  --hedef-kart-yazi: #fffdf8;
+  --hedef-kart-yazi-soluk: rgba(255, 253, 248, .82);
+  --hedef-kart-cizgi: rgba(255, 253, 248, .22);
+  --hedef-kart-tamam-zemin: linear-gradient(155deg, #c2410c, #9a3412);
+
+  --ders-zemin: rgba(16, 185, 129, .15);
+  --degil-zemin: rgba(248, 113, 113, .14);
+  --nabiz-renk: rgba(16, 185, 129, .65);
+  --nabiz-golge: 0 0 10px #10b981;
+
+  --ray: rgba(235, 228, 216, .10);
+  --cubuk-pasif: rgba(235, 228, 216, .16);
+  --isi0: rgba(235, 228, 216, .08);
+  --isi1: rgba(16, 185, 129, .24);
+  --isi2: rgba(16, 185, 129, .48);
+  --isi3: rgba(16, 185, 129, .74);
+  --isi4: #34d399;
+  --proje-manuel-zemin: rgba(249, 115, 22, .16);
+  --proje-oto-zemin: rgba(16, 185, 129, .15);
+  --bosta-renk: #44403c;
+  --menu-hover: rgba(255, 255, 255, .06);
+  color-scheme: dark;
+}
+
+/* 2) Sıcak Kâğıt (parlak beyaz YOK — göz yormayan yumuşak parşömen/kraft defter) */
+body[data-tema="kagit"] {
+  --zemin: #ddd4c3;
+  --nokta: rgba(36, 31, 26, .13);
+  --nokta-doku: rgba(36, 31, 26, .12);
+  --parilti-1: rgba(15, 118, 110, .09);
+  --parilti-2: rgba(194, 65, 12, .07);
+  --kenar: #d2c7b4;
+  --kart: #e9e1d2;
+  --kart-ic: #dfd6c5;
+  --kart-vurgu-turuncu: #ebd9c5;
+  --panel: rgba(233, 225, 210, .94);
+  --panel-ic: #dfd6c5;
+  --murekkep: #241f1a;
+  --cizgi: #2c2620;
+  --cizgi-ince: rgba(36, 31, 26, .18);
+  --yazi: #241f1a;
+  --soluk: #60584e;
+  --golge: 4px 4px 0 #2c2620;
+  --golge-kucuk: 2px 2px 0 #2c2620;
+
+  --yesil: #0f766e;
+  --yesil-parlak: #0d9488;
+  --yesil-koyu: #115e59;
+  --yesil-uzeri-yazi: #fffdf8;
+  --turuncu: #c2410c;
+  --turuncu-parlak: #ea580c;
+  --vurgu-uzeri-yazi: #fffdf8;
+  --sari: #b45309;
+  --kirmizi: #b91c1c;
+  --kirmizi-uzeri-yazi: #fffdf8;
+  --mavi: #1d4ed8;
+  --mor: #6d28d9;
+  --pembe: #be185d;
+  --turkuaz: #0f766e;
+
+  --altin: #eab308;
+  --altin-acik: #fde68a;
+  --altin-uzeri-yazi: #18181b;
+  --bronz: #b45309;
+  --bronz-uzeri-yazi: #fffdf8;
+  --kalkan-renk: #1d4ed8;
+  --kalkan-ic: #bfdbfe;
+  --halka-parilti: rgba(255, 255, 255, .55);
+
+  --hedef-kart-yazi: #fffdf8;
+  --hedef-kart-yazi-soluk: rgba(255, 253, 248, .85);
+  --hedef-kart-cizgi: rgba(255, 253, 248, .25);
+  --hedef-kart-tamam-zemin: linear-gradient(155deg, #c2410c, #9a3412);
+
+  --ders-zemin: rgba(15, 118, 110, .14);
+  --degil-zemin: rgba(185, 28, 28, .12);
+  --nabiz-renk: rgba(15, 118, 110, .55);
+  --nabiz-golge: 0 0 8px rgba(15, 118, 110, .55);
+
+  --ray: rgba(36, 31, 26, .12);
+  --cubuk-pasif: rgba(36, 31, 26, .18);
+  --isi0: rgba(36, 31, 26, .09);
+  --isi1: #a7d7c5;
+  --isi2: #5cb89b;
+  --isi3: #1f8a70;
+  --isi4: #0f5c4a;
+  --proje-manuel-zemin: rgba(194, 65, 12, .13);
+  --proje-oto-zemin: rgba(15, 118, 110, .13);
+  --bosta-renk: #a89f91;
+  --menu-hover: rgba(36, 31, 26, .08);
+  color-scheme: light;
+}
+
+/* 3) Orman & Yosun (sakin, derin çam yeşili & kehribar — uzun çalışma seansları için) */
+body[data-tema="orman"] {
+  --zemin: #0f1714;
+  --nokta: rgba(214, 232, 222, .085);
+  --nokta-doku: rgba(214, 232, 222, .08);
+  --parilti-1: rgba(52, 211, 153, .11);
+  --parilti-2: rgba(234, 179, 8, .07);
+  --kenar: #14201b;
+  --kart: #182620;
+  --kart-ic: #20312a;
+  --kart-vurgu-turuncu: #29261b;
+  --panel: rgba(24, 38, 32, .92);
+  --panel-ic: #20312a;
+  --murekkep: #060b09;
+  --cizgi: #334d42;
+  --cizgi-ince: rgba(214, 232, 222, .14);
+  --yazi: #dfece5;
+  --soluk: #90aba0;
+  --golge: 4px 4px 0 #060b09;
+  --golge-kucuk: 2px 2px 0 #060b09;
+
+  --yesil: #34d399;
+  --yesil-parlak: #6ee7b7;
+  --yesil-koyu: #14533c;
+  --yesil-uzeri-yazi: #060b09;
+  --turuncu: #eab308;
+  --turuncu-parlak: #facc15;
+  --vurgu-uzeri-yazi: #060b09;
+  --sari: #f59e0b;
+  --kirmizi: #f87171;
+  --kirmizi-uzeri-yazi: #060b09;
+  --mavi: #38bdf8;
+  --mor: #c084fc;
+  --pembe: #f472b6;
+  --turkuaz: #2dd4bf;
+
+  --altin: #eab308;
+  --altin-acik: #fde68a;
+  --altin-uzeri-yazi: #060b09;
+  --bronz: #b45309;
+  --bronz-uzeri-yazi: #fffdf8;
+  --kalkan-renk: #38bdf8;
+  --kalkan-ic: #bae6fd;
+  --halka-parilti: rgba(255, 255, 255, .55);
+
+  --hedef-kart-yazi: #fffdf8;
+  --hedef-kart-yazi-soluk: rgba(255, 253, 248, .82);
+  --hedef-kart-cizgi: rgba(255, 253, 248, .22);
+  --hedef-kart-tamam-zemin: linear-gradient(155deg, #a16207, #713f12);
+
+  --ders-zemin: rgba(52, 211, 153, .15);
+  --degil-zemin: rgba(248, 113, 113, .14);
+  --nabiz-renk: rgba(52, 211, 153, .65);
+  --nabiz-golge: 0 0 10px #34d399;
+
+  --ray: rgba(214, 232, 222, .10);
+  --cubuk-pasif: rgba(214, 232, 222, .16);
+  --isi0: rgba(214, 232, 222, .08);
+  --isi1: rgba(52, 211, 153, .22);
+  --isi2: rgba(52, 211, 153, .45);
+  --isi3: rgba(52, 211, 153, .72);
+  --isi4: #6ee7b7;
+  --proje-manuel-zemin: rgba(234, 179, 8, .15);
+  --proje-oto-zemin: rgba(52, 211, 153, .15);
+  --bosta-renk: #35473f;
+  --menu-hover: rgba(255, 255, 255, .06);
+  color-scheme: dark;
+}
+
+/* 4) Karbon & Ateş (mat saf karbon + Strava ateş turuncusu & volt) */
+body[data-tema="karbon"] {
+  --zemin: #0c0c0e;
+  --nokta: rgba(255, 255, 255, .07);
+  --nokta-doku: rgba(255, 255, 255, .065);
+  --parilti-1: rgba(255, 90, 31, .11);
+  --parilti-2: rgba(132, 204, 22, .07);
+  --kenar: #121215;
+  --kart: #17171b;
+  --kart-ic: #212127;
+  --kart-vurgu-turuncu: #2a1912;
+  --panel: rgba(23, 23, 27, .93);
+  --panel-ic: #212127;
+  --murekkep: #000000;
+  --cizgi: #32323a;
+  --cizgi-ince: rgba(255, 255, 255, .12);
+  --yazi: #f0f0f3;
+  --soluk: #9494a3;
+  --golge: 4px 4px 0 #000000;
+  --golge-kucuk: 2px 2px 0 #000000;
+
+  --yesil: #84cc16;
+  --yesil-parlak: #a3e635;
+  --yesil-koyu: #2b4714;
+  --yesil-uzeri-yazi: #000000;
+  --turuncu: #ff5a1f;
+  --turuncu-parlak: #ff7847;
+  --vurgu-uzeri-yazi: #000000;
+  --sari: #facc15;
+  --kirmizi: #fb7185;
+  --kirmizi-uzeri-yazi: #000000;
+  --mavi: #38bdf8;
+  --mor: #a78bfa;
+  --pembe: #f472b6;
+  --turkuaz: #22d3ee;
+
+  --altin: #eab308;
+  --altin-acik: #fde68a;
+  --altin-uzeri-yazi: #000000;
+  --bronz: #b45309;
+  --bronz-uzeri-yazi: #fffdf8;
+  --kalkan-renk: #38bdf8;
+  --kalkan-ic: #bae6fd;
+  --halka-parilti: rgba(255, 255, 255, .55);
+
+  --hedef-kart-yazi: #fffdf8;
+  --hedef-kart-yazi-soluk: rgba(255, 253, 248, .82);
+  --hedef-kart-cizgi: rgba(255, 253, 248, .22);
+  --hedef-kart-tamam-zemin: linear-gradient(155deg, #c2410c, #9a3412);
+
+  --ders-zemin: rgba(132, 204, 22, .15);
+  --degil-zemin: rgba(251, 113, 133, .14);
+  --nabiz-renk: rgba(132, 204, 22, .65);
+  --nabiz-golge: 0 0 10px #84cc16;
+
+  --ray: rgba(255, 255, 255, .10);
+  --cubuk-pasif: rgba(255, 255, 255, .15);
+  --isi0: rgba(255, 255, 255, .07);
+  --isi1: rgba(163, 230, 53, .22);
+  --isi2: rgba(163, 230, 53, .45);
+  --isi3: rgba(163, 230, 53, .72);
+  --isi4: #a3e635;
+  --proje-manuel-zemin: rgba(255, 90, 31, .17);
+  --proje-oto-zemin: rgba(132, 204, 22, .15);
+  --bosta-renk: #36363f;
+  --menu-hover: rgba(255, 255, 255, .06);
+  color-scheme: dark;
+}
+
+/* 5) Retro Amber (Gruvbox — yazılımcıların en az göz yoran klasik sıcak paleti) */
+body[data-tema="gruvbox"] {
+  --zemin: #1d2021;
+  --nokta: rgba(235, 219, 178, .09);
+  --nokta-doku: rgba(235, 219, 178, .085);
+  --parilti-1: rgba(254, 128, 25, .11);
+  --parilti-2: rgba(184, 187, 38, .08);
+  --kenar: #242424;
+  --kart: #282828;
+  --kart-ic: #32302f;
+  --kart-vurgu-turuncu: #38281c;
+  --panel: rgba(40, 40, 40, .93);
+  --panel-ic: #32302f;
+  --murekkep: #111212;
+  --cizgi: #504945;
+  --cizgi-ince: rgba(235, 219, 178, .14);
+  --yazi: #ebdbb2;
+  --soluk: #a89984;
+  --golge: 4px 4px 0 #111212;
+  --golge-kucuk: 2px 2px 0 #111212;
+
+  --yesil: #98971a;
+  --yesil-parlak: #b8bb26;
+  --yesil-koyu: #425b36;
+  --yesil-uzeri-yazi: #111212;
+  --turuncu: #fe8019;
+  --turuncu-parlak: #fabd2f;
+  --vurgu-uzeri-yazi: #111212;
+  --sari: #d79921;
+  --kirmizi: #fb4934;
+  --kirmizi-uzeri-yazi: #111212;
+  --mavi: #83a598;
+  --mor: #d3869b;
+  --pembe: #d3869b;
+  --turkuaz: #8ec07c;
+
+  --altin: #fabd2f;
+  --altin-acik: #fde68a;
+  --altin-uzeri-yazi: #111212;
+  --bronz: #b45309;
+  --bronz-uzeri-yazi: #fffdf8;
+  --kalkan-renk: #83a598;
+  --kalkan-ic: #d3e5dd;
+  --halka-parilti: rgba(235, 219, 178, .55);
+
+  --hedef-kart-yazi: #fffdf8;
+  --hedef-kart-yazi-soluk: rgba(255, 253, 248, .82);
+  --hedef-kart-cizgi: rgba(255, 253, 248, .22);
+  --hedef-kart-tamam-zemin: linear-gradient(155deg, #af3a03, #7c2d12);
+
+  --ders-zemin: rgba(152, 151, 26, .18);
+  --degil-zemin: rgba(251, 73, 52, .14);
+  --nabiz-renk: rgba(184, 187, 38, .65);
+  --nabiz-golge: 0 0 10px #b8bb26;
+
+  --ray: rgba(235, 219, 178, .11);
+  --cubuk-pasif: rgba(235, 219, 178, .17);
+  --isi0: rgba(235, 219, 178, .08);
+  --isi1: rgba(184, 187, 38, .22);
+  --isi2: rgba(184, 187, 38, .45);
+  --isi3: rgba(184, 187, 38, .72);
+  --isi4: #b8bb26;
+  --proje-manuel-zemin: rgba(254, 128, 25, .17);
+  --proje-oto-zemin: rgba(184, 187, 38, .15);
+  --bosta-renk: #504945;
+  --menu-hover: rgba(235, 219, 178, .07);
+  color-scheme: dark;
+}
