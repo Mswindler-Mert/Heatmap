@@ -13,6 +13,7 @@ import urllib.parse
 from fastapi.testclient import TestClient
 
 from heatmap.bulut import (
+    BulutHatasi,
     BulutIstemci,
     BulutSenkronlayici,
     BulutYetkiHatasi,
@@ -710,6 +711,181 @@ class SosyalVeYarisTesti(unittest.TestCase):
         self.assertNotIn("innerHTML", js_yorumsuz)
         self.assertNotIn("outerHTML", js_yorumsuz)
         self.assertNotIn("insertAdjacentHTML", js_yorumsuz)
+
+
+# ----------------------------------------------------------------------------------------------
+#  TEST_PLANI.md: yarış sonuçlandırma toleransı (T-Y1), bozuk sunucu sayıları (T-H3),
+#  yarış aralığı kuralları (T-Y2) ve iki adımlı yarış kurulumu (T-Y3)
+# ----------------------------------------------------------------------------------------------
+class SosyalKenarDurumTesti(unittest.TestCase):
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(self.gecici.cleanup)
+        self.kok = Path(self.gecici.name)
+        self.simdi = SABIT_SIMDI
+        self.depo = Depo(self.kok / "sosyal.db", saat=lambda: self.simdi)
+        self.bugun = takvim_gunu(self.simdi)
+        self.simdi_iso = datetime.fromtimestamp(self.simdi, tz=timezone.utc).isoformat(timespec="seconds")
+        self.sahte = _SahteSosyalSupabase(simdi_iso=self.simdi_iso)
+        self.bulut = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.kok / "oturum.json", http_acici=self.sahte,
+                                  saat_kaynagi=lambda: self.simdi)
+        self.bulut.giris_yap("mert@ornek.com", "123456")
+
+    def _yaris_ekle(self, bitis_farki_sn: float, durum: str = "active", katilimcilar=((BEN_ID, 600),)):
+        """Fake sunucuya, `simdi + bitis_farki_sn` anında biten bir yarış (ve katılımcılarını) ekler."""
+        bit = datetime.fromtimestamp(self.simdi + bitis_farki_sn, tz=timezone.utc).isoformat(timespec="seconds")
+        bas = datetime.fromtimestamp(self.simdi - 3600, tz=timezone.utc).isoformat(timespec="seconds")
+        self.sahte.yarislar[YARIS_ID] = {
+            "id": YARIS_ID, "creator_id": BEN_ID, "title": "Deneme", "duration_preset": "1h",
+            "invite_code": "ODAK-TEST1", "starts_at": bas, "ends_at": bit, "status": durum,
+            "winner_user_id": None, "summary_json": {}, "created_at": bas,
+        }
+        for uid, sn in katilimcilar:
+            self.sahte.katilimcilar[(YARIS_ID, uid)] = {
+                "competition_id": YARIS_ID, "user_id": uid, "focused_seconds": sn, "session_count": 1,
+                "joined_at": bas, "updated_at": bas,
+            }
+
+    # --- T-Y1: sonuçlandırma toleransı --------------------------------------------------------
+    @unittest.expectedFailure   # O2: bitişten 5 sn sonra bile RPC çağrılıyor (saat farkı toleransı yok)
+    def test_yaris_bitisinden_hemen_sonra_sonuclandirilmaz(self):
+        self._yaris_ekle(bitis_farki_sn=-5)
+        self.bulut.yarislari_listele_ve_guncelle(simdi=self.simdi)
+        self.assertEqual(self.sahte.gonderilen("POST", "/rpc/yarisi_sonuclandir"), [])
+
+    def test_yaris_bitisinden_10_dk_sonra_sonuclandirilir(self):
+        self._yaris_ekle(bitis_farki_sn=-600)
+        veri = self.bulut.yarislari_listele_ve_guncelle(simdi=self.simdi)
+        self.assertEqual(len(self.sahte.gonderilen("POST", "/rpc/yarisi_sonuclandir")), 1)
+        self.assertEqual(self.sahte.yarislar[YARIS_ID]["status"], "completed")
+        self.assertEqual([y["status"] for y in veri["tamamlanan_yarislar"]], ["completed"])
+        self.assertEqual(veri["aktif_yarislar"], [])
+
+    def test_suren_yaris_sonuclandirilmaz(self):
+        self._yaris_ekle(bitis_farki_sn=1800)
+        veri = self.bulut.yarislari_listele_ve_guncelle(simdi=self.simdi)
+        self.assertEqual(self.sahte.gonderilen("POST", "/rpc/yarisi_sonuclandir"), [])
+        self.assertEqual(len(veri["aktif_yarislar"]), 1)
+        self.assertEqual(veri["aktif_yarislar"][0]["kalan_sn"], 1800)
+
+    def test_aktif_yaris_gorulunce_senkron_araligi_75_sn_veya_altina_iner(self):
+        self._yaris_ekle(bitis_farki_sn=1800)
+        ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": 120}, "bulut": {"senkron_araligi_dk": 5}}
+        takipci = Takipci(ayarlar, self.depo, [], KararMotoru(5, 15))
+        senkron = BulutSenkronlayici(self.bulut, self.depo, takipci, lambda: ayarlar, saat=lambda: self.simdi)
+        self.assertEqual(senkron._aralik_sn(), 300.0)   # Açılışta: aktif yarış henüz bilinmiyor
+        senkron.simdi_esitle()
+        self.assertLessEqual(senkron._aralik_sn(), 75)
+
+    # --- T-H3: sunucudan gelen bozuk sayılar ---------------------------------------------------
+    BOZUK_DEGERLER = ("abc", None, -5, 999_999)
+
+    def _arkadas_ozetlerini_boz(self):
+        for fark, bozuk in enumerate(self.BOZUK_DEGERLER):
+            self.sahte.ozet_ekle(ALI_ID, self.bugun - timedelta(days=fark), 0)
+            self.sahte.gunluk_ozetler[(ALI_ID, (self.bugun - timedelta(days=fark)).isoformat())]["total_seconds"] = bozuk
+
+    @unittest.expectedFailure   # "abc" -> ValueError (API 400); 999999 de 86400'e kırpılmıyor
+    def test_bozuk_arkadas_ozeti_listeyi_cokertmez_ve_kirpilir(self):
+        self.sahte.ozet_ekle(ALI_ID, self.bugun, 0)
+        for bozuk, beklenen in (("abc", 0), (None, 0), (-5, 0), (999_999, 86_400)):
+            with self.subTest(bozuk=bozuk):
+                self.sahte.gunluk_ozetler[(ALI_ID, self.bugun.isoformat())]["total_seconds"] = bozuk
+                liste = self.bulut.arkadas_listesi_getir(simdi=self.simdi, bugun=self.bugun)
+                self.assertEqual(liste["arkadaslar"][0]["bugun_sn"], beklenen)
+
+    @unittest.expectedFailure   # Isı haritası "abc" ile çöküyor; negatif/aşırı değerler kırpılmıyor
+    def test_bozuk_arkadas_gunleri_profil_detayini_cokertmez_ve_kirpilir(self):
+        self._arkadas_ozetlerini_boz()
+        profil = self.bulut.arkadas_profil_detayi(ALI_ID, self.depo, hedef_sn=7200, bugun=self.bugun, simdi=self.simdi)
+        for gun in profil["isi_haritasi"]["gunler"]:
+            self.assertTrue(0 <= gun["ders_sn"] <= 86_400, gun)
+        for gun in profil["haftalik_kiyas"]["gunler"]:
+            self.assertTrue(0 <= gun["arkadas_sn"] <= 86_400, gun)
+
+    @unittest.expectedFailure   # focused_seconds "x" -> ValueError
+    def test_bozuk_yaris_skoru_listeyi_cokertmez(self):
+        self._yaris_ekle(bitis_farki_sn=1800, katilimcilar=((BEN_ID, 600), (ALI_ID, "x")))
+        veri = self.bulut.yarislari_listele_ve_guncelle(simdi=self.simdi)
+        skorlar = {k["username"]: k["focused_seconds"] for k in veri["aktif_yarislar"][0]["katilimcilar"]}
+        self.assertEqual(skorlar["ali"], 0)   # Bozuk değer 0 sayılır; yarışın geri kalanı görünür
+        self.assertEqual(skorlar["mert"], 600)
+
+    # --- T-Y3: iki adımlı yarış kurulumu ------------------------------------------------------
+    def _katilimci_ekleme_500(self):
+        asil = self.sahte
+
+        def http(istek, timeout=10):
+            if istek.get_method() == "POST" and istek.full_url.startswith(f"{ORNEK_URL}/rest/v1/competition_participants"):
+                raise urllib.error.HTTPError(istek.full_url, 500, "Server Error", {}, io.BytesIO(b"{}"))
+            return asil(istek, timeout)
+
+        self.bulut._http_acici = http
+
+    def test_yaris_kur_ikinci_adimda_hata_verirse_hata_firlatir(self):
+        # BELGELENEN davranış: kurucu eklenemezse BulutHatasi yükselir (kullanıcı hatayı görür).
+        self._katilimci_ekleme_500()
+        with self.assertRaises(BulutHatasi):
+            self.bulut.yaris_kur("Düello", "1h", simdi=self.simdi)
+
+    @unittest.expectedFailure   # Bugün: yarış satırı kalıyor ve kurucu katılımcı değil ("sahipsiz yarış")
+    def test_yaris_kur_ikinci_adimda_hata_verirse_sahipsiz_yaris_kalmaz(self):
+        self._katilimci_ekleme_500()
+        with self.assertRaises(BulutHatasi):
+            self.bulut.yaris_kur("Düello", "1h", simdi=self.simdi)
+        geri_alindi = YARIS_ID not in self.sahte.yarislar
+        kurucu_ekli = (YARIS_ID, BEN_ID) in self.sahte.katilimcilar
+        self.assertTrue(geri_alindi or kurucu_ekli, "Yarış kaldı ama kurucu katılımcı değil")
+
+
+class YarisAraligiKurallariTesti(unittest.TestCase):
+    """T-Y2: yaris_araligi_hesapla kuralları. Saat dilimi yerel makineden gelir; tarihler DST dışındadır
+    ve karşılaştırmalar yerel duvar saatiyle yapıldığı için sonuç makinenin saat diliminden bağımsızdır.
+    (Saat dilimi enjeksiyonu eklenince DST geçiş günleri de test edilmeli.)"""
+
+    @staticmethod
+    def _yerel(*parcalar) -> datetime:
+        return datetime(*parcalar).astimezone()
+
+    def _aralik(self, secim: str, yerel_an: datetime):
+        bas, bit = yaris_araligi_hesapla(secim, yerel_an.timestamp())
+        return bas.astimezone(), bit.astimezone()
+
+    def test_bugun_ertesi_gun_gece_yarisinda_biter(self):
+        bas, bit = self._aralik("today", self._yerel(2026, 11, 18, 14, 30))
+        self.assertEqual(bas, self._yerel(2026, 11, 18, 0, 0))
+        self.assertEqual(bit, self._yerel(2026, 11, 19, 0, 0))
+
+    def test_gece_yarisina_30_sn_kala_bugun_yarisi_15_dk_uzar(self):
+        an = self._yerel(2026, 11, 18, 23, 59, 30)
+        _bas, bit = self._aralik("today", an)
+        self.assertEqual(bit - an, timedelta(minutes=15))
+
+    def test_hafta_pazartesi_baslar_ve_7_gun_surer(self):
+        bas, bit = self._aralik("week", self._yerel(2026, 11, 18, 14, 30))   # Çarşamba
+        self.assertEqual(bas, self._yerel(2026, 11, 16, 0, 0))
+        self.assertEqual(bit, self._yerel(2026, 11, 23, 0, 0))
+
+    def test_pazar_gece_yarisina_30_sn_kala_hafta_yarisi_15_dk_uzar(self):
+        an = self._yerel(2026, 11, 22, 23, 59, 30)   # Pazar
+        _bas, bit = self._aralik("week", an)
+        self.assertEqual(bit - an, timedelta(minutes=15))
+
+    def test_pazartesi_tam_gece_yarisi_yeni_hafta_tam_7_gundur(self):
+        an = self._yerel(2026, 11, 23, 0, 0, 0)
+        bas, bit = self._aralik("week", an)
+        self.assertEqual(bas, an)
+        self.assertEqual(bit, self._yerel(2026, 11, 30, 0, 0))
+
+    def test_1_ve_2_saatlik_yarislar_tam_sure_surer(self):
+        an = self._yerel(2026, 11, 18, 14, 30)
+        for secim, saat in (("1h", 1), ("2h", 2)):
+            bas, bit = self._aralik(secim, an)
+            self.assertEqual((bas, bit - bas), (an, timedelta(hours=saat)))
+
+    def test_gecersiz_sure_secimi_reddedilir(self):
+        with self.assertRaises(ValueError):
+            yaris_araligi_hesapla("month", SABIT_SIMDI)
 
 
 if __name__ == "__main__":

@@ -5,8 +5,10 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import sqlite3
 import tempfile
+import threading
 import unittest
 import urllib.error
 
@@ -281,6 +283,252 @@ class GuncelleyiciTesti(unittest.TestCase):
         )
         self.assertIn('PID eq 4321', metin)
         self.assertIn('move /Y "%ESKI%" "%HEDEF%"', metin)
+
+
+# ----------------------------------------------------------------------------------------------
+#  TEST_PLANI.md: eşzamanlılık, betik hata dalları, artık temizliği, bütünlük ve sürüm kenarları
+# ----------------------------------------------------------------------------------------------
+SAYFA = "https://github.com/Mswindler-Mert/Heatmap/releases/tag/v0.9.0"
+EXE_URL = "https://github.com/Mswindler-Mert/Heatmap/releases/download/v0.9.0/Heatmap.exe"
+SHA_URL = EXE_URL + ".sha256"
+SUMS_URL = "https://github.com/Mswindler-Mert/Heatmap/releases/download/v0.9.0/SHA256SUMS.txt"
+YENI_EXE = b"MZ" + b"Y" * 4094
+YENI_EXE_BOYUT = len(YENI_EXE)
+
+
+def _surum_yaniti(varliklar: list[dict], etiket: str = "v0.9.0") -> bytes:
+    return json.dumps({"tag_name": etiket, "name": etiket, "html_url": SAYFA, "assets": varliklar}).encode("utf-8")
+
+
+def _exe_varligi(boyut=YENI_EXE_BOYUT) -> dict:
+    return {"name": "Heatmap.exe", "size": boyut, "browser_download_url": EXE_URL}
+
+
+def _zaman_asimli(islev, sure: float = 2.0):
+    """İşi daemon thread'de çalıştırır; (bitti_mi, sonuç) döndürür. Ana thread asla sonsuza dek beklemez."""
+    sonuc: list = []
+    is_parcacigi = threading.Thread(target=lambda: sonuc.append(islev()), daemon=True)
+    is_parcacigi.start()
+    is_parcacigi.join(timeout=sure)
+    return (not is_parcacigi.is_alive()), (sonuc[0] if sonuc else None)
+
+
+class GuncelleyiciEszamanlilikTesti(unittest.TestCase):
+    """T-G1 (K1): sürmekte olan bir kontrol varken ikinci çağrı kilitlenmemeli."""
+
+    def _asili_guncelleyici(self):
+        girdi, birak = threading.Event(), threading.Event()
+        self.addCleanup(birak.set)   # Test düşse bile asılı thread'ler serbest kalır
+
+        def asili_http(istek, timeout=10):
+            girdi.set()
+            birak.wait(timeout=10)   # Sınırlı bekleme: hiçbir thread sonsuza dek takılmaz
+            return _SahteYanit(_surum_yaniti([_exe_varligi()]))
+
+        g = Guncelleyici(mevcut_surum="0.8.0", paketli=False, veri_klasoru=None, ayar_dosyasi=None,
+                         http_acici=asili_http)
+        a = threading.Thread(target=g.kontrol_et, daemon=True)
+        a.start()
+        self.assertTrue(girdi.wait(timeout=2), "A thread'i HTTP açıcıya girmedi")
+        return g, a, birak
+
+    @unittest.expectedFailure   # K1: kontrol_et, _kilit tutarken durum() çağırıyor (Lock yeniden girilemez)
+    def test_esanli_kontrol_et_kilitlenmez(self):
+        g, a, birak = self._asili_guncelleyici()
+        bitti, durum_b = _zaman_asimli(g.kontrol_et)
+        self.assertTrue(bitti, "İkinci kontrol_et çağrısı kilitlendi")
+        self.assertTrue(durum_b["kontrol_suruyor"])
+
+        birak.set()
+        a.join(timeout=2)
+        self.assertFalse(a.is_alive())
+        bitti, durum = _zaman_asimli(g.durum)
+        self.assertTrue(bitti, "durum() kilitlendi")
+        self.assertFalse(durum["kontrol_suruyor"])
+
+    @unittest.expectedFailure   # K1 (aynı kök neden): indir_ve_uygula da kontrol_et'e düşüyor
+    def test_kontrol_surerken_indir_ve_uygula_kilitlenmez(self):
+        g, _a, _birak = self._asili_guncelleyici()
+        bitti, _sonuc = _zaman_asimli(g.indir_ve_uygula)
+        self.assertTrue(bitti, "indir_ve_uygula kontrol sürerken kilitlendi")
+
+
+class GuncelleyiciBetikVeArtikTesti(unittest.TestCase):
+    HEDEF = Path(r"C:\Uygulama\Heatmap.exe")
+    YENI = Path(r"C:\Uygulama\Heatmap.yeni.exe")
+    ESKI = Path(r"C:\Uygulama\Heatmap.eski.exe")
+
+    def _betik(self, hedef=None) -> str:
+        return degistirici_betik_metni(hedef or self.HEDEF, self.YENI, self.ESKI, pid=4321)
+
+    def test_betik_ascii_yolda_tamamen_ascii_ve_crlf(self):
+        metin = self._betik()
+        metin.encode("ascii")   # ASCII değilse UnicodeEncodeError
+        self.assertTrue(metin.endswith("\r\n"))
+        self.assertNotIn("\n", metin.replace("\r\n", ""), "Yalın LF satır sonu var")
+
+    def test_betik_ilk_iki_satir_turkce_yolda_da_ascii(self):
+        metin = degistirici_betik_metni(
+            Path(r"C:\Masaüstü\Heatmap.exe"), Path(r"C:\Masaüstü\Heatmap.yeni.exe"),
+            Path(r"C:\Masaüstü\Heatmap.eski.exe"), pid=1,
+        )
+        for satir in metin.split("\r\n")[:2]:
+            satir.encode("ascii")
+        self.assertEqual(metin.split("\r\n")[1], "chcp 65001 >nul")
+
+    @unittest.expectedFailure   # Y2: taşıma başarısız olunca (exit /b 1) uygulama yeniden başlatılmıyor
+    def test_betik_hata_dallarinda_uygulamayi_yeniden_baslatir(self):
+        satirlar = self._betik().split("\r\n")
+        cikislar = [i for i, satir in enumerate(satirlar) if satir.strip() == "exit /b 1"]
+        self.assertEqual(len(cikislar), 2, "Beklenen iki hata dalı bulunamadı (betik değişmiş olabilir)")
+        for i in cikislar:
+            onceki = satirlar[max(0, i - 4):i]
+            self.assertTrue(
+                any(re.search(r'start "" "%(HEDEF|ESKI)%"', s) for s in onceki),
+                f"{i + 1}. satırdaki exit /b 1 öncesinde uygulamayı başlatan satır yok",
+            )
+
+    @unittest.expectedFailure   # Y2: yoldaki % karakteri .bat içinde %% olarak kaçışlanmıyor
+    def test_betik_yuzde_isaretini_kacislar(self):
+        metin = self._betik(hedef=Path(r"C:\Yuzde100%\Heatmap.exe"))
+        self.assertIn(r'set "HEDEF=C:\Yuzde100%%\Heatmap.exe"', metin)
+
+    @unittest.expectedFailure   # Y2: Heatmap.yeni.exe açılış temizliğinde silinmiyor
+    def test_acilis_temizligi_heatmap_yeni_exe_dosyasini_da_siler(self):
+        with tempfile.TemporaryDirectory() as gecici:
+            kok = Path(gecici)
+            exe, yeni = kok / "Heatmap.exe", kok / "Heatmap.yeni.exe"
+            for dosya in (exe, yeni):
+                dosya.write_bytes(b"test")
+            eski_guncelleme_artiklarini_temizle(exe, kok / "data")
+            self.assertTrue(exe.exists())
+            self.assertFalse(yeni.exists())
+
+
+class GuncelleyiciButunlukTesti(unittest.TestCase):
+    """T-G4: indirme/bütünlük kenar durumları (ağ yok, geçici klasörde)."""
+
+    def _kur(self, varliklar, http_hedefleri):
+        """Paketli bir Guncelleyici kurar. `http_hedefleri`: url sonu -> yanıt (bytes ya da çağrılabilir)."""
+        gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(gecici.cleanup)
+        self.kok = Path(gecici.name)
+        self.exe = self.kok / "Heatmap.exe"
+        self.exe.write_bytes(b"MZ" + b"E" * 2048)
+        self.betikler: list[Path] = []
+
+        def http(istek, timeout=10):
+            url = istek.full_url
+            if url.endswith("/releases/latest"):
+                return _SahteYanit(_surum_yaniti(varliklar))
+            for son, yanit in http_hedefleri.items():
+                if url.endswith(son):
+                    return yanit() if callable(yanit) else _SahteYanit(yanit)
+            raise AssertionError(f"Beklenmeyen istek: {url}")
+
+        g = Guncelleyici(
+            mevcut_surum="0.8.0", paketli=True, platform_adi="win32", exe_yolu=self.exe,
+            veri_klasoru=self.kok / "data", ayar_dosyasi=None, http_acici=http,
+            betik_baslatici=self.betikler.append, en_kucuk_exe_bayt=1024,
+        )
+        g.kontrol_et()
+        return g
+
+    def test_sha256_dosyasi_yoksa_guncelleme_yine_yapilir(self):
+        # Belgelenen mevcut davranış: özet yayımlanmamışsa doğrulama ATLANIR, kullanıcıya bilgi verilmez.
+        g = self._kur([_exe_varligi()], {"Heatmap.exe": YENI_EXE})
+        sonuc = g.indir_ve_uygula()
+        self.assertTrue(sonuc["tamam"], sonuc)
+        self.assertEqual(sonuc["kip"], "otomatik")
+        self.assertEqual(len(self.betikler), 1)
+
+    def test_sha256_indirmesi_agdan_koparsa_guncelleme_yine_yapilir(self):
+        def kopuk():
+            raise urllib.error.URLError("ag yok")
+
+        varliklar = [_exe_varligi(), {"name": "Heatmap.exe.sha256", "size": 80, "browser_download_url": SHA_URL}]
+        g = self._kur(varliklar, {".sha256": kopuk, "Heatmap.exe": YENI_EXE})
+        sonuc = g.indir_ve_uygula()
+        self.assertTrue(sonuc["tamam"], sonuc)   # Belgelenen mevcut davranış (bkz. üstteki test)
+
+    @unittest.expectedFailure   # İlk 64 haneli değer alınıyor; Heatmap.exe satırı seçilmiyor
+    def test_sha256sums_dosyasinda_heatmap_exe_satiri_secilir(self):
+        gercek = hashlib.sha256(YENI_EXE).hexdigest()
+        sums = (f"{'a' * 64}  Baska.zip\n{gercek}  Heatmap.exe\n").encode("utf-8")
+        varliklar = [_exe_varligi(), {"name": "SHA256SUMS.txt", "size": 200, "browser_download_url": SUMS_URL}]
+        g = self._kur(varliklar, {"SHA256SUMS.txt": sums, "Heatmap.exe": YENI_EXE})
+        sonuc = g.indir_ve_uygula()
+        self.assertTrue(sonuc["tamam"], sonuc)
+
+    @unittest.expectedFailure   # int("abc") ValueError atıp "İnternet bağlantısı yok" diye yanlış raporlanıyor
+    def test_bozuk_size_alani_internet_yok_hatasi_vermez(self):
+        g = self._kur([_exe_varligi(boyut="abc")], {})
+        durum = g.durum()
+        self.assertNotIn("İnternet", durum["hata"] or "")
+
+    def test_indirme_ortasinda_oserror_gecici_dosyayi_siler(self):
+        class _YarimKalan(_SahteYanit):
+            def __init__(self):
+                super().__init__(YENI_EXE)
+                self._okuma = 0
+
+            def read(self, boyut: int = -1) -> bytes:
+                self._okuma += 1
+                if self._okuma == 2:
+                    raise OSError("baglanti koptu")
+                return super().read(1024)
+
+        g = self._kur([_exe_varligi()], {"Heatmap.exe": _YarimKalan})
+        sonuc = g.indir_ve_uygula()
+        self.assertFalse(sonuc["tamam"])
+        self.assertEqual(sonuc["kip"], "hata")
+        self.assertFalse((self.kok / "Heatmap.yeni.exe.indiriliyor").exists())
+        self.assertFalse((self.kok / "Heatmap.yeni.exe").exists())
+        self.assertFalse(g.durum()["indiriliyor"])
+        self.assertEqual(self.betikler, [])
+        self.assertEqual(self.exe.read_bytes()[:2], b"MZ")   # Çalışan exe'ye dokunulmadı
+
+    @unittest.expectedFailure   # 404 yalnızca _yeni_var'ı sıfırlıyor; önceki indir_url duruyor
+    def test_404_sonrasi_indir_url_bosalir(self):
+        yanitlar = iter([_surum_yaniti([_exe_varligi()]), None])
+
+        def http(istek, timeout=10):
+            yanit = next(yanitlar)
+            if yanit is None:
+                hata = urllib.error.HTTPError(istek.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+                self.addCleanup(hata.close)
+                raise hata
+            return _SahteYanit(yanit)
+
+        g = Guncelleyici(mevcut_surum="0.8.0", paketli=True, platform_adi="win32",
+                         exe_yolu=Path("Heatmap.exe"), veri_klasoru=None, ayar_dosyasi=None, http_acici=http)
+        self.assertTrue(g.kontrol_et()["indir_url"])
+        durum = g.kontrol_et()
+        self.assertFalse(durum["yeni_surum_var"])
+        self.assertEqual(durum["indir_url"], "")
+
+
+class SurumKarsilastirmaKenarTesti(unittest.TestCase):
+    """T-G5: sürüm karşılaştırma kenarları."""
+
+    def test_sayisal_siralama_sozluk_siralamasi_degil(self):
+        self.assertTrue(yeni_surum_var_mi("0.9.0", "v0.10.0"))
+        self.assertFalse(yeni_surum_var_mi("0.10.0", "0.9.0"))
+
+    def test_sondaki_sifirlar_esdegerdir(self):
+        self.assertFalse(yeni_surum_var_mi("0.9.0", "0.9"))
+        self.assertFalse(yeni_surum_var_mi("0.9", "0.9.0"))
+
+    def test_on_surum_eki_belgelenen_davranis(self):
+        # Mevcut davranış: "-rc1" eki atılır, bu yüzden 0.9.0-rc1 -> 0.9.0 yükseltmesi "yeni sürüm" SAYILMAZ.
+        self.assertFalse(yeni_surum_var_mi("0.9.0-rc1", "0.9.0"))
+
+    def test_bos_ve_bozuk_girdiler_istisna_atmaz(self):
+        self.assertFalse(yeni_surum_var_mi("0.9.0", ""))
+        self.assertFalse(yeni_surum_var_mi("", "abc"))
+        self.assertFalse(yeni_surum_var_mi("", ""))
+        self.assertFalse(yeni_surum_var_mi(None, None))   # type: ignore[arg-type]
+        self.assertFalse(yeni_surum_var_mi("0.9.0", "v"))
 
 
 if __name__ == "__main__":

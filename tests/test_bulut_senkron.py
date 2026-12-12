@@ -1,0 +1,312 @@
+"""BulutSenkronlayici testleri (TEST_PLANI.md: T-S1 ... T-S5, T-S8).
+
+Ağ yok: `tests/test_bulut.py::_SahteSupabase` bellekte çalışır. Saat her yerde parametredir
+(`Depo(saat=...)`, `BulutIstemci(saat_kaynagi=...)`, `BulutSenkronlayici(saat=...)`); bekleme için
+`time.sleep` yerine `threading.Event` / `Condition` kullanılır ve her bekleme sınırlıdır.
+
+`@unittest.expectedFailure` işaretli testler henüz düzeltilmemiş bir hatayı belgeler (bulgu kimlikleri
+MIMARI_RAPORU.md'de). Düzeltme gelince test "beklenmeyen başarı" verir; işareti o zaman kaldır.
+"""
+
+from datetime import date, timedelta
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+
+from heatmap.bulut import (
+    AG_ZAMAN_ASIMI_SN,
+    BulutIstemci,
+    BulutSenkronlayici,
+)
+from heatmap.depo import Depo
+from heatmap.motor import KararMotoru
+from heatmap.sinyal import DERS_DEGIL
+from heatmap.takipci import Takipci
+from tests.test_bulut import KULLANICI_UUID, ORNEK_ANON, ORNEK_URL, _JsonYanit, _SahteSupabase
+from tests.test_gun import D17, D18, D19, an, oturum_ekle
+
+GUNLUK_DK = 60
+
+
+class _SenkronSunucu(_SahteSupabase):
+    """`_SahteSupabase` + boş yarış listesi + ilk günlük özet POST'unu bir Event ile bekletme kapısı."""
+
+    def __init__(self):
+        super().__init__(baslangic_rolu="user")
+        self.kapi: threading.Event | None = None      # Doluysa ilk günlük özet POST'u bunu bekler
+        self.kapiya_girdi = threading.Event()
+        self._kapi_kullanildi = False
+        self.gecmis_sorgulari = 0                       # GET daily_summaries?...total_seconds=gt.0 sayısı
+
+    def __call__(self, istek, timeout=10):
+        yol = istek.full_url[len(ORNEK_URL):]
+        if yol.startswith("/rest/v1/competitions") and istek.get_method() == "GET":
+            self.istekler.append({"yontem": "GET", "url": istek.full_url, "govde": None})
+            return _JsonYanit([])
+        if yol.startswith("/rest/v1/daily_summaries"):
+            if istek.get_method() == "GET" and "total_seconds=gt.0" in yol:
+                self.gecmis_sorgulari += 1
+            if (istek.get_method() == "POST" and self.kapi is not None and not self._kapi_kullanildi):
+                self._kapi_kullanildi = True
+                self.kapiya_girdi.set()
+                self.kapi.wait(timeout=10)   # Sınırlı: test düşse bile thread sonsuza dek takılmaz
+        return super().__call__(istek, timeout)
+
+    def gonderilen_satirlar(self) -> list[dict]:
+        """Sunucuya giden bütün günlük özet satırları (tekil ve toplu POST'lar), sırasıyla."""
+        satirlar: list[dict] = []
+        for govde in self.gunluk_ozetler:
+            satirlar.extend(govde if isinstance(govde, list) else [govde])
+        return satirlar
+
+    def son_deger(self, gun: date) -> dict | None:
+        """Sunucuda `gun` için EN SON yazılan satır (merge-duplicates: sonraki yazı öncekini ezer)."""
+        uygun = [s for s in self.gonderilen_satirlar() if s["day"] == gun.isoformat()]
+        return uygun[-1] if uygun else None
+
+
+class _SahteTakipci:
+    """Canlı süresi testten ayarlanan takipçi (aralik_ders_ozeti canlı saniyeleri verir)."""
+
+    def __init__(self):
+        self.canli_sn = 0
+        self.durum_cagrilari = 0
+        self.hata_firlat: Exception | None = None
+        self._kosul = threading.Condition()
+
+    def durum(self) -> dict:
+        with self._kosul:
+            self.durum_cagrilari += 1
+            self._kosul.notify_all()
+        if self.hata_firlat is not None:
+            raise self.hata_firlat
+        return {"calisiyor": False, "duraklatildi": False}
+
+    def aralik_ders_ozeti(self, baslangic, bitis, simdi=None):
+        return self.canli_sn, (1 if self.canli_sn else 0)
+
+    def cagri_bekle(self, sayi: int, sure: float = 2.0) -> bool:
+        with self._kosul:
+            return self._kosul.wait_for(lambda: self.durum_cagrilari >= sayi, timeout=sure)
+
+
+class SenkronTemeli(unittest.TestCase):
+    def setUp(self):
+        gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(gecici.cleanup)
+        self.kok = Path(gecici.name)
+        self.simdi = an(D18, 14, 30)
+        self.depo = Depo(self.kok / "t.db", saat=lambda: self.simdi)
+        self.sahte = _SenkronSunucu()
+        self.ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": GUNLUK_DK}, "bulut": {}}
+
+    def gercek_takipci(self) -> Takipci:
+        return Takipci(self.ayarlar, self.depo, [], KararMotoru(5, 15))
+
+    def senkronlayici(self, takipci=None, http=None):
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.kok / "oturum.json",
+                               http_acici=http or self.sahte, saat_kaynagi=lambda: self.simdi)
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")
+        return istemci, BulutSenkronlayici(
+            istemci, self.depo, takipci or self.gercek_takipci(), lambda: self.ayarlar,
+            saat=lambda: self.simdi,
+        )
+
+
+class BosYerelVeritabaniTesti(SenkronTemeli):
+    """T-S1 / T-S2: ilk eşitlemede geçmiş yüklemesi."""
+
+    def bulut_dolu(self, gunler: list[date]):
+        self.sahte.bulut_satirlari = [{"day": g.isoformat()} for g in gunler]
+
+    @unittest.expectedFailure   # Y1: boş yerel veritabanı buluttaki 20 dolu günü sıfırlıyor
+    def test_bos_yerel_veritabani_bulut_gecmisini_sifirlamaz(self):
+        bulut_gunleri = [D18 - timedelta(days=g) for g in range(1, 21)]   # Bugünden önceki 20 gün
+        self.bulut_dolu(bulut_gunleri)
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()   # İlk çağrı: ilk_kez=True
+        sifirlananlar = [
+            s for s in self.sahte.gonderilen_satirlar()
+            if s["total_seconds"] == 0 and s["day"] in {g.isoformat() for g in bulut_gunleri}
+        ]
+        self.assertEqual(sifirlananlar, [], f"{len(sifirlananlar)} dolu bulut günü sıfırlandı")
+
+    @unittest.expectedFailure   # Y1: hangi günün "yerelde kaydı olup 0'a indiği" henüz ayırt edilmiyor
+    def test_yalniz_yerelde_kaydi_olan_gunler_sifirlanir(self):
+        # YORUM (plandaki varyantın okunuşu): yerelde son 3 gün dolu, D10'da yalnızca "çalışma değil"
+        # oturumu var (kayıt var ama süre 0), bulutta ise 30 gün dolu. Yalnızca D10 sıfırlanmalı;
+        # yerelde hiç kaydı olmayan bulut günleri (veri başka cihazdan gelmiş olabilir) korunmalı.
+        for gun in (D17, D18 - timedelta(days=2), D18):
+            oturum_ekle(self.depo, an(gun, 9), an(gun, 10))
+        d10 = date(2026, 11, 10)
+        oturum_ekle(self.depo, an(d10, 9), an(d10, 10), hukum=DERS_DEGIL)
+        self.bulut_dolu([D18 - timedelta(days=g) for g in range(1, 31)])
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+        sifirlanan = {s["day"] for s in self.sahte.gonderilen_satirlar() if s["total_seconds"] == 0}
+        yerelde_dolu = {g.isoformat() for g in (D17, D18 - timedelta(days=2), D18)}
+        self.assertEqual(sifirlanan - yerelde_dolu - {D18.isoformat()}, {d10.isoformat()})
+
+    def test_yerel_gunler_buluta_yazilir_ve_sifirlama_sorgusu_kendi_satirlariyla_sinirli(self):
+        oturum_ekle(self.depo, an(D17, 9), an(D17, 10))
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D17)["total_seconds"], 3600)
+        sorgu = next(i for i in self.sahte.istekler if i["yontem"] == "GET" and "total_seconds=gt.0" in i["url"])
+        self.assertIn(f"user_id=eq.{KULLANICI_UUID}", sorgu["url"])
+
+    def test_iki_surec_acilisinda_gecmis_sorgusu_iki_kez_gelir(self):
+        # T-S2, BELGELENEN mevcut davranış: "ilk kez" bilgisi yalnızca bellekte tutuluyor; her süreç
+        # açılışı geçmişi yeniden yükler (2 sorgu). Tasarım "girişte bir kez" olursa beklenen değer 1 olur.
+        istemci, birinci = self.senkronlayici()
+        ikinci = BulutSenkronlayici(istemci, self.depo, self.gercek_takipci(), lambda: self.ayarlar,
+                                    saat=lambda: self.simdi)
+        birinci.simdi_esitle()
+        ikinci.simdi_esitle()
+        self.assertEqual(self.sahte.gecmis_sorgulari, 2)
+
+    def test_ayni_surecte_gecmis_yalniz_ilk_eslemede_yuklenir(self):
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.gecmis_sorgulari, 1)
+        senk.simdi_esitle(tam_gecmis=True)   # Elle tam eşitleme yeniden yükler
+        self.assertEqual(self.sahte.gecmis_sorgulari, 2)
+
+
+class GeceYarisiTesti(SenkronTemeli):
+    """T-S3: gece yarısı devrinde dünün son hâli buluta gitmeli."""
+
+    def setUp(self):
+        super().setUp()
+        self.simdi = an(D18, 23, 55)
+
+    @unittest.expectedFailure   # O1: gün devredince dünün son eşitlemesinden sonraki dakikaları gönderilmiyor
+    def test_gece_yarisi_devrinde_dunun_son_hali_gonderilir(self):
+        oid = oturum_ekle(self.depo, an(D18, 23, 0), an(D18, 23, 55))
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 55 * 60)
+
+        self.depo.oturum_bitisini_guncelle(oid, an(D18, 23, 58))   # Oturum 23:58'e uzadı
+        self.simdi = an(D19, 0, 3)
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 58 * 60)
+
+    def test_gece_yarisini_asan_oturumun_bugunku_payi_dogru(self):
+        # 23:30-00:30 oturumu: bugün (19'u) = 30 dk. (Bugünün payı bugün de doğru çıkıyor.)
+        oturum_ekle(self.depo, an(D18, 23, 30), an(D19, 0, 30))
+        self.simdi = an(D19, 0, 31)
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D19)["total_seconds"], 30 * 60)
+
+    @unittest.expectedFailure   # O1: aynı neden; dünün payı (30 dk) ancak "ilk kez" yüklemede doğru gidiyor
+    def test_gece_yarisini_asan_oturumun_dunku_payi_devirde_tamamlanir(self):
+        oid = oturum_ekle(self.depo, an(D18, 23, 30), an(D18, 23, 50))
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()   # Dün için 20 dk gitti
+        self.depo.oturum_bitisini_guncelle(oid, an(D19, 0, 30))
+        self.simdi = an(D19, 0, 31)
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 30 * 60)
+        self.assertEqual(self.sahte.son_deger(D19)["total_seconds"], 30 * 60)
+
+
+class EszamanliEsitlemeTesti(SenkronTemeli):
+    """T-S4: eşzamanlı `simdi_esitle` çağrıları."""
+
+    @unittest.expectedFailure   # O4: gecikmeli eski istek sunucuda yeni değerin üstüne yazıyor (100 sn)
+    def test_eszamanli_esitleme_eski_degeri_son_yazmaz(self):
+        takipci = _SahteTakipci()
+        _istemci, senk = self.senkronlayici(takipci)
+        senk.simdi_esitle()                    # "İlk kez" yüklemesini şimdiden tüket
+        self.sahte.kapi = threading.Event()
+        self.addCleanup(self.sahte.kapi.set)
+
+        takipci.canli_sn = 100
+        a = threading.Thread(target=senk.simdi_esitle, daemon=True)
+        a.start()
+        self.assertTrue(self.sahte.kapiya_girdi.wait(timeout=2), "A, POST'a ulaşmadı")
+
+        takipci.canli_sn = 200
+        b = threading.Thread(target=senk.simdi_esitle, daemon=True)
+        b.start()
+        b.join(timeout=2)
+        self.assertFalse(b.is_alive(), "B takıldı")
+
+        self.sahte.kapi.set()                  # A'nın (eski, 100 sn'lik) isteği B'den SONRA ulaşır
+        a.join(timeout=2)
+        self.assertFalse(a.is_alive(), "A takıldı")
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 200)
+
+
+class DurdurmaSuresiTesti(SenkronTemeli):
+    """T-S5: durdur() en kötü durumda ne kadar bekletir (ağ koptuğunda her istek zaman aşımına uğrar)."""
+
+    @unittest.expectedFailure   # Y2: son eşitleme istek başına 10 sn x 2 istek = 20 sn; hedef <= 10 sn
+    def test_durdur_toplam_zaman_asimi_sinirli(self):
+        kopuk = {"acik": False}
+        sureler: list[float] = []
+
+        def http(istek, timeout=10):
+            if kopuk["acik"]:
+                sureler.append(timeout)   # Gerçekten beklemeden yalnızca istenen süreyi topla
+                raise TimeoutError("zaman asimi")
+            return self.sahte(istek, timeout)
+
+        _istemci, senk = self.senkronlayici(http=http)   # Giriş ağ açıkken yapılır
+        kopuk["acik"] = True
+        senk.durdur()
+        self.assertGreater(len(sureler), 0)
+        self.assertEqual(set(sureler), {AG_ZAMAN_ASIMI_SN})
+        self.assertLessEqual(sum(sureler), 10, f"durdur() en kötü {sum(sureler)} sn bekletebilir ({len(sureler)} istek)")
+
+
+class DonguDayanikliligiTesti(SenkronTemeli):
+    """T-S8: arka plan döngüsü hata yutma ve oturum kapanışı sınırı."""
+
+    def _dongulu(self, takipci):
+        _istemci, senk = self.senkronlayici(takipci)
+        self.addCleanup(senk.durdur)
+        return senk
+
+    def test_dongu_hatadan_sonra_olmez(self):
+        takipci = _SahteTakipci()
+        takipci.hata_firlat = KeyError("beklenmeyen")
+        senk = self._dongulu(takipci)
+        senk.baslat()
+        self.assertTrue(takipci.cagri_bekle(1), "Döngü ilk eşitlemeyi denemedi")
+        senk.aktif_yaris_bildir(True)   # Döngüyü yeniden uyandırır (oturum kapanışı sınırına takılmaz)
+        self.assertTrue(takipci.cagri_bekle(2), "Döngü ilk hatadan sonra öldü")
+        self.assertTrue(senk._thread.is_alive())
+
+    @unittest.expectedFailure   # T4: _dongu hatayı sessizce yutuyor, günlüğe yazmıyor
+    def test_dongu_hatayi_gunluge_yazar(self):
+        takipci = _SahteTakipci()
+        takipci.hata_firlat = KeyError("beklenmeyen")
+        senk = self._dongulu(takipci)
+        with self.assertLogs("heatmap.bulut"):
+            senk.baslat()
+            self.assertTrue(takipci.cagri_bekle(1))
+            senk.durdur()   # Thread'in hata işlemesini bitirmesini bekler (join)
+
+    def test_ikinci_oturum_kapanisi_atlanir_ama_periyodik_esitlemede_gider(self):
+        # BELGELENEN davranış: 20 sn içindeki ikinci oturum kapanışı tetiği atlanır; kaybolmaz, çünkü
+        # bir sonraki periyodik eşitleme (varsayılan 5 dk) o zamana kadarki her şeyi gönderir.
+        takipci = _SahteTakipci()
+        senk = self._dongulu(takipci)
+        senk.baslat()
+        self.assertTrue(takipci.cagri_bekle(1), "Açılış eşitlemesi yapılmadı")
+
+        senk.oturum_kapandi_bildir()
+        self.assertFalse(takipci.cagri_bekle(2, sure=0.3), "20 sn içindeki kapanış tetiği atlanmalıydı")
+
+        senk._aralik_sn = lambda: 0.2   # Periyodik eşitleme "geldi" (5 dk beklemeden)
+        senk._uyandir.set()
+        self.assertTrue(takipci.cagri_bekle(2), "Periyodik eşitleme atlanan değişikliği göndermedi")
+
+
+if __name__ == "__main__":
+    unittest.main()

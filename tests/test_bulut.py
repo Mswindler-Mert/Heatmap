@@ -11,6 +11,8 @@ import urllib.error
 from fastapi.testclient import TestClient
 
 from heatmap.bulut import (
+    TOKEN_YENILEME_PAYI_SN,
+    BulutHatasi,
     BulutIstemci,
     BulutSenkronlayici,
     BulutYetkiHatasi,
@@ -681,6 +683,193 @@ class BulutVeGuncelleyiciApiTesti(unittest.TestCase):
                 re.search(r"\.(innerHTML|outerHTML)\b|insertAdjacentHTML", temiz_kod),
                 f"{dosya_adi} içinde güvenli olmayan HTML ataması bulundu!",
             )
+
+
+# ----------------------------------------------------------------------------------------------
+#  TEST_PLANI.md: yarım kalmış giriş (T-H1), jeton yenileme kenarları (T-H2), ayar/oturum dosyası (T-S7)
+# ----------------------------------------------------------------------------------------------
+def _http_hatasi(url: str, kod: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, kod, "hata", {}, io.BytesIO(b'{"message":"test"}'))
+
+
+class _ProfilHatali(_SahteSupabase):
+    """Girişi başarılı ama `GET profiles` isteğini 500 ile düşüren sunucu."""
+
+    def __call__(self, istek, timeout=10):
+        if istek.full_url.startswith(f"{ORNEK_URL}/rest/v1/profiles"):
+            self.istekler.append({"yontem": istek.get_method(), "url": istek.full_url})
+            raise _http_hatasi(istek.full_url, 500)
+        return super().__call__(istek, timeout)
+
+
+class YarimKalmisGirisTesti(unittest.TestCase):
+    """T-H1: giriş (auth) başarılı, profil okuma 500 → durum tutarlı olmalı."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(self.gecici.cleanup)
+        self.kok = Path(self.gecici.name)
+        self.oturum_dosyasi = self.kok / "bulut_oturum.json"
+
+    @unittest.expectedFailure   # O3: hata fırlatılıyor AMA oturum dosyası yazılmış ve kullanıcı "girişli" kalıyor
+    def test_giris_hata_verirse_girissiz_ya_da_hata_kayitli(self):
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_ProfilHatali("user"))
+        try:
+            istemci.giris_yap("mert@ornek.com", "dogrusifre")
+            hata_atildi = False
+        except BulutHatasi:
+            hata_atildi = True
+        durum = istemci.durum()
+        # Kabul edilen iki tutarlı sonuçtan biri:
+        #  (a) hata atıldı -> girişsiz ve jeton dosyası yok;  (b) hata atılmadı -> girişli ve son_hata dolu.
+        girissiz_temiz = hata_atildi and not durum["giris_yapildi"] and not self.oturum_dosyasi.exists()
+        girisli_hatali = (not hata_atildi) and durum["giris_yapildi"] and bool(durum["son_hata"])
+        self.assertTrue(girissiz_temiz or girisli_hatali,
+                        f"Tutarsız: hata_atildi={hata_atildi}, giris={durum['giris_yapildi']}, "
+                        f"dosya={self.oturum_dosyasi.exists()}, son_hata={durum['son_hata']!r}")
+
+    @unittest.expectedFailure   # O3: API 4xx/5xx dönüyor ama /api/bulut/durum "giris_yapildi: true" diyor
+    def test_api_giris_yaniti_ile_durum_tutarli(self):
+        depo = Depo(self.kok / "api.db", saat=sabit_saat())
+        bulut = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_ProfilHatali("user"))
+        ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": 120}}
+        takipci = Takipci(ayarlar, depo, [], KararMotoru(5, 15))
+        app = uygulama_olustur(takipci, depo, ayarlar, bulut_istemci=bulut)
+        with TestClient(app, base_url="http://127.0.0.1") as istemci:
+            yanit = istemci.post("/api/bulut/giris", json={"eposta": "mert@ornek.com", "sifre": "dogrusifre"},
+                                 headers=BASLIK)
+            giris_var = istemci.get("/api/bulut/durum").json()["giris_yapildi"]
+        self.assertEqual(giris_var, yanit.status_code == 200,
+                         f"POST /giris -> {yanit.status_code} ama durum.giris_yapildi={giris_var}")
+
+
+class JetonYenilemeKenarTesti(unittest.TestCase):
+    """T-H2: jeton yenileme ve 401 yeniden deneme kenar durumları."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(self.gecici.cleanup)
+        self.oturum_dosyasi = Path(self.gecici.name) / "bulut_oturum.json"
+        self.saat = [1_000_000.0]
+        self.sahte = _SahteSupabase(baslangic_rolu="user")
+        self.yenileme_davranisi = None      # None: sahte sunucunun varsayılanı; ya da çağrılabilir
+        self.profil_yaniti_401 = False
+        self.istekler: list[str] = []       # "yontem yol" sırası (yenileme/profil sıralamasını görmek için)
+
+    def _http(self, istek, timeout=10):
+        yol = istek.full_url[len(ORNEK_URL):]
+        self.istekler.append(f"{istek.get_method()} {yol.split('?', 1)[0]}"
+                             + (" refresh" if "grant_type=refresh_token" in yol else ""))
+        if "grant_type=refresh_token" in yol and self.yenileme_davranisi is not None:
+            return self.yenileme_davranisi(istek)
+        if self.profil_yaniti_401 and yol.startswith("/rest/v1/profiles"):
+            raise _http_hatasi(istek.full_url, 401)
+        return self.sahte(istek, timeout)
+
+    def _giris_yapmis_istemci(self) -> BulutIstemci:
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=self._http,
+                               saat_kaynagi=lambda: self.saat[0])
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")
+        self.istekler.clear()
+        return istemci
+
+    @unittest.expectedFailure   # Yenileme yanıtında refresh_token yoksa eskisi "" ile eziliyor
+    def test_yenileme_yanitinda_refresh_token_yoksa_eskisi_korunur(self):
+        self.yenileme_davranisi = lambda istek: _JsonYanit({"access_token": "yeni", "expires_in": 3600})
+        istemci = self._giris_yapmis_istemci()
+        istemci.token_yenile()
+        kayit = json.loads(self.oturum_dosyasi.read_text(encoding="utf-8"))
+        self.assertEqual(kayit["access_token"], "yeni")
+        self.assertEqual(kayit["refresh_token"], "yenileme_jetonu_giris")
+
+    def test_yenileme_400_oturumu_temizler(self):
+        def reddet(istek):
+            raise _http_hatasi(istek.full_url, 400)
+
+        self.yenileme_davranisi = reddet
+        istemci = self._giris_yapmis_istemci()
+        with self.assertRaises(BulutHatasi):
+            istemci.token_yenile()
+        self.assertFalse(istemci.giris_yapildi_mi())
+        self.assertFalse(self.oturum_dosyasi.exists())
+
+    def test_yenileme_agsizken_oturum_temizlenmez(self):
+        def kopuk(istek):
+            raise urllib.error.URLError("ag yok")
+
+        self.yenileme_davranisi = kopuk
+        istemci = self._giris_yapmis_istemci()
+        with self.assertRaises(BulutHatasi) as baglam:
+            istemci.token_yenile()
+        self.assertNotIsInstance(baglam.exception, BulutYetkiHatasi)
+        self.assertTrue(istemci.giris_yapildi_mi())
+        self.assertTrue(self.oturum_dosyasi.exists())
+
+    def test_401_bir_kez_yenilenir_ikinci_401de_durur(self):
+        istemci = self._giris_yapmis_istemci()
+        self.profil_yaniti_401 = True
+        with self.assertRaises(BulutYetkiHatasi):
+            istemci.profil_getir()
+        # profil(401) -> yenileme -> profil(401) -> dur: tam 3 istek, sonsuz döngü yok
+        self.assertEqual(self.istekler, ["GET /rest/v1/profiles", "POST /auth/v1/token refresh",
+                                         "GET /rest/v1/profiles"])
+
+    def test_suresi_dolmak_uzere_jeton_istekten_once_yenilenir(self):
+        istemci = self._giris_yapmis_istemci()
+        bitis = json.loads(self.oturum_dosyasi.read_text(encoding="utf-8"))["expires_at"]
+
+        self.saat[0] = bitis - TOKEN_YENILEME_PAYI_SN - 30      # Pay dışında: yenileme yok
+        istemci.profil_getir()
+        self.assertEqual(self.istekler, ["GET /rest/v1/profiles"])
+
+        self.istekler.clear()
+        self.saat[0] = bitis - TOKEN_YENILEME_PAYI_SN + 30      # Pay içinde: önce yenile, sonra istek
+        istemci.profil_getir()
+        self.assertEqual(self.istekler, ["POST /auth/v1/token refresh", "GET /rest/v1/profiles"])
+
+
+class AyarVeOturumDosyasiTesti(unittest.TestCase):
+    """T-S7: ayarlari_guncelle ve oturum dosyası dayanıklılığı."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(self.gecici.cleanup)
+        self.kok = Path(self.gecici.name)
+        self.oturum_dosyasi = self.kok / "bulut_oturum.json"
+
+    def _girisli(self) -> BulutIstemci:
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_SahteSupabase("user"))
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")
+        return istemci
+
+    def test_baska_supabase_projesine_gecince_oturum_silinir(self):
+        istemci = self._girisli()
+        self.assertTrue(self.oturum_dosyasi.exists())
+        istemci.ayarlari_guncelle("https://baskaproje.supabase.co", ORNEK_ANON)
+        self.assertFalse(istemci.giris_yapildi_mi())
+        self.assertFalse(self.oturum_dosyasi.exists())
+
+    def test_url_bosaltilip_ayni_url_geri_yazilirsa_oturum_korunur(self):
+        istemci = self._girisli()
+        istemci.ayarlari_guncelle("", "")
+        self.assertFalse(istemci.yapilandirildi_mi())
+        istemci.ayarlari_guncelle(ORNEK_URL + "/", ORNEK_ANON)   # Sondaki "/" fark etmemeli
+        self.assertTrue(istemci.giris_yapildi_mi())
+        self.assertTrue(self.oturum_dosyasi.exists())
+
+    def test_bozuk_oturum_dosyasi_cokmeden_bos_oturum_verir(self):
+        self.oturum_dosyasi.write_text("{bozuk json", encoding="utf-8")
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_SahteSupabase("user"))
+        self.assertFalse(istemci.giris_yapildi_mi())
+        self.oturum_dosyasi.write_text("[1, 2, 3]", encoding="utf-8")   # Geçerli JSON ama sözlük değil
+        self.assertFalse(BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi).giris_yapildi_mi())
+
+    @unittest.expectedFailure   # Yazma yarıda hata verirse `.json.yaziliyor` artığı siliniyor mu? Hayır.
+    def test_kayit_hatasinda_gecici_dosya_artigi_kalmaz(self):
+        self.oturum_dosyasi.mkdir()   # Hedef bir klasör: replace() OSError verir, yazma yarıda kalır
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_SahteSupabase("user"))
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")   # Kayıt hatası sessizce yutulur, çökmemeli
+        self.assertEqual(list(self.kok.glob("*.yaziliyor")), [])
 
 
 if __name__ == "__main__":
