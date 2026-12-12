@@ -11,7 +11,6 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-import time
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -27,15 +26,13 @@ from heatmap.ayar_duzenleyici import (
 from heatmap.ayarlar import ORNEK_DOSYA, PAKETLI, UYARILAR, ayarlari_yukle
 from heatmap.bulut import (
     BulutHatasi, BulutIstemci, BulutSenkronlayici, BulutYetkiHatasi,
-    canli_aktivite_metni, canli_takvim_gunu_sn, gecmis_aralik, gecmis_gunluk_ozetleri_hazirla,
-    gunluk_ozet_verisi_hazirla, takvim_depo,
-    yaris_araligi_hesapla,
+    canli_takvim_gunu_sn, yaris_araligi_hesapla,
 )
 from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
-from heatmap.gun import ayardan_oku as gun_ayardan_oku, takvim_gunu
+from heatmap.gun import ayardan_oku as gun_ayardan_oku
 from heatmap.guncelleyici import Guncelleyici
 from heatmap.kart import kart_ciz, kart_verisi
 from heatmap.odak import OdakZamanlayici
@@ -301,6 +298,13 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         supabase_url=bulut_baslangic.get("supabase_url", ""),
         supabase_anon_key=bulut_baslangic.get("supabase_anon_key", ""),
         oturum_dosyasi=None,
+    )
+    senkron = bulut_senkron if bulut_senkron is not None else BulutSenkronlayici(
+        bulut,
+        depo,
+        takipci,
+        lambda: ortam.ayarlar,
+        saat=depo.simdi,
     )
 
     def oneri(baslik: str | None, alan_adi: str | None) -> dict | None:
@@ -895,10 +899,11 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.post("/api/proje")
     def proje_ayarla(istek: ProjeSecimIstegi):
         """Aktif manuel ders/proje etiketini seçer, ekler ya da kapatır (boş = otomatik IDE)."""
+        simdi = depo.simdi()
         temiz = proje_temizle(istek.proje)
         if temiz and istek.kaydet:
-            temiz = depo.proje_etiketi_ekle(temiz)
-        secilen = takipci.aktif_projeyi_ayarla(temiz, time.time())
+            temiz = depo.proje_etiketi_ekle(temiz, zaman=simdi)
+        secilen = takipci.aktif_projeyi_ayarla(temiz, simdi)
         odak.proje_bagla(secilen)
         return _proje_ozeti()
 
@@ -933,12 +938,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     @app.post("/api/odak")
     def odak_kontrol(istek: OdakIstegi):
         """Odak zamanlayıcısını başlatır, duraklatır, devam ettirir, sıfırlar veya ayarlar."""
-        simdi = time.time()
+        simdi = depo.simdi()
         proje = istek.proje
         if proje is not None:
             temiz = proje_temizle(proje)
             if temiz:
-                temiz = depo.proje_etiketi_ekle(temiz)
+                temiz = depo.proje_etiketi_ekle(temiz, zaman=simdi)
             takipci.aktif_projeyi_ayarla(temiz, simdi)
             proje = temiz or ""
         elif istek.islem == "baslat":
@@ -1128,45 +1133,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         raise hata
 
     def _hemen_esitle(tam_gecmis: bool = False) -> dict:
-        if bulut_senkron is not None:
-            return bulut_senkron.simdi_esitle(tam_gecmis=tam_gecmis)
-        if not bulut.giris_yapildi_mi():
-            return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
-        takip_durum = takipci.durum()
-        simdi = depo.simdi()
-        bugun = takvim_gunu(simdi)   # Bulutun ortak günü: takvim gece yarısı (yerel gun_baslangici'ndan bağımsız)
-        canli_bugun = canli_takvim_gunu_sn(depo, takipci, simdi)
-        if tam_gecmis:
-            try:
-                aralik = gecmis_aralik(bugun)
-                gecmis = gecmis_gunluk_ozetleri_hazirla(
-                    depo=depo,
-                    hedef_sn=ortam.hedef_sn,
-                    bugun=bugun,
-                    canli_bugun_sn=canli_bugun,
-                )
-                kayitli_gunler = takvim_depo(depo).kayitli_gunler(*aralik)
-                bulut.gecmis_ozetleri_esitle(
-                    gecmis,
-                    aralik=aralik,
-                    sifirlanabilir_gunler=kayitli_gunler,
-                )
-            except BulutHatasi:
-                pass
-        ozet = gunluk_ozet_verisi_hazirla(
-            depo=depo,
-            hedef_sn=ortam.hedef_sn,
-            gun=bugun,
-            canli_toplam_sn=canli_bugun,
-        )
-        profil = bulut.durum().get("profil") or {}
-        paylas = bool(
-            profil.get("share_live_status")
-            if "share_live_status" in profil
-            else ortam.ayarlar.get("bulut", {}).get("canli_durum_paylas", False)
-        )
-        aktivite = canli_aktivite_metni(takip_durum, paylas_acik=paylas)
-        return bulut.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite)
+        return senkron.simdi_esitle(tam_gecmis=tam_gecmis)
 
     @app.get("/api/bulut/durum")
     def bulut_durumu():
@@ -1324,8 +1291,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """Aktif odak yarışlarını (canlı skor + geri sayım) ve tamamlanan yarış sonuç kartlarını döndürür."""
         try:
             veri = bulut.yarislari_listele_ve_guncelle(aralik_hesaplayici=_yaris_aralik_hesapla)
-            if bulut_senkron is not None:
-                bulut_senkron.aktif_yaris_bildir(bool(veri.get("aktif_yarislar")))
+            senkron.aktif_yaris_bildir(bool(veri.get("aktif_yarislar")))
             return veri
         except (ValueError, BulutHatasi) as hata:
             _bulut_hatasini_yukselt(hata)
@@ -1349,8 +1315,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                 baslangic_oturum=oturum_sayisi,
                 simdi=simdi_epoch,
             )
-            if bulut_senkron is not None:
-                bulut_senkron.aktif_yaris_bildir(True)
+            senkron.aktif_yaris_bildir(True)
             liste = bulut.yarislari_listele_ve_guncelle(aralik_hesaplayici=_yaris_aralik_hesapla, simdi=simdi_epoch)
             return {**kurulan, **liste}
         except (ValueError, BulutHatasi) as hata:
@@ -1361,8 +1326,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """Davet koduyla aktif bir odak yarışına katılır ve skoru hemen eşitler."""
         try:
             katilim = bulut.yarisa_katil(istek.davet_kodu)
-            if bulut_senkron is not None:
-                bulut_senkron.aktif_yaris_bildir(True)
+            senkron.aktif_yaris_bildir(True)
             liste = bulut.yarislari_listele_ve_guncelle(aralik_hesaplayici=_yaris_aralik_hesapla)
             return {**katilim, **liste}
         except (ValueError, BulutHatasi) as hata:

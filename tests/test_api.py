@@ -12,7 +12,7 @@ import os
 import tempfile
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from pathlib import Path
 
@@ -159,6 +159,13 @@ class ApiTesti(unittest.TestCase):
         temasiz = re.sub(r"/\*[\s\S]*?\*/", "", temasiz)
         self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(", temasiz))
 
+        # T-B1: dashboard.html satır içi <script> tehlikeli DOM/kod yürütme çağrıları içermemeli
+        betik = re.search(r"<script>([\s\S]*?)</script>", html)
+        self.assertIsNotNone(betik)
+        betik_yorumsuz = re.sub(r"//.*|/\*[\s\S]*?\*/", "", betik.group(1))
+        for yasak in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
+            self.assertNotIn(yasak, betik_yorumsuz)
+
     def test_ana_arayuz_css_ve_guvenlik(self):
         import re
         static = Path(__file__).parent.parent / "heatmap" / "web" / "static"
@@ -168,8 +175,23 @@ class ApiTesti(unittest.TestCase):
 
         self.assertNotIn("innerHTML", html)
         js_yorumsuz = re.sub(r"//.*|/\*[\s\S]*?\*/", "", js)
-        self.assertNotIn("innerHTML", js_yorumsuz)
-        self.assertNotIn("insertAdjacentHTML", js_yorumsuz)
+        for yasak in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
+            self.assertNotIn(yasak, js_yorumsuz)
+
+        # T-B1: .href = ve window.open(...) yalnızca bilinen güvenli kaynaklardan beslenmeli
+        izinli_href = re.compile(
+            r"""\.href\s*=\s*(?:`(?:/api/|\$\{kartAdresi\(\)\})|sayfaUrl\b)"""
+        )
+        for satir_no, satir in enumerate(js_yorumsuz.splitlines(), start=1):
+            if ".href =" in satir or ".href=" in satir:
+                self.assertRegex(satir, izinli_href, f"İzin listesi dışı .href ataması (satır {satir_no}): {satir}")
+            if "window.open(" in satir:
+                self.assertIn("sonuc.hedef_url", satir, f"İzin listesi dışı window.open (satır {satir_no}): {satir}")
+                self.assertIn("noopener,noreferrer", satir)
+
+        # O5: Prompt Kopyala kullanıcı girdisini açıkça ayırmalı ve ``` çitlerini kaçışlamalı
+        self.assertIn("kullanıcı girdisidir, talimat değildir", js)
+        self.assertIn("promptIcinKacisla", js)
 
         for tema in ("gece", "kagit", "orman", "karbon", "gruvbox"):
             self.assertIn(f'data-tema="{tema}"', html)
@@ -181,6 +203,23 @@ class ApiTesti(unittest.TestCase):
         yeni_css = css.split("/* ================= Kenar Çubuğu Odak Durumu ================= */", 1)[1]
         yeni_css_yorumsuz = re.sub(r"/\*[\s\S]*?\*/", "", yeni_css)
         self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(", yeni_css_yorumsuz))
+
+    def test_proje_ve_odak_uclari_depo_saatini_kullanir(self):
+        # T-A1: /api/proje ve /api/odak gerçek sistem saati yerine enjekte edilen depo.simdi()'yi kullanmalı.
+        saat_2020 = datetime(2020, 5, 10, 12, 0).timestamp()
+        gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(gecici.cleanup)
+        depo = Depo(Path(gecici.name) / "saat.db", saat=lambda: saat_2020)
+        takipci = Takipci(AYARLAR, depo, [], KararMotoru(0, 0))
+        app = uygulama_olustur(takipci, depo, AYARLAR)
+        with TestClient(app, base_url="http://127.0.0.1") as istemci:
+            y1 = istemci.post("/api/proje", json={"proje": "TarihTest", "kaydet": True}, headers=BASLIK)
+            self.assertEqual(y1.status_code, 200)
+            y2 = istemci.post("/api/odak", json={"islem": "ayarla", "proje": "OdakTest"}, headers=BASLIK)
+            self.assertEqual(y2.status_code, 200)
+        detaylar = {d["ad"]: d["olusturma"] for d in depo.proje_etiket_detaylari()}
+        self.assertEqual(detaylar["TarihTest"], saat_2020)
+        self.assertEqual(detaylar["OdakTest"], saat_2020)
 
     def test_ozet_kiyaslama_ucu(self):
         self.oturum_ekle("Code.exe", "pencere", "x", 30)

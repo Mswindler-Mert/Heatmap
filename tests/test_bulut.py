@@ -626,12 +626,16 @@ class BulutVeGuncelleyiciApiTesti(unittest.TestCase):
         )
         ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": 120}}
         takipci = Takipci(ayarlar, self.depo, [], KararMotoru(5, 15))
+        self.senkron = BulutSenkronlayici(
+            self.bulut, self.depo, takipci, lambda: ayarlar, saat=self.depo.simdi
+        )
         app = uygulama_olustur(
             takipci,
             self.depo,
             ayarlar,
             guncelleyici=self.guncelleyici,
             bulut_istemci=self.bulut,
+            bulut_senkron=self.senkron,
         )
         self.istemci = TestClient(app, base_url="http://127.0.0.1")
 
