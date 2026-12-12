@@ -24,7 +24,7 @@ from heatmap import __version__, otomatik_baslatma
 from heatmap.ayar_duzenleyici import (
     AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz, tablolar_ve_degerler,
 )
-from heatmap.ayarlar import ORNEK_DOSYA, UYARILAR, ayarlari_yukle
+from heatmap.ayarlar import ORNEK_DOSYA, PAKETLI, UYARILAR, ayarlari_yukle
 from heatmap.bulut import (
     BulutHatasi, BulutIstemci, BulutSenkronlayici, BulutYetkiHatasi,
     canli_aktivite_metni, canli_takvim_gunu_sn, gecmis_aralik, gecmis_gunluk_ozetleri_hazirla,
@@ -277,7 +277,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                      odak_zamanlayici: OdakZamanlayici | None = None,
                      guncelleyici: Guncelleyici | None = None,
                      bulut_istemci: BulutIstemci | None = None,
-                     bulut_senkron: BulutSenkronlayici | None = None) -> FastAPI:
+                     bulut_senkron: BulutSenkronlayici | None = None,
+                     paketli: bool | None = None) -> FastAPI:
     """Web uygulamasını kurar.
 
     ayar_dosyasi     : arayüzden kaydedilen ayarların yazılacağı config.toml. None ise (testler)
@@ -313,9 +314,16 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         if tahminci is not None:
             tahminci.yeniden_egit()
 
+    paketli_mod = PAKETLI if paketli is None else paketli
+    # Paketli (.exe) sürümde /api/docs ve OpenAPI uçlarını kapat: aynı origin'de
+    # dış CDN'den Swagger betiği yüklenmesini engeller. Geliştirme modunda açık kalır.
     # Başlık "Takip Paneli" ile başlıyor ki API dokümantasyon sekmesi de yok sayılsın.
-    app = FastAPI(title="Takip Paneli API", version=__version__,
-                  docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(
+        title="Takip Paneli API",
+        version=__version__,
+        docs_url=None if paketli_mod else "/api/docs",
+        openapi_url=None if paketli_mod else "/api/openapi.json",
+    )
 
     # Güvenlik: sadece bu bilgisayardan, 127.0.0.1/localhost adresiyle gelen
     # istekleri kabul et. (Kötü niyetli bir web sitesinin tarayıcın üzerinden

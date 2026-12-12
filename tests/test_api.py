@@ -86,6 +86,18 @@ class ApiTesti(unittest.TestCase):
         # DNS rebinding gibi saldırılara karşı: Host başlığı 127.0.0.1/localhost olmalı
         self.assertEqual(self.istemci.get("/api/durum", headers={"Host": "kotu.example"}).status_code, 400)
 
+    def test_paketli_surumde_docs_ve_openapi_kapali(self):
+        # Geliştirme modunda (paketli=False) dokümantasyon uçları açık kalır.
+        self.assertEqual(self.istemci.get("/api/docs").status_code, 200)
+        self.assertEqual(self.istemci.get("/api/openapi.json").status_code, 200)
+        # Paketli (.exe) sürümde dış CDN betiği yükleyen dokümantasyon uçları kapalıdır.
+        takipci = Takipci(AYARLAR, self.depo, [], KararMotoru(5, 15))
+        paketli_app = uygulama_olustur(takipci, self.depo, AYARLAR, paketli=True)
+        with TestClient(paketli_app, base_url="http://127.0.0.1") as istemci:
+            self.assertEqual(istemci.get("/api/docs").status_code, 404)
+            self.assertEqual(istemci.get("/api/openapi.json").status_code, 404)
+            self.assertEqual(istemci.get("/redoc").status_code, 404)
+
     # --- Sağlık verisi ----------------------------------------------------
     def test_saglik_kaydet_kismi_guncelle_sil(self):
         gun = self.bugun.isoformat()
