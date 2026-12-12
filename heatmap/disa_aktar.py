@@ -17,13 +17,21 @@ from heatmap.depo import Depo
 from heatmap.ozet import Adlandirici
 
 _BOM = "﻿"
+_FORMUL_ONEKLERI = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_hucre(deger):
+    """Excel/Calc formül enjeksiyonuna karşı tehlikeli önekli metinlerin başına ' ekler."""
+    if isinstance(deger, str) and deger.startswith(_FORMUL_ONEKLERI):
+        return "'" + deger
+    return deger
 
 
 def _csv_metni(basliklar: list[str], satirlar: list[list]) -> str:
     tampon = io.StringIO()
     yazici = csv.writer(tampon, delimiter=";", lineterminator="\r\n")
     yazici.writerow(basliklar)
-    yazici.writerows(satirlar)
+    yazici.writerows([_csv_hucre(h) for h in satir] for satir in satirlar)
     return _BOM + tampon.getvalue()
 
 

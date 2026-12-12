@@ -56,6 +56,29 @@ class DisaAktarTesti(unittest.TestCase):
         self.assertEqual(satirlar[0][-1], "pencere_basligi")
         self.assertEqual(satirlar[1][-1], f"{GIZLI}.py")
 
+    def test_csv_formul_enjeksiyonu_korumasi(self):
+        tehlikeli = [
+            '=HYPERLINK("http://ornek.test";"tikla")',
+            "+cmd|' /C calc'!A0",
+            "-2+3",
+            "@SUM(1+1)",
+            "\t=1+1",
+            "\r=1+1",
+        ]
+        bas = datetime.combine(GUN, datetime.min.time()).timestamp() + 14 * 3600
+        for i, baslik in enumerate(tehlikeli):
+            oid = self.depo.oturum_baslat(
+                Durum("ders", "brave.exe", "baslik", "", "brave.exe", baslik, "ornek.test", ""),
+                bas + i * 300,
+            )
+            self.depo.oturum_bitisini_guncelle(oid, bas + i * 300 + 60)
+
+        satirlar = oku(oturumlar_csv(self.depo, self.adl, GUN, GUN, basliklar=True))
+        # İlk iki oturum normal başlık (koruma eklenmez), sonraki 6'sı tehlikeli önekli.
+        self.assertEqual(satirlar[1][-1], f"{GIZLI}.py")
+        eklenen_basliklar = [s[-1] for s in satirlar[3:]]
+        self.assertEqual(eklenen_basliklar, ["'" + b for b in tehlikeli])
+
     def test_ozet_markdown_baslik_sizdirmaz_ve_bolumleri_icerir(self):
         md = ozet_markdown(self.depo, self.adl, GUN, GUN)
         self.assertNotIn(GIZLI, md)
