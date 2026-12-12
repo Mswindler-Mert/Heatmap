@@ -51,7 +51,8 @@ INDIRME_ZAMAN_ASIMI_SN = 120
 # Kapanışta takipçi, bulut eşitleme, yedekçi ve web sunucusu durdurma toplamı 25 sn'yi
 # aşabildiği için betik en çok bu kadar saniye bekler (süreç erken kapanırsa hemen devam eder).
 KAPANIS_BEKLEME_SN = 90
-EN_KUCUK_EXE_BAYT = 100_000  # Bozuk/boş yanıtları reddetmek için alt sınır (gerçek .exe ~23 MB)
+EN_KUCUK_EXE_BAYT = 100_000          # Bozuk/boş yanıtları reddetmek için alt sınır (gerçek .exe ~23 MB)
+EN_BUYUK_EXE_BAYT = 200 * 1024 * 1024  # Sınırsız/bozuk akışta diskin dolmasını önleyen üst sınır (200 MB)
 
 
 def surum_temizle(metin: str) -> str:
@@ -268,6 +269,7 @@ class Guncelleyici:
         betik_baslatici: Callable[[Path], None] | None = None,
         platform_adi: str | None = None,
         en_kucuk_exe_bayt: int = EN_KUCUK_EXE_BAYT,
+        en_buyuk_exe_bayt: int = EN_BUYUK_EXE_BAYT,
     ):
         self.mevcut_surum = surum_temizle(mevcut_surum) or __version__
         self.paketli = bool(paketli)
@@ -286,6 +288,7 @@ class Guncelleyici:
         self._http_acici = http_acici or urllib.request.urlopen
         self._betik_baslatici = betik_baslatici or self._varsayilan_betik_baslat
         self.en_kucuk_exe_bayt = en_kucuk_exe_bayt
+        self.en_buyuk_exe_bayt = en_buyuk_exe_bayt
 
         self._kilit = threading.Lock()
         self._kontrol_edildi = False
@@ -408,7 +411,10 @@ class Guncelleyici:
                 elif ad_kucuk == "heatmap.exe" or (not indir_url and ad_kucuk.endswith(".exe")):
                     indir_url = baglanti
                     indir_dosya_adi = ad
-                    boyut_bayt = int(varlik.get("size") or 0)
+                    try:
+                        boyut_bayt = max(0, int(varlik.get("size") or 0))
+                    except (TypeError, ValueError):
+                        boyut_bayt = 0
 
             yeni_var = yeni_surum_var_mi(self.mevcut_surum, etiket)
             with self._kilit:
@@ -435,19 +441,34 @@ class Guncelleyici:
                 self._kontrol_edildi = True
                 self._kontrol_zamani = zaman_metni
                 if hata.code == 404:
-                    # GitHub deposunda henüz yayınlanmış bir Release yoksa bunu hata sayma.
+                    # GitHub deposunda henüz yayınlanmış bir Release yoksa bunu hata sayma;
+                    # önceki kontrolden kalan sürüm/indirme alanlarını da temizle.
                     self._yeni_var = False
+                    self._uzak_surum = ""
+                    self._baslik = ""
+                    self._notlar = ""
+                    self._yayin_tarihi = ""
+                    self._sayfa_url = SURUM_SAYFASI_URL
+                    self._indir_url = ""
+                    self._indir_dosya_adi = "Heatmap.exe"
+                    self._sha256_url = ""
+                    self._boyut_bayt = 0
                     self._hata = None
                     self._son_mesaj = "GitHub üzerinde henüz yayınlanmış bir sürüm bulunmuyor."
                 elif hata.code == 403:
                     self._hata = "GitHub API istek sınırına ulaşıldı; biraz sonra tekrar dene."
                 else:
                     self._hata = f"Sürüm kontrolü yapılamadı (HTTP {hata.code})."
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
+        except (urllib.error.URLError, TimeoutError, OSError):
             with self._kilit:
                 self._kontrol_edildi = True
                 self._kontrol_zamani = zaman_metni
                 self._hata = "İnternet bağlantısı yok veya GitHub'a şu an ulaşılamıyor."
+        except (ValueError, json.JSONDecodeError):
+            with self._kilit:
+                self._kontrol_edildi = True
+                self._kontrol_zamani = zaman_metni
+                self._hata = "GitHub sürüm yanıtı beklenmeyen biçimde geldi."
         finally:
             with self._kilit:
                 self._kontrol_suruyor = False
@@ -564,6 +585,8 @@ class Guncelleyici:
             )
 
             # 3) Yeni .exe dosyasını geçici adla indir ve bütünlüğünü doğrula.
+            if beklenen_boyut > self.en_buyuk_exe_bayt:
+                raise ValueError("İndirilecek güncelleme dosyası izin verilen boyut üst sınırını aşıyor.")
             istek = urllib.request.Request(
                 indir_url,
                 headers={"User-Agent": f"Heatmap/{self.mevcut_surum}"},
@@ -579,11 +602,13 @@ class Guncelleyici:
                         parca = yanit.read(65_536)
                         if not parca:
                             break
+                        toplam_bayt += len(parca)
+                        if toplam_bayt > self.en_buyuk_exe_bayt:
+                            raise ValueError("İndirilen dosya izin verilen boyut üst sınırını aştı.")
                         if len(ilk_baytlar) < 2:
                             ilk_baytlar += parca[: 2 - len(ilk_baytlar)]
                         cikti.write(parca)
                         ozetleyici.update(parca)
-                        toplam_bayt += len(parca)
 
             if ilk_baytlar != b"MZ" or toplam_bayt < self.en_kucuk_exe_bayt:
                 raise ValueError("İndirilen dosya geçerli bir Windows uygulaması (.exe) değil.")

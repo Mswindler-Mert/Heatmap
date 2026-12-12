@@ -490,11 +490,41 @@ class GuncelleyiciButunlukTesti(unittest.TestCase):
         self.assertIn("SHA-256", sonuc["mesaj"])
         self.assertEqual(self.betikler, [])
 
-    @unittest.expectedFailure   # int("abc") ValueError atıp "İnternet bağlantısı yok" diye yanlış raporlanıyor
     def test_bozuk_size_alani_internet_yok_hatasi_vermez(self):
         g = self._kur([_exe_varligi(boyut="abc")], {})
         durum = g.durum()
         self.assertNotIn("İnternet", durum["hata"] or "")
+        self.assertEqual(durum["boyut_bayt"], 0)
+        self.assertTrue(durum["yeni_surum_var"])
+
+    def test_size_sifir_ve_sonsuz_akis_ust_sinirda_durur(self):
+        # T-G4 madde 5: size=0 ve sonsuz akış diski doldurmadan üst sınırda kesilmeli.
+        okunan_parca = [0]
+
+        class _SonsuzAkis:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, boyut: int = -1) -> bytes:
+                okunan_parca[0] += 1
+                if okunan_parca[0] == 1:
+                    return b"MZ" + b"X" * 4094
+                return b"X" * 4096
+
+        gercek_sha = hashlib.sha256(YENI_EXE).hexdigest()
+        varliklar = [_exe_varligi(boyut=0), {"name": "Heatmap.exe.sha256", "size": 80, "browser_download_url": SHA_URL}]
+        g = self._kur(varliklar, {".sha256": f"{gercek_sha}  Heatmap.exe\n".encode("utf-8"), "Heatmap.exe": _SonsuzAkis})
+        g.en_buyuk_exe_bayt = 12_000
+        sonuc = g.indir_ve_uygula()
+        self.assertFalse(sonuc["tamam"])
+        self.assertEqual(sonuc["kip"], "hata")
+        self.assertIn("üst sınır", sonuc["mesaj"])
+        self.assertLessEqual(okunan_parca[0], 5)
+        self.assertFalse((self.kok / "Heatmap.yeni.exe.indiriliyor").exists())
+        self.assertFalse(g.durum()["indiriliyor"])
 
     def test_indirme_ortasinda_oserror_gecici_dosyayi_siler(self):
         okuma_sayaci = [0]
@@ -522,7 +552,6 @@ class GuncelleyiciButunlukTesti(unittest.TestCase):
         self.assertEqual(self.betikler, [])
         self.assertEqual(self.exe.read_bytes()[:2], b"MZ")   # Çalışan exe'ye dokunulmadı
 
-    @unittest.expectedFailure   # 404 yalnızca _yeni_var'ı sıfırlıyor; önceki indir_url duruyor
     def test_404_sonrasi_indir_url_bosalir(self):
         yanitlar = iter([_surum_yaniti([_exe_varligi()]), None])
 
