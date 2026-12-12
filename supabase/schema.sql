@@ -18,7 +18,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 --  1) YARDIMCI KOD ÜRETİCİLERİ VE TABLOLAR
 -- ============================================================================
 
--- Kullanıcı adından tek tıkla kopyalanabilir benzersiz Arkadaş Kodu üretir (örn. MERT-4821)
+-- Kullanıcı adından tek tıkla kopyalanabilir, yüksek entropili Arkadaş Kodu üretir (örn. MERT-7K4M9Q)
 CREATE OR REPLACE FUNCTION public.arkadas_kodu_uret(kullanici text DEFAULT 'HM')
 RETURNS text
 LANGUAGE plpgsql
@@ -27,8 +27,11 @@ SET search_path = public
 AS $$
 DECLARE
     kok text;
+    alfabe text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    bayt bytea;
+    rastgele text;
     aday text;
-    deneme integer := 0;
+    i integer;
 BEGIN
     kok := upper(regexp_replace(COALESCE(kullanici, ''), '[^a-zA-Z0-9]', '', 'g'));
     IF char_length(kok) < 2 THEN
@@ -37,12 +40,12 @@ BEGIN
     kok := substr(kok, 1, 6);
 
     LOOP
-        deneme := deneme + 1;
-        IF deneme <= 12 THEN
-            aday := kok || '-' || lpad((floor(random() * 9000) + 1000)::int::text, 4, '0');
-        ELSE
-            aday := kok || '-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
-        END IF;
+        bayt := gen_random_bytes(6);
+        rastgele := '';
+        FOR i IN 0..5 LOOP
+            rastgele := rastgele || substr(alfabe, (get_byte(bayt, i) % length(alfabe)) + 1, 1);
+        END LOOP;
+        aday := kok || '-' || rastgele;
 
         EXIT WHEN NOT EXISTS (SELECT 1 FROM public.profiles WHERE friend_code = aday);
     END LOOP;
@@ -59,7 +62,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     display_name      text NOT NULL DEFAULT ''
                       CHECK (char_length(display_name) <= 60),
     friend_code       text UNIQUE NOT NULL
-                      DEFAULT ('HM-' || lpad((floor(random() * 9000) + 1000)::int::text, 4, '0')),
+                      DEFAULT ('HM-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6))),
     role              text NOT NULL DEFAULT 'user'
                       CHECK (role IN ('admin', 'tester', 'user')),
     share_live_status boolean NOT NULL DEFAULT false,
@@ -521,12 +524,23 @@ DECLARE
     hedef record;
     mevcut record;
     yeni_id uuid;
+    son_saat_istek integer := 0;
 BEGIN
     IF ben IS NULL THEN
         RAISE EXCEPTION 'Önce bulut hesabına giriş yapmalısın.';
     END IF;
     IF char_length(temiz_kod) < 4 THEN
-        RAISE EXCEPTION 'Geçerli bir arkadaş kodu gir (örn. MERT-4821).';
+        RAISE EXCEPTION 'Geçerli bir arkadaş kodu gir (örn. MERT-7K4M9Q).';
+    END IF;
+
+    -- Hız sınırı (Bulgu 6): saatlik en fazla 20 giden istek (kod taramasını zorlaştırır)
+    SELECT COUNT(*)
+    INTO son_saat_istek
+    FROM public.friendships
+    WHERE requester_id = ben
+      AND created_at > now() - interval '1 hour';
+    IF son_saat_istek >= 20 THEN
+        RAISE EXCEPTION 'Çok fazla arkadaşlık isteği gönderdin; lütfen biraz bekleyip tekrar dene.';
     END IF;
 
     SELECT id, username, display_name, friend_code
@@ -566,7 +580,6 @@ BEGIN
                 'durum', 'accepted',
                 'otomatik_kabul', true,
                 'kullanici', jsonb_build_object(
-                    'id', hedef.id,
                     'username', hedef.username,
                     'display_name', hedef.display_name,
                     'friend_code', hedef.friend_code
@@ -579,12 +592,12 @@ BEGIN
     VALUES (ben, hedef.id, 'pending')
     RETURNING id INTO yeni_id;
 
+    -- Güvenlik Bulgu 6: yanıtta hedef kullanıcının UUID kimliği (`id`) döndürülmez.
     RETURN jsonb_build_object(
         'id', yeni_id,
         'durum', 'pending',
         'otomatik_kabul', false,
         'kullanici', jsonb_build_object(
-            'id', hedef.id,
             'username', hedef.username,
             'display_name', hedef.display_name,
             'friend_code', hedef.friend_code
@@ -679,7 +692,8 @@ BEGIN
     IF yaris.status = 'completed' THEN
         RETURN yaris.summary_json;
     END IF;
-    IF yaris.ends_at > now() THEN
+    -- Katılımcıların son skor eşitlemesi için 3 dk tolerans (O2)
+    IF yaris.ends_at + interval '3 minutes' > now() THEN
         RAISE EXCEPTION 'Yarış süresi henüz dolmadı.';
     END IF;
 
@@ -819,7 +833,7 @@ GRANT SELECT, INSERT, UPDATE ON TABLE public.profiles TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.daily_summaries TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.feedback_items TO authenticated;
 GRANT SELECT, INSERT, DELETE ON TABLE public.friendships TO authenticated;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.competitions TO authenticated;
+GRANT SELECT, INSERT, DELETE ON TABLE public.competitions TO authenticated;
 GRANT SELECT, INSERT, DELETE ON TABLE public.competition_participants TO authenticated;
 
 -- Sütun düzeyinde UPDATE yetkileri. Önce tablo genelindeki UPDATE geri alınır (bu, eski sütun
@@ -827,6 +841,10 @@ GRANT SELECT, INSERT, DELETE ON TABLE public.competition_participants TO authent
 --   friendships: istemci isteği kabul ederken yalnızca `status` gönderir.
 REVOKE UPDATE ON TABLE public.friendships FROM authenticated;
 GRANT UPDATE (status) ON TABLE public.friendships TO authenticated;
+--   competitions: kurucu yalnızca başlığı güncelleyebilir; status/summary_json/winner_user_id
+--   ve zaman sınırları yalnızca yarisi_sonuclandir() RPC'si tarafından yazılır (O6).
+REVOKE UPDATE ON TABLE public.competitions FROM authenticated;
+GRANT UPDATE (title) ON TABLE public.competitions TO authenticated;
 --   competition_participants: skor alanları + eski istemcilerin upsert isteğinin aynı değerle yazdığı
 --   kimlik sütunları. Kimlik sütunlarının DEĞİŞMESİNİ trg_competition_participants_koru reddeder.
 REVOKE UPDATE ON TABLE public.competition_participants FROM authenticated;
@@ -1022,6 +1040,12 @@ CREATE POLICY competitions_guncelleme ON public.competitions
     USING (creator_id = auth.uid() OR public.admin_mi())
     WITH CHECK (creator_id = auth.uid() OR public.admin_mi());
 
+DROP POLICY IF EXISTS competitions_silme ON public.competitions;
+CREATE POLICY competitions_silme ON public.competitions
+    FOR DELETE
+    TO authenticated
+    USING (creator_id = auth.uid() OR public.admin_mi());
+
 DROP POLICY IF EXISTS competition_participants_okuma ON public.competition_participants;
 CREATE POLICY competition_participants_okuma ON public.competition_participants
     FOR SELECT
@@ -1043,12 +1067,29 @@ CREATE POLICY competition_participants_katilma ON public.competition_participant
         AND public.yaris_kurucusu_mu(competition_id)
     );
 
+-- Skor güncellemesi yalnızca yarış aktifken (ve bitiş sonrası 3 dk tolerans içinde) yapılabilir (O6).
 DROP POLICY IF EXISTS competition_participants_guncelleme ON public.competition_participants;
 CREATE POLICY competition_participants_guncelleme ON public.competition_participants
     FOR UPDATE
     TO authenticated
-    USING (user_id = auth.uid())
-    WITH CHECK (user_id = auth.uid());
+    USING (
+        user_id = auth.uid()
+        AND EXISTS (
+            SELECT 1 FROM public.competitions c
+            WHERE c.id = competition_id
+              AND c.status = 'active'
+              AND now() <= c.ends_at + interval '3 minutes'
+        )
+    )
+    WITH CHECK (
+        user_id = auth.uid()
+        AND EXISTS (
+            SELECT 1 FROM public.competitions c
+            WHERE c.id = competition_id
+              AND c.status = 'active'
+              AND now() <= c.ends_at + interval '3 minutes'
+        )
+    );
 
 DROP POLICY IF EXISTS competition_participants_ayrilma ON public.competition_participants;
 CREATE POLICY competition_participants_ayrilma ON public.competition_participants

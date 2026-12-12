@@ -50,6 +50,7 @@ AG_ZAMAN_ASIMI_SN = 10
 TOKEN_YENILEME_PAYI_SN = 60
 EN_SIK_OTURUM_SENKRON_SN = 20.0
 YARIS_AKTIF_SENKRON_SN = 75.0
+YARIS_SONUCLANDIRMA_TOLERANS_SN = 180.0   # Bitiş sonrası son skorların gelmesi için 3 dk pay (O2)
 CANLI_GORULME_TAZELIK_SN = 600.0
 GECMIS_GUN_SAYISI = 371   # Girişte buluta yeniden yazılan geçmiş (≈ 53 hafta)
 
@@ -201,12 +202,28 @@ def gunluk_ozet_verisi_hazirla(
 
 
 def yerel_arkadas_kodu_uret(kullanici_adi: str) -> str:
-    """Kullanıcı adından `MERT-4821` biçiminde okunabilir arkadaş kodu üretir."""
+    """Kullanıcı adından `MERT-7K4M9Q` biçiminde yüksek entropili arkadaş kodu üretir."""
     kok = re.sub(r"[^A-Za-z0-9]", "", (kullanici_adi or "")).upper()[:6]
     if len(kok) < 2:
         kok = "HM"
-    sayi = 1000 + secrets.randbelow(9000)
-    return f"{kok}-{sayi}"
+    rastgele = "".join(secrets.choice(_KOD_ALFABESI) for _ in range(6))
+    return f"{kok}-{rastgele}"
+
+
+def _guvenli_tamsayi(deger: object, en_az: int = 0, en_cok: int | None = None) -> int:
+    """Sunucudan gelen sayıyı güvenli biçimde tam sayıya çevirir ve [en_az, en_cok] aralığına kırpar."""
+    if isinstance(deger, bool) or deger is None:
+        sayi = 0
+    else:
+        try:
+            sayi = int(deger)
+        except (TypeError, ValueError):
+            sayi = 0
+    if sayi < en_az:
+        sayi = en_az
+    if en_cok is not None and sayi > en_cok:
+        sayi = en_cok
+    return sayi
 
 
 def davet_kodu_uret() -> str:
@@ -361,8 +378,8 @@ def arkadas_isi_ve_kiyaslama_hesapla(
     while imlec <= bugun:
         iso = imlec.isoformat()
         kayit = ozet_harita.get(iso, {})
-        sn = max(0, int(kayit.get("total_seconds") or 0))
-        kayit_seri = max(0, int(kayit.get("streak_days") or 0))
+        sn = _guvenli_tamsayi(kayit.get("total_seconds"), 0, 86_400)
+        kayit_seri = _guvenli_tamsayi(kayit.get("streak_days"), 0)
         kayitli_en_uzun_seri = max(kayitli_en_uzun_seri, kayit_seri)
 
         if sn > 0:
@@ -398,7 +415,7 @@ def arkadas_isi_ve_kiyaslama_hesapla(
     hesaplanan_mevcut = 0
     kontrol_gun = bugun
     for sira in range(371):
-        sn = int(ozet_harita.get(kontrol_gun.isoformat(), {}).get("total_seconds") or 0)
+        sn = _guvenli_tamsayi(ozet_harita.get(kontrol_gun.isoformat(), {}).get("total_seconds"), 0, 86_400)
         if sn >= esik_sn:
             hesaplanan_mevcut += 1
         elif sira != 0:
@@ -406,10 +423,12 @@ def arkadas_isi_ve_kiyaslama_hesapla(
         kontrol_gun -= timedelta(days=1)
 
     bildirilen_mevcut = 0
-    if bugun_kayit and int(bugun_kayit.get("streak_days") or 0) > 0:
-        bildirilen_mevcut = int(bugun_kayit["streak_days"])
-    elif dun_kayit and int(dun_kayit.get("streak_days") or 0) > 0:
-        bildirilen_mevcut = int(dun_kayit["streak_days"])
+    bugun_seri = _guvenli_tamsayi((bugun_kayit or {}).get("streak_days"), 0)
+    dun_seri = _guvenli_tamsayi((dun_kayit or {}).get("streak_days"), 0)
+    if bugun_seri > 0:
+        bildirilen_mevcut = bugun_seri
+    elif dun_seri > 0:
+        bildirilen_mevcut = dun_seri
 
     mevcut_seri = bildirilen_mevcut if bildirilen_mevcut > 0 else hesaplanan_mevcut
     en_uzun_seri = max(kayitli_en_uzun_seri, mevcut_seri, hesaplanan_en_uzun)
@@ -430,7 +449,7 @@ def arkadas_isi_ve_kiyaslama_hesapla(
         g_tarih = bu_pazartesi + timedelta(days=indeks)
         g_iso = g_tarih.isoformat()
         sen_sn = sen_hafta_kayitlar.get(g_iso, 0) if g_tarih <= bugun else 0
-        ark_sn = int(ozet_harita.get(g_iso, {}).get("total_seconds") or 0) if g_tarih <= bugun else 0
+        ark_sn = _guvenli_tamsayi(ozet_harita.get(g_iso, {}).get("total_seconds"), 0, 86_400) if g_tarih <= bugun else 0
         sen_hafta_toplam += sen_sn
         arkadas_hafta_toplam += ark_sn
         hafta_gunler.append({
@@ -453,7 +472,7 @@ def arkadas_isi_ve_kiyaslama_hesapla(
             "display_name": arkadas_profil.get("display_name") or arkadas_profil.get("username") or "",
             "friend_code": arkadas_profil.get("friend_code", ""),
             "canli_durum": arkadas_canli_durum_coz(arkadas_profil, simdi_epoch),
-            "bugun_sn": int((bugun_kayit or {}).get("total_seconds") or 0),
+            "bugun_sn": _guvenli_tamsayi((bugun_kayit or {}).get("total_seconds"), 0, 86_400),
             "bugun_projeler": bugun_proje_dagilimi,
         },
         "seri": {
@@ -1338,8 +1357,8 @@ class BulutIstemci:
                 arkadaslar.append({
                     **temel_kisi,
                     "canli_durum": canli,
-                    "bugun_sn": max(0, int(oz.get("total_seconds") or 0)),
-                    "seri_gun": max(0, int(oz.get("streak_days") or 0)),
+                    "bugun_sn": _guvenli_tamsayi(oz.get("total_seconds"), 0, 86_400),
+                    "seri_gun": _guvenli_tamsayi(oz.get("streak_days"), 0),
                 })
             elif durum == "pending":
                 istek_kaydi = {
@@ -1532,18 +1551,26 @@ class BulutIstemci:
 
         # Kurucu kendini katılımcı olarak ekler. Yarış az önce oluşturulduğu için çakışma olamaz;
         # bu yüzden upsert (on_conflict) değil düz INSERT: upsert, kimlik sütunlarında da UPDATE
-        # yetkisi ister. Diğer katılımcılar yarisa_katil() RPC'si ile girer.
-        self._yetkili_istek(
-            "POST",
-            "/rest/v1/competition_participants",
-            govde={
-                "competition_id": yaris["id"],
-                "user_id": uid,
-                "focused_seconds": max(0, int(baslangic_odak_sn)),
-                "session_count": max(0, int(baslangic_oturum)),
-            },
-            ek_basliklar={"Prefer": "return=minimal"},
-        )
+        # yetkisi ister. İkinci adım başarısız olursa sahipsiz yarış kalmaması için yarış silinir.
+        try:
+            self._yetkili_istek(
+                "POST",
+                "/rest/v1/competition_participants",
+                govde={
+                    "competition_id": yaris["id"],
+                    "user_id": uid,
+                    "focused_seconds": max(0, int(baslangic_odak_sn)),
+                    "session_count": max(0, int(baslangic_oturum)),
+                },
+                ek_basliklar={"Prefer": "return=minimal"},
+            )
+        except BulutHatasi:
+            try:
+                sil_sorgu = urllib.parse.urlencode({"id": f"eq.{yaris['id']}", "creator_id": f"eq.{uid}"})
+                self._yetkili_istek("DELETE", f"/rest/v1/competitions?{sil_sorgu}")
+            except BulutHatasi:
+                pass
+            raise
         return {
             "tamam": True,
             "mesaj": f"'{temiz_baslik}' yarışı başlatıldı! Davet kodunu arkadaşlarınla paylaşabilirsin.",
@@ -1678,8 +1705,8 @@ class BulutIstemci:
                     aralik_hesaplayici(bas_epoch, etkin_bit) if etkin_bit > bas_epoch else (0, 0)
                 )
                 benim_satir = next((k for k in katilimci_listesi if k.get("user_id") == uid), None)
-                mevcut_sn = int((benim_satir or {}).get("focused_seconds") or 0)
-                mevcut_oturum = int((benim_satir or {}).get("session_count") or 0)
+                mevcut_sn = _guvenli_tamsayi((benim_satir or {}).get("focused_seconds"), 0)
+                mevcut_oturum = _guvenli_tamsayi((benim_satir or {}).get("session_count"), 0)
                 if yerel_sn != mevcut_sn or yerel_oturum != mevcut_oturum:
                     try:
                         self.yaris_skorumu_guncelle(yaris_id, yerel_sn, yerel_oturum)
@@ -1689,9 +1716,9 @@ class BulutIstemci:
                     except BulutHatasi:
                         pass
 
-            # Süresi dolmuş ama henüz sonuçlandırılmamış yarışı sonuçlandır
+            # Süresi dolmuş (ve son skor eşitleme toleransı geçmiş) yarışı sonuçlandır (O2)
             ozet_json = y.get("summary_json") if isinstance(y.get("summary_json"), dict) else {}
-            if durum == "active" and an >= bit_epoch:
+            if durum == "active" and an >= bit_epoch + YARIS_SONUCLANDIRMA_TOLERANS_SN:
                 try:
                     ozet_json = self.yarisi_sonuclandir(yaris_id)
                     durum = "completed"
@@ -1710,8 +1737,8 @@ class BulutIstemci:
                     "ben_mi": k_uid == uid,
                     "username": prof.get("username") or "kullanici",
                     "display_name": prof.get("display_name") or prof.get("username") or "Kullanıcı",
-                    "focused_seconds": max(0, int(k.get("focused_seconds") or 0)),
-                    "session_count": max(0, int(k.get("session_count") or 0)),
+                    "focused_seconds": _guvenli_tamsayi(k.get("focused_seconds"), 0),
+                    "session_count": _guvenli_tamsayi(k.get("session_count"), 0),
                     "joined_at": str(k.get("joined_at") or ""),
                 })
             skor_tablosu.sort(key=lambda s: (-s["focused_seconds"], -s["session_count"], s["joined_at"]))

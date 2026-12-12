@@ -571,6 +571,23 @@ class BulutVeGizlilikTesti(unittest.TestCase):
             self.assertIn(f"GRANT EXECUTE ON FUNCTION public.{fonk} TO authenticated;", kod)
             self.assertIn(f"REVOKE EXECUTE ON FUNCTION public.{fonk} FROM PUBLIC, anon;", kod)
 
+        # O6: competitions yalnızca `title` sütununda güncellenebilir; katılımcı skoru bitmiş yarışta değişemez
+        self.assertNotRegex(kod, r"GRANT [A-Z, ]*\bUPDATE\b[A-Z, ]* ON TABLE public\.competitions")
+        self.assertIn("REVOKE UPDATE ON TABLE public.competitions FROM authenticated;", kod)
+        self.assertIn("GRANT UPDATE (title) ON TABLE public.competitions TO authenticated;", kod)
+        kat_guncelle = ifade("CREATE POLICY competition_participants_guncelleme")
+        self.assertIn("c.status = 'active'", kat_guncelle)
+        self.assertIn("interval '3 minutes'", kat_guncelle)
+        sonuclandir = kod.split("FUNCTION public.yarisi_sonuclandir(hedef_yaris_id uuid)", 1)[1].split("$$;", 1)[0]
+        self.assertIn("interval '3 minutes'", sonuclandir)
+
+        # Bulgu 6: arkadaş kodu 6 karakterli yüksek entropi; arkadas_istegi_gonder UUID döndürmez ve hız sınırlıdır
+        kod_uret = kod.split("FUNCTION public.arkadas_kodu_uret(kullanici text", 1)[1].split("$$;", 1)[0]
+        self.assertIn("gen_random_bytes(6)", kod_uret)
+        istek_rpc = kod.split("FUNCTION public.arkadas_istegi_gonder(girilen_kod text)", 1)[1].split("$$;", 1)[0]
+        self.assertNotIn("'id', hedef.id", istek_rpc)
+        self.assertIn("interval '1 hour'", istek_rpc)
+
     def test_supabase_schema_tekrar_calistirilabilir(self):
         """Her politika/tetikleyici önce DROP ... IF EXISTS ile kaldırılır; tablolar IF NOT EXISTS ile kurulur."""
         sema = (Path(__file__).resolve().parent.parent / "supabase" / "schema.sql").read_text(encoding="utf-8")

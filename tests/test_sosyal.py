@@ -295,6 +295,10 @@ class _SahteSosyalSupabase:
                     kat_listesi = [dict(kat) for (cid, _uid), kat in self.katilimcilar.items() if cid == yid]
                     sonuc.append({**y, "competition_participants": kat_listesi})
                 return _JsonYanit(sonuc)
+            if yontem == "DELETE":
+                yid = sorgu.get("id", [""])[0].replace("eq.", "")
+                self.yarislar.pop(yid, None)
+                return _JsonYanit(None)
 
         if yol == "/rest/v1/rpc/yaris_katilimci_adlari":
             if self.yaris_adlari_rpc_hata_versin:
@@ -418,7 +422,7 @@ class SosyalVeYarisTesti(unittest.TestCase):
 
     def test_arkadas_kodu_bicimi_ve_canli_durum_gizliligi(self):
         kod = yerel_arkadas_kodu_uret("mert_cs")
-        self.assertRegex(kod, r"^MERTCS-\d{4}$")
+        self.assertRegex(kod, r"^MERTCS-[A-Z2-9]{6}$")
 
         # Gizlilik kapalıysa current_activity ve last_seen_at kesinlikle gizlenmeli
         gizli = arkadas_canli_durum_coz(
@@ -747,7 +751,6 @@ class SosyalKenarDurumTesti(unittest.TestCase):
             }
 
     # --- T-Y1: sonuçlandırma toleransı --------------------------------------------------------
-    @unittest.expectedFailure   # O2: bitişten 5 sn sonra bile RPC çağrılıyor (saat farkı toleransı yok)
     def test_yaris_bitisinden_hemen_sonra_sonuclandirilmaz(self):
         self._yaris_ekle(bitis_farki_sn=-5)
         self.bulut.yarislari_listele_ve_guncelle(simdi=self.simdi)
@@ -785,7 +788,6 @@ class SosyalKenarDurumTesti(unittest.TestCase):
             self.sahte.ozet_ekle(ALI_ID, self.bugun - timedelta(days=fark), 0)
             self.sahte.gunluk_ozetler[(ALI_ID, (self.bugun - timedelta(days=fark)).isoformat())]["total_seconds"] = bozuk
 
-    @unittest.expectedFailure   # "abc" -> ValueError (API 400); 999999 de 86400'e kırpılmıyor
     def test_bozuk_arkadas_ozeti_listeyi_cokertmez_ve_kirpilir(self):
         self.sahte.ozet_ekle(ALI_ID, self.bugun, 0)
         for bozuk, beklenen in (("abc", 0), (None, 0), (-5, 0), (999_999, 86_400)):
@@ -794,7 +796,6 @@ class SosyalKenarDurumTesti(unittest.TestCase):
                 liste = self.bulut.arkadas_listesi_getir(simdi=self.simdi, bugun=self.bugun)
                 self.assertEqual(liste["arkadaslar"][0]["bugun_sn"], beklenen)
 
-    @unittest.expectedFailure   # Isı haritası "abc" ile çöküyor; negatif/aşırı değerler kırpılmıyor
     def test_bozuk_arkadas_gunleri_profil_detayini_cokertmez_ve_kirpilir(self):
         self._arkadas_ozetlerini_boz()
         profil = self.bulut.arkadas_profil_detayi(ALI_ID, self.depo, hedef_sn=7200, bugun=self.bugun, simdi=self.simdi)
@@ -803,7 +804,6 @@ class SosyalKenarDurumTesti(unittest.TestCase):
         for gun in profil["haftalik_kiyas"]["gunler"]:
             self.assertTrue(0 <= gun["arkadas_sn"] <= 86_400, gun)
 
-    @unittest.expectedFailure   # focused_seconds "x" -> ValueError
     def test_bozuk_yaris_skoru_listeyi_cokertmez(self):
         self._yaris_ekle(bitis_farki_sn=1800, katilimcilar=((BEN_ID, 600), (ALI_ID, "x")))
         veri = self.bulut.yarislari_listele_ve_guncelle(simdi=self.simdi)
@@ -828,7 +828,6 @@ class SosyalKenarDurumTesti(unittest.TestCase):
         with self.assertRaises(BulutHatasi):
             self.bulut.yaris_kur("Düello", "1h", simdi=self.simdi)
 
-    @unittest.expectedFailure   # Bugün: yarış satırı kalıyor ve kurucu katılımcı değil ("sahipsiz yarış")
     def test_yaris_kur_ikinci_adimda_hata_verirse_sahipsiz_yaris_kalmaz(self):
         self._katilimci_ekleme_500()
         with self.assertRaises(BulutHatasi):
