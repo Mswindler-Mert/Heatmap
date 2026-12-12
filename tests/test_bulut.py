@@ -583,7 +583,8 @@ class BulutVeGizlilikTesti(unittest.TestCase):
 
         # Bulgu 6: arkadaş kodu 6 karakterli yüksek entropi; arkadas_istegi_gonder UUID döndürmez ve hız sınırlıdır
         kod_uret = kod.split("FUNCTION public.arkadas_kodu_uret(kullanici text", 1)[1].split("$$;", 1)[0]
-        self.assertIn("gen_random_bytes(6)", kod_uret)
+        self.assertIn("gen_random_uuid()", kod_uret)
+        self.assertIn("FOR i IN 0..5 LOOP", kod_uret)
         istek_rpc = kod.split("FUNCTION public.arkadas_istegi_gonder(girilen_kod text)", 1)[1].split("$$;", 1)[0]
         self.assertNotIn("'id', hedef.id", istek_rpc)
         self.assertIn("interval '1 hour'", istek_rpc)

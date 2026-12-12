@@ -40,7 +40,8 @@ BEGIN
     kok := substr(kok, 1, 6);
 
     LOOP
-        bayt := gen_random_bytes(6);
+        -- pg_catalog yerlesik gen_random_uuid() (16 rastgele bayt; pgcrypto sema konumundan bagimsiz)
+        bayt := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
         rastgele := '';
         FOR i IN 0..5 LOOP
             rastgele := rastgele || substr(alfabe, (get_byte(bayt, i) % length(alfabe)) + 1, 1);
