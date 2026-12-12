@@ -14,6 +14,7 @@ import urllib.error
 
 from heatmap.depo import Depo
 from heatmap.guncelleyici import (
+    KAPANIS_BEKLEME_SN,
     Guncelleyici,
     degistirici_betik_metni,
     eski_guncelleme_artiklarini_temizle,
@@ -332,7 +333,6 @@ class GuncelleyiciEszamanlilikTesti(unittest.TestCase):
         self.assertTrue(girdi.wait(timeout=2), "A thread'i HTTP açıcıya girmedi")
         return g, a, birak
 
-    @unittest.expectedFailure   # K1: kontrol_et, _kilit tutarken durum() çağırıyor (Lock yeniden girilemez)
     def test_esanli_kontrol_et_kilitlenmez(self):
         g, a, birak = self._asili_guncelleyici()
         bitti, durum_b = _zaman_asimli(g.kontrol_et)
@@ -346,11 +346,12 @@ class GuncelleyiciEszamanlilikTesti(unittest.TestCase):
         self.assertTrue(bitti, "durum() kilitlendi")
         self.assertFalse(durum["kontrol_suruyor"])
 
-    @unittest.expectedFailure   # K1 (aynı kök neden): indir_ve_uygula da kontrol_et'e düşüyor
     def test_kontrol_surerken_indir_ve_uygula_kilitlenmez(self):
         g, _a, _birak = self._asili_guncelleyici()
-        bitti, _sonuc = _zaman_asimli(g.indir_ve_uygula)
+        bitti, sonuc = _zaman_asimli(g.indir_ve_uygula)
         self.assertTrue(bitti, "indir_ve_uygula kontrol sürerken kilitlendi")
+        self.assertFalse(sonuc["tamam"])
+        self.assertEqual(sonuc["kip"], "mesgul")
 
 
 class GuncelleyiciBetikVeArtikTesti(unittest.TestCase):
@@ -376,7 +377,6 @@ class GuncelleyiciBetikVeArtikTesti(unittest.TestCase):
             satir.encode("ascii")
         self.assertEqual(metin.split("\r\n")[1], "chcp 65001 >nul")
 
-    @unittest.expectedFailure   # Y2: taşıma başarısız olunca (exit /b 1) uygulama yeniden başlatılmıyor
     def test_betik_hata_dallarinda_uygulamayi_yeniden_baslatir(self):
         satirlar = self._betik().split("\r\n")
         cikislar = [i for i, satir in enumerate(satirlar) if satir.strip() == "exit /b 1"]
@@ -388,12 +388,27 @@ class GuncelleyiciBetikVeArtikTesti(unittest.TestCase):
                 f"{i + 1}. satırdaki exit /b 1 öncesinde uygulamayı başlatan satır yok",
             )
 
-    @unittest.expectedFailure   # Y2: yoldaki % karakteri .bat içinde %% olarak kaçışlanmıyor
-    def test_betik_yuzde_isaretini_kacislar(self):
-        metin = self._betik(hedef=Path(r"C:\Yuzde100%\Heatmap.exe"))
-        self.assertIn(r'set "HEDEF=C:\Yuzde100%%\Heatmap.exe"', metin)
+    def test_betik_kapanis_bekleme_suresi_yeterli(self):
+        self.assertGreaterEqual(KAPANIS_BEKLEME_SN, 60)
+        metin = self._betik()
+        eslesme = re.search(r"for /L %%I in \(1,1,(\d+)\) do \(", metin)
+        self.assertIsNotNone(eslesme)
+        self.assertGreaterEqual(int(eslesme.group(1)), 60)
 
-    @unittest.expectedFailure   # Y2: Heatmap.yeni.exe açılış temizliğinde silinmiyor
+        ozel = degistirici_betik_metni(self.HEDEF, self.YENI, self.ESKI, pid=4321, kapanis_bekleme_sn=120)
+        self.assertIn("for /L %%I in (1,1,120) do (", ozel)
+
+    def test_betik_yuzde_isaretini_kacislar(self):
+        metin = degistirici_betik_metni(
+            Path(r"C:\Yuzde100%\Heatmap.exe"),
+            Path(r"C:\Yuzde100%\Heatmap.yeni.exe"),
+            Path(r"C:\Yuzde100%\Heatmap.eski.exe"),
+            pid=4321,
+        )
+        self.assertIn(r'set "HEDEF=C:\Yuzde100%%\Heatmap.exe"', metin)
+        self.assertIn(r'set "YENI=C:\Yuzde100%%\Heatmap.yeni.exe"', metin)
+        self.assertIn(r'set "ESKI=C:\Yuzde100%%\Heatmap.eski.exe"', metin)
+
     def test_acilis_temizligi_heatmap_yeni_exe_dosyasini_da_siler(self):
         with tempfile.TemporaryDirectory() as gecici:
             kok = Path(gecici)
@@ -434,24 +449,29 @@ class GuncelleyiciButunlukTesti(unittest.TestCase):
         g.kontrol_et()
         return g
 
-    def test_sha256_dosyasi_yoksa_guncelleme_yine_yapilir(self):
-        # Belgelenen mevcut davranış: özet yayımlanmamışsa doğrulama ATLANIR, kullanıcıya bilgi verilmez.
-        g = self._kur([_exe_varligi()], {"Heatmap.exe": YENI_EXE})
+    def test_sha256_dosyasi_yoksa_guncelleme_reddedilir(self):
+        # Bulgu 5: .sha256 varlığı yoksa .exe bile indirilmeden güncelleme reddedilir.
+        g = self._kur([_exe_varligi()], {})
         sonuc = g.indir_ve_uygula()
-        self.assertTrue(sonuc["tamam"], sonuc)
-        self.assertEqual(sonuc["kip"], "otomatik")
-        self.assertEqual(len(self.betikler), 1)
+        self.assertFalse(sonuc["tamam"], sonuc)
+        self.assertEqual(sonuc["kip"], "hata")
+        self.assertIn("SHA-256", sonuc["mesaj"])
+        self.assertEqual(self.betikler, [])
+        self.assertFalse((self.kok / "Heatmap.yeni.exe").exists())
 
-    def test_sha256_indirmesi_agdan_koparsa_guncelleme_yine_yapilir(self):
+    def test_sha256_indirmesi_agdan_koparsa_guncelleme_reddedilir(self):
         def kopuk():
             raise urllib.error.URLError("ag yok")
 
         varliklar = [_exe_varligi(), {"name": "Heatmap.exe.sha256", "size": 80, "browser_download_url": SHA_URL}]
-        g = self._kur(varliklar, {".sha256": kopuk, "Heatmap.exe": YENI_EXE})
+        g = self._kur(varliklar, {".sha256": kopuk})
         sonuc = g.indir_ve_uygula()
-        self.assertTrue(sonuc["tamam"], sonuc)   # Belgelenen mevcut davranış (bkz. üstteki test)
+        self.assertFalse(sonuc["tamam"], sonuc)
+        self.assertEqual(sonuc["kip"], "hata")
+        self.assertIn("SHA-256", sonuc["mesaj"])
+        self.assertEqual(self.betikler, [])
+        self.assertFalse((self.kok / "Heatmap.yeni.exe").exists())
 
-    @unittest.expectedFailure   # İlk 64 haneli değer alınıyor; Heatmap.exe satırı seçilmiyor
     def test_sha256sums_dosyasinda_heatmap_exe_satiri_secilir(self):
         gercek = hashlib.sha256(YENI_EXE).hexdigest()
         sums = (f"{'a' * 64}  Baska.zip\n{gercek}  Heatmap.exe\n").encode("utf-8")
@@ -460,6 +480,16 @@ class GuncelleyiciButunlukTesti(unittest.TestCase):
         sonuc = g.indir_ve_uygula()
         self.assertTrue(sonuc["tamam"], sonuc)
 
+    def test_sha256sums_dosyasinda_heatmap_exe_yoksa_reddedilir(self):
+        sums = f"{'a' * 64}  Baska.zip\n".encode("utf-8")
+        varliklar = [_exe_varligi(), {"name": "SHA256SUMS.txt", "size": 200, "browser_download_url": SUMS_URL}]
+        g = self._kur(varliklar, {"SHA256SUMS.txt": sums})
+        sonuc = g.indir_ve_uygula()
+        self.assertFalse(sonuc["tamam"], sonuc)
+        self.assertEqual(sonuc["kip"], "hata")
+        self.assertIn("SHA-256", sonuc["mesaj"])
+        self.assertEqual(self.betikler, [])
+
     @unittest.expectedFailure   # int("abc") ValueError atıp "İnternet bağlantısı yok" diye yanlış raporlanıyor
     def test_bozuk_size_alani_internet_yok_hatasi_vermez(self):
         g = self._kur([_exe_varligi(boyut="abc")], {})
@@ -467,19 +497,23 @@ class GuncelleyiciButunlukTesti(unittest.TestCase):
         self.assertNotIn("İnternet", durum["hata"] or "")
 
     def test_indirme_ortasinda_oserror_gecici_dosyayi_siler(self):
+        okuma_sayaci = [0]
+
         class _YarimKalan(_SahteYanit):
             def __init__(self):
                 super().__init__(YENI_EXE)
-                self._okuma = 0
 
             def read(self, boyut: int = -1) -> bytes:
-                self._okuma += 1
-                if self._okuma == 2:
+                okuma_sayaci[0] += 1
+                if okuma_sayaci[0] == 2:
                     raise OSError("baglanti koptu")
                 return super().read(1024)
 
-        g = self._kur([_exe_varligi()], {"Heatmap.exe": _YarimKalan})
+        gercek_sha = hashlib.sha256(YENI_EXE).hexdigest()
+        varliklar = [_exe_varligi(), {"name": "Heatmap.exe.sha256", "size": 80, "browser_download_url": SHA_URL}]
+        g = self._kur(varliklar, {".sha256": f"{gercek_sha}  Heatmap.exe\n".encode("utf-8"), "Heatmap.exe": _YarimKalan})
         sonuc = g.indir_ve_uygula()
+        self.assertEqual(okuma_sayaci[0], 2)   # İndirmeye gerçekten başlandığını doğrula
         self.assertFalse(sonuc["tamam"])
         self.assertEqual(sonuc["kip"], "hata")
         self.assertFalse((self.kok / "Heatmap.yeni.exe.indiriliyor").exists())

@@ -9,8 +9,9 @@ Veri güvenliği mimarisi:
      bir SQLite anlık yedeği (`data/yedek/heatmap-guncelleme-oncesi-vX.Y.Z.db`) ve ayar
      dosyasının yedeği (`data/yedek/config-guncelleme-oncesi-vX.Y.Z.toml`) alınır.
   3. İndirilen yeni `.exe` önce `.indiriliyor` uzantısıyla yazılır; Windows çalıştırılabilir
-     dosya imzası (`MZ`), dosya boyutu ve (varsa) SHA-256 özeti doğrulandıktan sonra devreye
-     alınır. Değiştirme sırasında bir sorun çıkarsa eski `.exe` otomatik geri yüklenir.
+     dosya imzası (`MZ`), dosya boyutu ve zorunlu SHA-256 özeti doğrulandıktan sonra devreye
+     alınır. Değiştirme sırasında bir sorun çıkarsa eski `.exe` otomatik geri yüklenir ve
+     yeniden başlatılır.
 """
 
 from __future__ import annotations
@@ -47,6 +48,9 @@ GUVENILIR_ALAN_SONEKLERI = (
 
 AG_ZAMAN_ASIMI_SN = 10
 INDIRME_ZAMAN_ASIMI_SN = 120
+# Kapanışta takipçi, bulut eşitleme, yedekçi ve web sunucusu durdurma toplamı 25 sn'yi
+# aşabildiği için betik en çok bu kadar saniye bekler (süreç erken kapanırsa hemen devam eder).
+KAPANIS_BEKLEME_SN = 90
 EN_KUCUK_EXE_BAYT = 100_000  # Bozuk/boş yanıtları reddetmek için alt sınır (gerçek .exe ~23 MB)
 
 
@@ -135,10 +139,11 @@ def guncelleme_oncesi_yedekle(
 
 
 def eski_guncelleme_artiklarini_temizle(exe_yolu: Path, veri_klasoru: Path | None = None) -> list[str]:
-    """Tamamlanmış bir güncellemeden kalan geçici dosyaları açılışta sessizce temizler."""
+    """Tamamlanmış ya da yarıda kalmış bir güncellemeden kalan geçici dosyaları açılışta temizler."""
     exe_yolu = Path(exe_yolu)
     adaylar = [
         exe_yolu.with_name(f"{exe_yolu.stem}.eski{exe_yolu.suffix}"),
+        exe_yolu.with_name(f"{exe_yolu.stem}.yeni{exe_yolu.suffix}"),
         exe_yolu.with_name(f"{exe_yolu.stem}.yeni{exe_yolu.suffix}.indiriliyor"),
     ]
     if veri_klasoru is not None:
@@ -156,22 +161,40 @@ def eski_guncelleme_artiklarini_temizle(exe_yolu: Path, veri_klasoru: Path | Non
     return silinenler
 
 
-def degistirici_betik_metni(hedef_exe: Path, yeni_exe: Path, eski_exe: Path, pid: int) -> str:
+def _bat_degeri_kacisla(deger: Path | str) -> str:
+    """Windows .bat dosyasında `%` işaretini değişken açılımından korumak için `%%` yapar."""
+    return str(deger).replace("%", "%%")
+
+
+def degistirici_betik_metni(
+    hedef_exe: Path,
+    yeni_exe: Path,
+    eski_exe: Path,
+    pid: int,
+    kapanis_bekleme_sn: int = KAPANIS_BEKLEME_SN,
+) -> str:
     """Çalışan .exe kapandıktan sonra dosyayı güvenle değiştiren Windows .bat betiği üretir.
 
     İlk iki satır saf ASCII'dir ve UTF-8 kod sayfasını (`chcp 65001`) etkinleştirir;
     böylece Türkçe karakter içeren kullanıcı klasörlerinde de güvenle çalışır.
-    Yeni dosya taşınamazsa eski `.exe` geri yüklenir (veri ve program asla ortada kalmaz).
+    Yeni dosya taşınamazsa eski `.exe` geri yüklenir ve her hata dalında uygulama
+    yeniden başlatılır (kullanıcı takipsiz ve kapalı kalmaz).
     """
+    pid_int = int(pid)
+    bekleme_adimi = max(1, int(kapanis_bekleme_sn))
+    hedef_metin = _bat_degeri_kacisla(hedef_exe)
+    yeni_metin = _bat_degeri_kacisla(yeni_exe)
+    eski_metin = _bat_degeri_kacisla(eski_exe)
+
     satirlar = [
         "@echo off",
         "chcp 65001 >nul",
         "setlocal",
-        f'set "HEDEF={hedef_exe}"',
-        f'set "YENI={yeni_exe}"',
-        f'set "ESKI={eski_exe}"',
-        "for /L %%I in (1,1,25) do (",
-        f'    tasklist /FI "PID eq {int(pid)}" 2>nul | find "{int(pid)}" >nul',
+        f'set "HEDEF={hedef_metin}"',
+        f'set "YENI={yeni_metin}"',
+        f'set "ESKI={eski_metin}"',
+        f"for /L %%I in (1,1,{bekleme_adimi}) do (",
+        f'    tasklist /FI "PID eq {pid_int}" 2>nul | find "{pid_int}" >nul',
         "    if errorlevel 1 goto tasi",
         "    ping 127.0.0.1 -n 2 >nul",
         ")",
@@ -182,26 +205,51 @@ def degistirici_betik_metni(hedef_exe: Path, yeni_exe: Path, eski_exe: Path, pid
         "    if not errorlevel 1 goto yerlestir",
         "    ping 127.0.0.1 -n 2 >nul",
         ")",
+        f'tasklist /FI "PID eq {pid_int}" 2>nul | find "{pid_int}" >nul',
+        'if errorlevel 1 if exist "%HEDEF%" start "" "%HEDEF%"',
+        'del /F /Q "%~f0" >nul 2>&1',
         "exit /b 1",
         ":yerlestir",
         'move /Y "%YENI%" "%HEDEF%" >nul 2>&1',
-        "if errorlevel 1 (",
-        '    move /Y "%ESKI%" "%HEDEF%" >nul 2>&1',
-        "    exit /b 1",
-        ")",
+        "if errorlevel 1 goto geri_yukle",
         'del /F /Q "%ESKI%" >nul 2>&1',
         'start "" "%HEDEF%"',
         'del /F /Q "%~f0" >nul 2>&1',
         "exit /b 0",
+        ":geri_yukle",
+        'move /Y "%ESKI%" "%HEDEF%" >nul 2>&1',
+        'if exist "%HEDEF%" start "" "%HEDEF%"',
+        'if not exist "%HEDEF%" if exist "%ESKI%" start "" "%ESKI%"',
+        'del /F /Q "%~f0" >nul 2>&1',
+        "exit /b 1",
         "",
     ]
     return "\r\n".join(satirlar)
 
 
-def _sha256_ayristir(metin: str) -> str | None:
-    """`Heatmap.exe.sha256` içeriğinden 64 haneli hex özetini ayıklar."""
-    eslesme = re.search(r"\b([a-fA-F0-9]{64})\b", metin or "")
-    return eslesme.group(1).lower() if eslesme else None
+def _sha256_ayristir(metin: str, dosya_adi: str = "Heatmap.exe") -> str | None:
+    """`Heatmap.exe.sha256` veya `SHA256SUMS.txt` içeriğinden hedef dosyanın 64 haneli özetini ayıklar."""
+    hedef_ad = Path(dosya_adi.replace("\\", "/")).name.lower() if dosya_adi else ""
+    eslesmeler: list[tuple[str, str]] = []
+    for satir in (metin or "").lstrip("\ufeff").splitlines():
+        eslesme = re.match(r"^\s*([a-fA-F0-9]{64})(?:\s+\*?(.+?))?\s*$", satir)
+        if not eslesme:
+            continue
+        ozet = eslesme.group(1).lower()
+        ham_ad = (eslesme.group(2) or "").strip()
+        ad = Path(ham_ad.replace("\\", "/")).name.lower() if ham_ad else ""
+        eslesmeler.append((ozet, ad))
+
+    if not eslesmeler:
+        return None
+    if hedef_ad:
+        for ozet, ad in eslesmeler:
+            if ad == hedef_ad:
+                return ozet
+    # Tek satırlık yalın özet dosyası (dosya adı belirtilmemiş `.sha256`)
+    if len(eslesmeler) == 1 and not eslesmeler[0][1]:
+        return eslesmeler[0][0]
+    return None
 
 
 class Guncelleyici:
@@ -250,6 +298,7 @@ class Guncelleyici:
         self._yayin_tarihi = ""
         self._sayfa_url = SURUM_SAYFASI_URL
         self._indir_url = ""
+        self._indir_dosya_adi = "Heatmap.exe"
         self._sha256_url = ""
         self._boyut_bayt = 0
         self._yeni_var = False
@@ -274,35 +323,39 @@ class Guncelleyici:
             and guvenilir_indirme_adresi_mi(indir_url)
         )
 
+    def _durum_kilitsiz(self) -> dict:
+        """`self._kilit` tutuluyorken durum sözlüğü üretir (kilit yeniden girişini önlemek için)."""
+        indir_url = self._indir_url
+        otomatik = self._otomatik_uygulanabilir_mi(indir_url)
+        return {
+            "mevcut_surum": self.mevcut_surum,
+            "paketli": self.paketli,
+            "kontrol_edildi": self._kontrol_edildi,
+            "kontrol_suruyor": self._kontrol_suruyor,
+            "indiriliyor": self._indiriliyor,
+            "kontrol_zamani": self._kontrol_zamani,
+            "yeni_surum_var": self._yeni_var,
+            "uzak_surum": self._uzak_surum,
+            "baslik": self._baslik,
+            "notlar": self._notlar,
+            "yayin_tarihi": self._yayin_tarihi,
+            "sayfa_url": self._sayfa_url,
+            "indir_url": indir_url,
+            "boyut_bayt": self._boyut_bayt,
+            "otomatik_uygulanabilir": otomatik,
+            "veri_klasoru": str(self.veri_klasoru) if self.veri_klasoru else "",
+            "veri_guvencesi": (
+                "Verilerin data/ ve config/ klasörlerinde ayrı tutulur; "
+                "güncelleme öncesi otomatik yedek alınır ve hiçbir kaydın silinmez."
+            ),
+            "hata": self._hata,
+            "son_mesaj": self._son_mesaj,
+        }
+
     def durum(self) -> dict:
         """Arayüzün üst bildirim çubuğu ve Ayarlar sekmesi için anlık güncelleme durumu."""
         with self._kilit:
-            indir_url = self._indir_url
-            otomatik = self._otomatik_uygulanabilir_mi(indir_url)
-            return {
-                "mevcut_surum": self.mevcut_surum,
-                "paketli": self.paketli,
-                "kontrol_edildi": self._kontrol_edildi,
-                "kontrol_suruyor": self._kontrol_suruyor,
-                "indiriliyor": self._indiriliyor,
-                "kontrol_zamani": self._kontrol_zamani,
-                "yeni_surum_var": self._yeni_var,
-                "uzak_surum": self._uzak_surum,
-                "baslik": self._baslik,
-                "notlar": self._notlar,
-                "yayin_tarihi": self._yayin_tarihi,
-                "sayfa_url": self._sayfa_url,
-                "indir_url": indir_url,
-                "boyut_bayt": self._boyut_bayt,
-                "otomatik_uygulanabilir": otomatik,
-                "veri_klasoru": str(self.veri_klasoru) if self.veri_klasoru else "",
-                "veri_guvencesi": (
-                    "Verilerin data/ ve config/ klasörlerinde ayrı tutulur; "
-                    "güncelleme öncesi otomatik yedek alınır ve hiçbir kaydın silinmez."
-                ),
-                "hata": self._hata,
-                "son_mesaj": self._son_mesaj,
-            }
+            return self._durum_kilitsiz()
 
     def _istek_yap(self, url: str, kabul: str = "application/vnd.github+json", sure: int = AG_ZAMAN_ASIMI_SN) -> bytes:
         istek = urllib.request.Request(
@@ -319,7 +372,8 @@ class Guncelleyici:
         """GitHub Releases API üzerinden en son yayınlanan sürümü kontrol eder."""
         with self._kilit:
             if self._kontrol_suruyor:
-                return self.durum()
+                # Kilit tutulurken `durum()` çağırmak yeniden girilemeyen kilitte deadlock yaratır.
+                return self._durum_kilitsiz()
             self._kontrol_suruyor = True
 
         zaman_metni = datetime.fromtimestamp(simdi if simdi is not None else time.time()).isoformat(timespec="seconds")
@@ -338,6 +392,7 @@ class Guncelleyici:
                 sayfa_url = SURUM_SAYFASI_URL
 
             indir_url = ""
+            indir_dosya_adi = ""
             sha256_url = ""
             boyut_bayt = 0
             for varlik in veri.get("assets") or []:
@@ -352,6 +407,7 @@ class Guncelleyici:
                     sha256_url = baglanti
                 elif ad_kucuk == "heatmap.exe" or (not indir_url and ad_kucuk.endswith(".exe")):
                     indir_url = baglanti
+                    indir_dosya_adi = ad
                     boyut_bayt = int(varlik.get("size") or 0)
 
             yeni_var = yeni_surum_var_mi(self.mevcut_surum, etiket)
@@ -364,6 +420,7 @@ class Guncelleyici:
                 self._yayin_tarihi = yayin_tarihi
                 self._sayfa_url = sayfa_url
                 self._indir_url = indir_url
+                self._indir_dosya_adi = indir_dosya_adi or "Heatmap.exe"
                 self._sha256_url = sha256_url
                 self._boyut_bayt = boyut_bayt
                 self._yeni_var = yeni_var
@@ -404,12 +461,12 @@ class Guncelleyici:
         is_parcacigi = threading.Thread(target=self.kontrol_et, name="guncelleme-kontrol", daemon=True)
         is_parcacigi.start()
 
-    def _beklenen_sha256_getir(self, sha256_url: str) -> str | None:
+    def _beklenen_sha256_getir(self, sha256_url: str, dosya_adi: str = "Heatmap.exe") -> str | None:
         if not sha256_url or not guvenilir_indirme_adresi_mi(sha256_url):
             return None
         try:
             icerik = self._istek_yap(sha256_url, kabul="application/octet-stream", sure=AG_ZAMAN_ASIMI_SN)
-            return _sha256_ayristir(icerik.decode("utf-8", errors="ignore"))
+            return _sha256_ayristir(icerik.decode("utf-8", errors="ignore"), dosya_adi=dosya_adi)
         except (urllib.error.URLError, TimeoutError, OSError):
             return None
 
@@ -418,6 +475,14 @@ class Guncelleyici:
         durum_anlik = self.durum()
         if not durum_anlik["kontrol_edildi"]:
             durum_anlik = self.kontrol_et()
+        if durum_anlik["kontrol_suruyor"]:
+            return {
+                "tamam": False,
+                "kip": "mesgul",
+                "mesaj": "Sürüm kontrolü sürüyor, lütfen biraz bekle.",
+                "sayfa_url": durum_anlik["sayfa_url"],
+                "indir_url": durum_anlik["indir_url"],
+            }
 
         if not durum_anlik["yeni_surum_var"]:
             return {
@@ -430,7 +495,6 @@ class Guncelleyici:
 
         indir_url = durum_anlik["indir_url"]
         sayfa_url = durum_anlik["sayfa_url"]
-        uzak_surum = durum_anlik["uzak_surum"]
 
         # Kaynak koddan (Python/.venv) çalışırken .exe üzerine yazmak yerine indirme bağlantısı verilir.
         if not self._otomatik_uygulanabilir_mi(indir_url):
@@ -456,11 +520,24 @@ class Guncelleyici:
                     "tamam": False,
                     "kip": "mesgul",
                     "mesaj": "Güncelleme zaten indiriliyor, lütfen bekle.",
-                    "sayfa_url": sayfa_url,
-                    "indir_url": indir_url,
+                    "sayfa_url": self._sayfa_url,
+                    "indir_url": self._indir_url,
                 }
+            if not self._yeni_var or not self._otomatik_uygulanabilir_mi(self._indir_url):
+                return {
+                    "tamam": False,
+                    "kip": "guncel",
+                    "mesaj": f"Zaten en güncel sürümdesin (v{self.mevcut_surum}).",
+                    "sayfa_url": self._sayfa_url,
+                    "indir_url": self._indir_url,
+                }
+            # URL, özet ve boyut bilgisini aynı kilit bölgesinde oku (tutarlı sürüm üçlüsü).
             self._indiriliyor = True
             self._hata = None
+            indir_url = self._indir_url
+            indir_dosya_adi = self._indir_dosya_adi
+            sayfa_url = self._sayfa_url
+            uzak_surum = self._uzak_surum
             sha256_url = self._sha256_url
             beklenen_boyut = self._boyut_bayt
 
@@ -469,7 +546,15 @@ class Guncelleyici:
         eski_exe = self.exe_yolu.with_name(f"{self.exe_yolu.stem}.eski{self.exe_yolu.suffix}")
 
         try:
-            # 1) Önce kullanıcı verisinin güncelleme öncesi yedeğini al.
+            # 1) Önce zorunlu SHA-256 doğrulama özetini getir (yoksa veya indirilemezse reddet).
+            beklenen_sha256 = self._beklenen_sha256_getir(sha256_url, dosya_adi=indir_dosya_adi)
+            if not beklenen_sha256:
+                raise ValueError(
+                    "Sürüm için geçerli SHA-256 doğrulama özeti bulunamadı veya indirilemedi; "
+                    "güvenlik nedeniyle otomatik güncelleme yapılmadı."
+                )
+
+            # 2) Kullanıcı verisinin güncelleme öncesi yedeğini al.
             db_yolu = (self.veri_klasoru / "heatmap.db") if self.veri_klasoru is not None else None
             yedekler = guncelleme_oncesi_yedekle(
                 db_yolu=db_yolu,
@@ -478,8 +563,7 @@ class Guncelleyici:
                 mevcut_surum=self.mevcut_surum,
             )
 
-            # 2) Yeni .exe dosyasını geçici adla indir ve bütünlüğünü doğrula.
-            beklenen_sha256 = self._beklenen_sha256_getir(sha256_url)
+            # 3) Yeni .exe dosyasını geçici adla indir ve bütünlüğünü doğrula.
             istek = urllib.request.Request(
                 indir_url,
                 headers={"User-Agent": f"Heatmap/{self.mevcut_surum}"},
@@ -505,12 +589,12 @@ class Guncelleyici:
                 raise ValueError("İndirilen dosya geçerli bir Windows uygulaması (.exe) değil.")
             if beklenen_boyut > 0 and toplam_bayt != beklenen_boyut:
                 raise ValueError("İndirilen dosya boyutu beklenenle eşleşmiyor (indirme yarım kalmış olabilir).")
-            if beklenen_sha256 and ozetleyici.hexdigest().lower() != beklenen_sha256:
+            if ozetleyici.hexdigest().lower() != beklenen_sha256:
                 raise ValueError("İndirilen dosyanın SHA-256 güvenlik özeti eşleşmedi.")
 
             gecici_dosya.replace(yeni_exe)
 
-            # 3) Yardımcı değiştirici betiği hazırla ve başlat.
+            # 4) Yardımcı değiştirici betiği hazırla ve başlat.
             betik_klasoru = self.veri_klasoru if self.veri_klasoru is not None else self.exe_yolu.parent
             betik_klasoru.mkdir(parents=True, exist_ok=True)
             betik_yolu = betik_klasoru / "guncelle_uygula.bat"
@@ -547,6 +631,7 @@ class Guncelleyici:
             }
         except Exception as hata:
             gecici_dosya.unlink(missing_ok=True)
+            yeni_exe.unlink(missing_ok=True)
             hata_mesaji = f"Otomatik güncelleme tamamlanamadı: {hata}"
             with self._kilit:
                 self._hata = hata_mesaji
