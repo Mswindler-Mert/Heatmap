@@ -122,7 +122,10 @@ ALANLAR: list[dict] = [
      "aciklama": "Giriş yapılmışsa yalnızca günlük özet süresi bu aralıkla eşitlenir."},
     {"grup": "Bulut ve güncelleme", "anahtar": "bulut.canli_durum_paylas", "tur": "evet_hayir",
      "etiket": "Canlı çalışma durumunu paylaş",
-     "aciklama": "Arkadaşlarına yalnızca 'Çalışıyor · Ders' bilgisini gösterir (pencere başlığı paylaşılmaz)."},
+     "aciklama": "Arkadaşlarına yalnızca 'Çalışıyor' (isteğe bağlı ders adı) bilgisini gösterir; pencere başlığı paylaşılmaz."},
+    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.proje_adlari_paylas", "tur": "evet_hayir",
+     "etiket": "Ders/proje adlarını buluta gönder",
+     "aciklama": "Kapalıysa yalnızca toplam süre gider; IDE klasör ve proje adları buluta ve arkadaşlara gönderilmez."},
 ]
 ALAN = {a["anahtar"]: a for a in ALANLAR}
 

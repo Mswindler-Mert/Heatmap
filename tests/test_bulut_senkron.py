@@ -180,7 +180,6 @@ class GeceYarisiTesti(SenkronTemeli):
         super().setUp()
         self.simdi = an(D18, 23, 55)
 
-    @unittest.expectedFailure   # O1: gün devredince dünün son eşitlemesinden sonraki dakikaları gönderilmiyor
     def test_gece_yarisi_devrinde_dunun_son_hali_gonderilir(self):
         oid = oturum_ekle(self.depo, an(D18, 23, 0), an(D18, 23, 55))
         _istemci, senk = self.senkronlayici()
@@ -200,7 +199,6 @@ class GeceYarisiTesti(SenkronTemeli):
         senk.simdi_esitle()
         self.assertEqual(self.sahte.son_deger(D19)["total_seconds"], 30 * 60)
 
-    @unittest.expectedFailure   # O1: aynı neden; dünün payı (30 dk) ancak "ilk kez" yüklemede doğru gidiyor
     def test_gece_yarisini_asan_oturumun_dunku_payi_devirde_tamamlanir(self):
         oid = oturum_ekle(self.depo, an(D18, 23, 30), an(D18, 23, 50))
         _istemci, senk = self.senkronlayici()
@@ -215,7 +213,6 @@ class GeceYarisiTesti(SenkronTemeli):
 class EszamanliEsitlemeTesti(SenkronTemeli):
     """T-S4: eşzamanlı `simdi_esitle` çağrıları."""
 
-    @unittest.expectedFailure   # O4: gecikmeli eski istek sunucuda yeni değerin üstüne yazıyor (100 sn)
     def test_eszamanli_esitleme_eski_degeri_son_yazmaz(self):
         takipci = _SahteTakipci()
         _istemci, senk = self.senkronlayici(takipci)
@@ -243,7 +240,6 @@ class EszamanliEsitlemeTesti(SenkronTemeli):
 class DurdurmaSuresiTesti(SenkronTemeli):
     """T-S5: durdur() en kötü durumda ne kadar bekletir (ağ koptuğunda her istek zaman aşımına uğrar)."""
 
-    @unittest.expectedFailure   # Y2: son eşitleme istek başına 10 sn x 2 istek = 20 sn; hedef <= 10 sn
     def test_durdur_toplam_zaman_asimi_sinirli(self):
         kopuk = {"acik": False}
         sureler: list[float] = []
@@ -280,7 +276,6 @@ class DonguDayanikliligiTesti(SenkronTemeli):
         self.assertTrue(takipci.cagri_bekle(2), "Döngü ilk hatadan sonra öldü")
         self.assertTrue(senk._thread.is_alive())
 
-    @unittest.expectedFailure   # T4: _dongu hatayı sessizce yutuyor, günlüğe yazmıyor
     def test_dongu_hatayi_gunluge_yazar(self):
         takipci = _SahteTakipci()
         takipci.hata_firlat = KeyError("beklenmeyen")

@@ -171,6 +171,9 @@ class _SahteSupabase:
                 self.bildirimler[0]["admin_note"] = govde["admin_note"]
                 return _JsonYanit([dict(self.bildirimler[0])])
 
+        if yol.startswith("/rest/v1/competitions") and istek.get_method() == "GET":
+            return _JsonYanit([])
+
         raise AssertionError(f"Beklenmeyen sahte Supabase isteği: {istek.get_method()} {yol}")
 
 
@@ -711,7 +714,6 @@ class YarimKalmisGirisTesti(unittest.TestCase):
         self.kok = Path(self.gecici.name)
         self.oturum_dosyasi = self.kok / "bulut_oturum.json"
 
-    @unittest.expectedFailure   # O3: hata fırlatılıyor AMA oturum dosyası yazılmış ve kullanıcı "girişli" kalıyor
     def test_giris_hata_verirse_girissiz_ya_da_hata_kayitli(self):
         istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_ProfilHatali("user"))
         try:
@@ -728,7 +730,6 @@ class YarimKalmisGirisTesti(unittest.TestCase):
                         f"Tutarsız: hata_atildi={hata_atildi}, giris={durum['giris_yapildi']}, "
                         f"dosya={self.oturum_dosyasi.exists()}, son_hata={durum['son_hata']!r}")
 
-    @unittest.expectedFailure   # O3: API 4xx/5xx dönüyor ama /api/bulut/durum "giris_yapildi: true" diyor
     def test_api_giris_yaniti_ile_durum_tutarli(self):
         depo = Depo(self.kok / "api.db", saat=sabit_saat())
         bulut = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_ProfilHatali("user"))
@@ -773,7 +774,6 @@ class JetonYenilemeKenarTesti(unittest.TestCase):
         self.istekler.clear()
         return istemci
 
-    @unittest.expectedFailure   # Yenileme yanıtında refresh_token yoksa eskisi "" ile eziliyor
     def test_yenileme_yanitinda_refresh_token_yoksa_eskisi_korunur(self):
         self.yenileme_davranisi = lambda istek: _JsonYanit({"access_token": "yeni", "expires_in": 3600})
         istemci = self._giris_yapmis_istemci()
@@ -864,12 +864,46 @@ class AyarVeOturumDosyasiTesti(unittest.TestCase):
         self.oturum_dosyasi.write_text("[1, 2, 3]", encoding="utf-8")   # Geçerli JSON ama sözlük değil
         self.assertFalse(BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi).giris_yapildi_mi())
 
-    @unittest.expectedFailure   # Yazma yarıda hata verirse `.json.yaziliyor` artığı siliniyor mu? Hayır.
     def test_kayit_hatasinda_gecici_dosya_artigi_kalmaz(self):
         self.oturum_dosyasi.mkdir()   # Hedef bir klasör: replace() OSError verir, yazma yarıda kalır
         istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=_SahteSupabase("user"))
         istemci.giris_yap("mert@ornek.com", "dogrusifre")   # Kayıt hatası sessizce yutulur, çökmemeli
         self.assertEqual(list(self.kok.glob("*.yaziliyor")), [])
+
+    def test_proje_adlari_paylas_kapaliyken_ide_klasor_adi_buluta_gitmez(self):
+        # Güvenlik Bulgu 8: varsayılan kapalıyken proje/klasör adları bulut özetinde ve canlı durumda gizlenir.
+        depo = Depo(self.kok / "proje.db", saat=sabit_saat())
+        bugun = takvim_gunu(depo.simdi())
+        bas = depo.gun_araligi(bugun)[0] + 3600
+        gizli_proje = "staj-gizli-musteri"
+        oid = depo.oturum_baslat(
+            Durum(DERS, "Code.exe", "pencere", "", "Code.exe", "gizli.py - staj-gizli-musteri", None, proje=gizli_proje),
+            bas,
+        )
+        depo.oturum_bitisini_guncelle(oid, bas + 1800)
+
+        ozet_gizli = gunluk_ozet_verisi_hazirla(depo, hedef_sn=3600, gun=bugun, proje_paylas=False)
+        self.assertEqual(ozet_gizli["total_seconds"], 1800)
+        self.assertEqual(ozet_gizli["project_breakdown_json"], {})
+
+        aktivite_gizli = canli_aktivite_metni(
+            {"calisiyor": True, "duraklatildi": False, "proje": gizli_proje},
+            paylas_acik=True,
+            proje_paylas=False,
+        )
+        self.assertEqual(aktivite_gizli, "Çalışıyor")
+        self.assertNotIn(gizli_proje, aktivite_gizli)
+
+        # BulutSenkronlayici varsayılan olarak proje_adlari_paylas=False ile eşitler.
+        sahte = _SahteSupabase(baslangic_rolu="user")
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=sahte)
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")
+        ayarlar = {"genel": {"tarama_araligi_sn": 1}, "hedef": {"gunluk_dk": 60}, "bulut": {"canli_durum_paylas": True}}
+        takipci = Takipci(ayarlar, depo, [], KararMotoru(5, 15))
+        senkron = BulutSenkronlayici(istemci, depo, takipci, lambda: ayarlar, saat=depo.simdi)
+        senkron.simdi_esitle()
+        tum_trafik = "\n".join(i["ham"] for i in sahte.istekler)
+        self.assertNotIn(gizli_proje, tum_trafik)
 
 
 if __name__ == "__main__":

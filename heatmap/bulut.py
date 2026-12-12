@@ -143,18 +143,22 @@ def geri_bildirim_baglami_temizle(baglam: dict | None, surum: str = __version__)
     return temiz
 
 
-def canli_aktivite_metni(takipci_durumu: dict, paylas_acik: bool) -> str:
-    """Canlı durum paylaşımı açıksa pencere başlığı İÇERMEYEN kısa durum metni üretir."""
+def canli_aktivite_metni(takipci_durumu: dict, paylas_acik: bool, proje_paylas: bool = True) -> str:
+    """Canlı durum paylaşımı açıksa pencere başlığı İÇERMEYEN kısa durum metni üretir.
+
+    `proje_paylas=False` ise IDE klasör/ders adı gizlenir ve yalnızca genel durum ("Çalışıyor") döner.
+    """
     if not paylas_acik:
         return ""
     if takipci_durumu.get("duraklatildi"):
         return "Duraklatıldı"
     if takipci_durumu.get("calisiyor"):
-        proje = proje_temizle(takipci_durumu.get("proje")) or proje_temizle(
-            takipci_durumu.get("aktif_manuel_proje")
-        )
-        if proje:
-            return f"Çalışıyor · {proje}"[:120]
+        if proje_paylas:
+            proje = proje_temizle(takipci_durumu.get("proje")) or proje_temizle(
+                takipci_durumu.get("aktif_manuel_proje")
+            )
+            if proje:
+                return f"Çalışıyor · {proje}"[:120]
         return "Çalışıyor"
     return "Mola / Boşta"
 
@@ -164,10 +168,12 @@ def gunluk_ozet_verisi_hazirla(
     hedef_sn: int,
     gun: date,
     canli_toplam_sn: int | None = None,
+    proje_paylas: bool = True,
 ) -> dict:
     """`daily_summaries` tablosuna gönderilecek başlıksız ve URL'siz günlük özeti üretir.
 
     `gun` takvim günüdür: hesap, yerel gun_baslangici ayarından bağımsız 00:00-24:00 ile yapılır.
+    `proje_paylas=False` ise IDE klasör/proje adları gönderilmez (`project_breakdown_json` boş kalır).
     """
     depo = takvim_depo(depo)
     bas, bit = depo.gun_araligi(gun)
@@ -176,11 +182,12 @@ def gunluk_ozet_verisi_hazirla(
     toplam_sn = min(86_400, max(0, toplam_sn))
 
     proje_dagilimi: dict[str, int] = {}
-    for satir in depo.proje_dokumu(bas, bit):
-        sure = int(satir.get("sure_sn") or 0)
-        ad = str(satir.get("ad") or "").strip()[:80]
-        if ad and sure > 0:
-            proje_dagilimi[ad] = sure
+    if proje_paylas:
+        for satir in depo.proje_dokumu(bas, bit):
+            sure = int(satir.get("sure_sn") or 0)
+            ad = str(satir.get("ad") or "").strip()[:80]
+            if ad and sure > 0:
+                proje_dagilimi[ad] = sure
 
     seri_bilgi = seri_ozeti(depo, hedef_sn, gun)
     seri_gun = max(0, int(seri_bilgi.get("mevcut_seri", seri_bilgi.get("seri_gun", 0))))
@@ -232,6 +239,7 @@ def gecmis_gunluk_ozetleri_hazirla(
     bugun: date,
     gun_sayisi: int = GECMIS_GUN_SAYISI,
     canli_bugun_sn: int | None = None,
+    proje_paylas: bool = True,
 ) -> list[dict]:
     """Son ~1 yıldaki aktif günlerin başlıksız/URL'siz günlük özetlerini tek seferde hazırlar.
 
@@ -241,7 +249,7 @@ def gecmis_gunluk_ozetleri_hazirla(
     depo = takvim_depo(depo)   # Bulut herkes için takvim gününe göre hesaplar
     ilk_gun, _ = gecmis_aralik(bugun, gun_sayisi)
     gunluk = depo.gunluk_sureler(ilk_gun, bugun)
-    proje_harita = depo.gunluk_proje_sureleri(ilk_gun, bugun)
+    proje_harita = depo.gunluk_proje_sureleri(ilk_gun, bugun) if proje_paylas else {}
 
     seri = 0
     bugun_iso = bugun.isoformat()
@@ -633,16 +641,19 @@ class BulutIstemci:
     def _oturumu_kaydet(self) -> None:
         if self.oturum_dosyasi is None:
             return
+        gecici = self.oturum_dosyasi.with_suffix(".json.yaziliyor")
         try:
             self.oturum_dosyasi.parent.mkdir(parents=True, exist_ok=True)
             kayit = dict(self._oturum)
             if self._profil is not None:
                 kayit["profil"] = self._profil
-            gecici = self.oturum_dosyasi.with_suffix(".json.yaziliyor")
             gecici.write_text(json.dumps(kayit, ensure_ascii=False, indent=2), encoding="utf-8")
             gecici.replace(self.oturum_dosyasi)
         except OSError:
-            pass
+            try:
+                gecici.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def _oturumu_temizle(self) -> None:
         self._oturum = {}
@@ -780,7 +791,16 @@ class BulutIstemci:
     def _oturum_yanitini_uygula(self, yanit: dict) -> None:
         kullanici = yanit.get("user") if isinstance(yanit.get("user"), dict) else {}
         erisim = str(yanit.get("access_token") or "")
-        yenileme = str(yanit.get("refresh_token") or "")
+        eski_uid = str(self._oturum.get("user_id") or "")
+        yeni_uid = str(kullanici.get("id") or eski_uid)
+        gelen_yenileme = str(yanit.get("refresh_token") or "")
+        if gelen_yenileme:
+            yenileme = gelen_yenileme
+        elif not eski_uid or yeni_uid == eski_uid:
+            # Yenileme yanıtında refresh_token dönmezse mevcut jetonu koru.
+            yenileme = str(self._oturum.get("refresh_token") or "")
+        else:
+            yenileme = ""
         gecerlilik_sn = int(yanit.get("expires_in") or 3600)
         bitis = yanit.get("expires_at")
         bitis_epoch = float(bitis) if isinstance(bitis, (int, float)) else (self._saat() + gecerlilik_sn)
@@ -790,7 +810,7 @@ class BulutIstemci:
             "access_token": erisim,
             "refresh_token": yenileme,
             "expires_at": bitis_epoch,
-            "user_id": str(kullanici.get("id") or self._oturum.get("user_id") or ""),
+            "user_id": yeni_uid,
             "email": str(kullanici.get("email") or self._oturum.get("email") or ""),
         }
         self._oturumu_kaydet()
@@ -929,6 +949,8 @@ class BulutIstemci:
             return self._profil_getir_veya_olustur(kullanici_adi, gorunen_ad)
         except BulutHatasi as hata:
             with self._kilit:
+                # Giriş/kayıt sonrası profil hazırlanamazsa yarım kalmış oturumu temizle (O3).
+                self._oturumu_temizle()
                 self._son_hata = str(hata)
             raise
 
@@ -1037,6 +1059,28 @@ class BulutIstemci:
     # ------------------------------------------------------------------
     #  Günlük Özet ve Canlı Durum Eşitleme
     # ------------------------------------------------------------------
+    def gunluk_ozet_satiri_gonder(self, ozet: dict, simdi: float | None = None) -> None:
+        """Yalnızca `daily_summaries` tablosuna tek bir günün özet satırını yazar (profili güncellemez)."""
+        if not self.giris_yapildi_mi():
+            return
+        uid = self.kullanici_id()
+        an = simdi if simdi is not None else self._saat()
+        utc_iso = datetime.fromtimestamp(an, tz=timezone.utc).isoformat(timespec="seconds")
+        kayit = {
+            "user_id": uid,
+            "day": str(ozet["day"]),
+            "total_seconds": min(86_400, max(0, int(ozet.get("total_seconds") or 0))),
+            "project_breakdown_json": dict(ozet.get("project_breakdown_json") or {}),
+            "streak_days": max(0, int(ozet.get("streak_days") or 0)),
+            "updated_at": utc_iso,
+        }
+        self._yetkili_istek(
+            "POST",
+            "/rest/v1/daily_summaries?on_conflict=user_id,day",
+            govde=kayit,
+            ek_basliklar={"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+
     def gunluk_ozet_esitle(
         self,
         ozet: dict,
@@ -1873,8 +1917,14 @@ class BulutSenkronlayici:
         self._oturum_tetiklendi = False
         self._aktif_yaris_var = False
         self._gecmis_aktarilan_kullanici = ""
+        self._son_esitlenen_gun: date | None = None
+        self._son_esitlenen_kullanici = ""
         self._son_deneme_mono = 0.0
         self._kilit = threading.Lock()
+        self._esitleme_kilidi = threading.Lock()
+        self._tekrar_esitle = False
+        self._tekrar_tam_gecmis = False
+        self._tekrar_canli_temizle = False
         self._thread: threading.Thread | None = None
 
     def aktif_yaris_bildir(self, var_mi: bool = True) -> None:
@@ -1909,8 +1959,44 @@ class BulutSenkronlayici:
         if not self.istemci.giris_yapildi_mi():
             return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
 
+        if not self._esitleme_kilidi.acquire(blocking=False):
+            # Eşitleme zaten sürüyorsa çakışan ikinci bir ağ isteği atma; süren eşitleme
+            # bittiğinde taze değerle bir geçiş daha yapılmasını işaretle (O4).
+            with self._kilit:
+                self._tekrar_esitle = True
+                self._tekrar_tam_gecmis = self._tekrar_tam_gecmis or tam_gecmis
+                self._tekrar_canli_temizle = self._tekrar_canli_temizle or canli_durum_temizle
+            return {"tamam": True, "kuyruga_alindi": True}
+
+        try:
+            sonuc = self._simdi_esitle_tek(
+                canli_durum_temizle=canli_durum_temizle,
+                tam_gecmis=tam_gecmis,
+            )
+            while True:
+                with self._kilit:
+                    if not self._tekrar_esitle:
+                        break
+                    self._tekrar_esitle = False
+                    sonraki_gecmis = self._tekrar_tam_gecmis
+                    sonraki_temizle = self._tekrar_canli_temizle
+                    self._tekrar_tam_gecmis = False
+                    self._tekrar_canli_temizle = False
+                sonuc = self._simdi_esitle_tek(
+                    canli_durum_temizle=sonraki_temizle,
+                    tam_gecmis=sonraki_gecmis,
+                )
+            return sonuc
+        finally:
+            self._esitleme_kilidi.release()
+
+    def _simdi_esitle_tek(self, canli_durum_temizle: bool = False, tam_gecmis: bool = False) -> dict:
+        if not self.istemci.giris_yapildi_mi():
+            return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
+
         ayarlar = self._ayarlar_al() or {}
         hedef_sn = int(ayarlar.get("hedef", {}).get("gunluk_dk", 0) * 60)
+        proje_paylas = bool(ayarlar.get("bulut", {}).get("proje_adlari_paylas", False))
         takip_durum = self.takipci.durum()
         simdi_epoch = self._saat()
         bugun = takvim_gunu(simdi_epoch)   # Bulutun ortak günü: takvim gece yarısı
@@ -1919,8 +2005,10 @@ class BulutSenkronlayici:
 
         with self._kilit:
             ilk_kez = bool(uid and self._gecmis_aktarilan_kullanici != uid)
+            onceki_gun = self._son_esitlenen_gun if self._son_esitlenen_kullanici == uid else None
 
         # İlk girişte veya elle senkronda son 1 yılın aktif günlerini tek seferde buluta aktar
+        gecmis_gonderildi = False
         if (tam_gecmis or ilk_kez) and not canli_durum_temizle:
             try:
                 aralik = gecmis_aralik(bugun)
@@ -1929,6 +2017,7 @@ class BulutSenkronlayici:
                     hedef_sn=hedef_sn,
                     bugun=bugun,
                     canli_bugun_sn=canli_bugun,
+                    proje_paylas=proje_paylas,
                 )
                 # Yalnızca yerelde gerçekten oturum kaydı bulunan günler sıfırlanabilir;
                 # boş veya yeni yerel veritabanı buluttaki eski günleri 0'a çekmez.
@@ -1940,6 +2029,26 @@ class BulutSenkronlayici:
                 )
                 with self._kilit:
                     self._gecmis_aktarilan_kullanici = uid
+                gecmis_gonderildi = True
+            except BulutHatasi:
+                pass
+
+        # Gece yarısı devri (O1): önceki günün son dakikaları ve gece yarısını geçen oturumun
+        # dünkü payı yeni günün ilk eşitlemesinde son hâliyle buluta yazılır.
+        if (
+            not gecmis_gonderildi
+            and not canli_durum_temizle
+            and onceki_gun is not None
+            and onceki_gun < bugun
+        ):
+            try:
+                onceki_ozet = gunluk_ozet_verisi_hazirla(
+                    depo=self.depo,
+                    hedef_sn=hedef_sn,
+                    gun=onceki_gun,
+                    proje_paylas=proje_paylas,
+                )
+                self.istemci.gunluk_ozet_satiri_gonder(onceki_ozet, simdi=simdi_epoch)
             except BulutHatasi:
                 pass
 
@@ -1948,16 +2057,26 @@ class BulutSenkronlayici:
             hedef_sn=hedef_sn,
             gun=bugun,
             canli_toplam_sn=canli_bugun,
+            proje_paylas=proje_paylas,
         )
         paylas = self._canli_paylas_tercihi()
-        aktivite = "" if canli_durum_temizle else canli_aktivite_metni(takip_durum, paylas_acik=paylas)
+        aktivite = "" if canli_durum_temizle else canli_aktivite_metni(
+            takip_durum,
+            paylas_acik=paylas,
+            proje_paylas=proje_paylas,
+        )
 
         with self._kilit:
             self._son_deneme_mono = time.monotonic()
-        sonuc = self.istemci.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite)
+        sonuc = self.istemci.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite, simdi=simdi_epoch)
+        if sonuc.get("tamam"):
+            with self._kilit:
+                self._son_esitlenen_gun = bugun
+                self._son_esitlenen_kullanici = uid
 
-        # Aktif odak yarışları varsa skorları güncelle ve 75 sn'lik hızlı kipi ayarla
-        if hasattr(self.takipci, "aralik_ders_ozeti"):
+        # Aktif odak yarışları varsa skorları güncelle ve 75 sn'lik hızlı kipi ayarla.
+        # Kapanışta veya günlük özet gönderilemediyse ek ağ isteği atılmaz (durdur <= 10 sn).
+        if not canli_durum_temizle and sonuc.get("tamam") and hasattr(self.takipci, "aralik_ders_ozeti"):
             try:
                 simdi_epoch = self._saat()
                 yaris_veri = self.istemci.yarislari_listele_ve_guncelle(
@@ -1997,8 +2116,9 @@ class BulutSenkronlayici:
             try:
                 self.simdi_esitle()
             except Exception:
-                # Bulut hatası arka plan döngüsünü veya yerel çalışmayı asla kırmamalı.
-                pass
+                # Bulut hatası arka plan döngüsünü veya yerel çalışmayı asla kırmamalı;
+                # ancak beklenmeyen hatalar sessizce kaybolmasın diye günlüğe yazılır.
+                _gunluk.exception("Arka plan bulut eşitleme döngüsünde beklenmeyen hata")
 
     def baslat(self) -> None:
         if self._thread is not None and self._thread.is_alive():
