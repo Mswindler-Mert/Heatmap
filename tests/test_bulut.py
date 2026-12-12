@@ -480,7 +480,7 @@ class BulutVeGizlilikTesti(unittest.TestCase):
             "competition_participants",
         ):
             self.assertIn(f"REVOKE ALL ON TABLE public.{tablo} FROM anon;", sema)
-            self.assertRegex(sema, rf"GRANT SELECT, INSERT, UPDATE(?:, DELETE)? ON TABLE public\.{tablo} TO authenticated;")
+            self.assertRegex(sema, rf"GRANT SELECT, INSERT(?:, UPDATE)?(?:, DELETE)? ON TABLE public\.{tablo} TO authenticated;")
         for fonk in (
             "arkadas_kodu_uret(text)",
             "kullanici_rolu()",
@@ -497,6 +497,85 @@ class BulutVeGizlilikTesti(unittest.TestCase):
             self.assertIn(f"GRANT EXECUTE ON FUNCTION public.{fonk} TO authenticated;", sema)
         self.assertIn("creator_id = auth.uid()", sema.split("CREATE POLICY competitions_okuma", 1)[1].split(";", 1)[0])
         self.assertIn("NOTIFY pgrst, 'reload schema';", sema)
+
+    def test_supabase_schema_sosyal_guvenlik_sikilastirmalari(self):
+        """Arkadaşlık, yarış katılımcısı, günlük özet ve profil okuma kuralları (statik şema denetimi).
+
+        Not: SQL burada çalıştırılmaz; canlı veritabanı doğrulaması SQL Editor sorgularıyla yapılır.
+        """
+        sema = (Path(__file__).resolve().parent.parent / "supabase" / "schema.sql").read_text(encoding="utf-8")
+        # Yorum satırlarını at: aşağıdaki "içermemeli" kontrolleri açıklamalara takılmasın
+        kod = "\n".join(s.split("--", 1)[0] for s in sema.splitlines())
+
+        def ifade(baslangic: str) -> str:
+            self.assertIn(baslangic, kod)
+            return kod.split(baslangic, 1)[1].split(";", 1)[0]
+
+        # Bulgu 1: friendships yalnızca `status` sütununda güncellenebilir, taraflar değişemez
+        self.assertNotRegex(kod, r"GRANT [A-Z, ]*\bUPDATE\b[A-Z, ]* ON TABLE public\.friendships")
+        self.assertIn("REVOKE UPDATE ON TABLE public.friendships FROM authenticated;", kod)
+        self.assertIn("GRANT UPDATE (status) ON TABLE public.friendships TO authenticated;", kod)
+        guncelleme = ifade("CREATE POLICY friendships_guncelleme")
+        self.assertIn("addressee_id = auth.uid() AND status = 'pending'", guncelleme)
+        self.assertIn("addressee_id = auth.uid() AND status IN ('accepted', 'blocked')", guncelleme)
+        self.assertIn("BEFORE UPDATE ON public.friendships", ifade("CREATE TRIGGER trg_friendships_taraf_koru"))
+        taraf_koru = kod.split("FUNCTION public.arkadaslik_taraflarini_koru()", 1)[1].split("$$;", 1)[0]
+        self.assertIn("NEW.requester_id IS DISTINCT FROM OLD.requester_id", taraf_koru)
+        self.assertIn("NEW.addressee_id IS DISTINCT FROM OLD.addressee_id", taraf_koru)
+
+        # Bulgu 2: katılımcı satırında sütun yetkisi + kimlik koruması + skor üst sınırı + kurucu INSERT
+        self.assertNotRegex(kod, r"GRANT [A-Z, ]*\bUPDATE\b[A-Z, ]* ON TABLE public\.competition_participants")
+        self.assertIn("REVOKE UPDATE ON TABLE public.competition_participants FROM authenticated;", kod)
+        self.assertRegex(
+            kod,
+            r"GRANT UPDATE \(competition_id, user_id, focused_seconds, session_count\)\s+"
+            r"ON TABLE public\.competition_participants TO authenticated;",
+        )
+        self.assertIn("public.yaris_kurucusu_mu(competition_id)", ifade("CREATE POLICY competition_participants_katilma"))
+        self.assertIn(
+            "BEFORE INSERT OR UPDATE ON public.competition_participants",
+            ifade("CREATE TRIGGER trg_competition_participants_koru"),
+        )
+        katilimci_koru = kod.split("FUNCTION public.yaris_katilimcisini_koru()", 1)[1].split("$$;", 1)[0]
+        self.assertIn("NEW.competition_id IS DISTINCT FROM OLD.competition_id", katilimci_koru)
+        self.assertIn("NEW.focused_seconds := yaris_sure_sn", katilimci_koru)
+
+        # Bulgu 3: ortak yarış günlük özet izni vermez; profil izni yalnızca süren yarışlar için
+        self.assertNotIn("ortak_yaris", ifade("CREATE POLICY daily_summaries_okuma"))
+        ortak = kod.split("FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)", 1)[1].split("$$;", 1)[0]
+        self.assertIn("c.status = 'active'", ortak)
+        self.assertIn("c.ends_at > now()", ortak)
+
+        # Bulgu 4: bekleyen istek profil satırını açmaz; paylaşım kapalıyken son görülme tutulmaz
+        profil_okuma = ifade("CREATE POLICY profiles_okuma")
+        self.assertNotIn("arkadas_baglantisi_var_mi", profil_okuma)
+        self.assertIn("public.arkadas_mi(id)", profil_okuma)
+        profil_koru = kod.split("FUNCTION public.profil_guncelleme_koru()", 1)[1].split("$$;", 1)[0]
+        self.assertIn("IF NEW.share_live_status IS NOT TRUE THEN", profil_koru)
+        self.assertIn("NEW.last_seen_at := NULL;", profil_koru)
+        bekleyen = kod.split("FUNCTION public.bekleyen_istek_profilleri()", 1)[1].split("$$;", 1)[0]
+        self.assertIn("RETURNS TABLE (id uuid, username text, display_name text)", bekleyen)
+        self.assertNotIn("last_seen_at", bekleyen)
+        self.assertNotIn("friend_code", bekleyen)
+        adlar = kod.split("FUNCTION public.yaris_katilimci_adlari(yaris_idler uuid[])", 1)[1].split("$$;", 1)[0]
+        self.assertIn("public.yaris_uyesi_mi(cp.competition_id)", adlar)
+        self.assertNotIn("friend_code", adlar)
+
+        # Yeni fonksiyonlar yalnızca authenticated'a açık
+        for fonk in ("yaris_kurucusu_mu(uuid)", "yaris_katilimci_adlari(uuid[])", "bekleyen_istek_profilleri()"):
+            self.assertIn(f"GRANT EXECUTE ON FUNCTION public.{fonk} TO authenticated;", kod)
+            self.assertIn(f"REVOKE EXECUTE ON FUNCTION public.{fonk} FROM PUBLIC, anon;", kod)
+
+    def test_supabase_schema_tekrar_calistirilabilir(self):
+        """Her politika/tetikleyici önce DROP ... IF EXISTS ile kaldırılır; tablolar IF NOT EXISTS ile kurulur."""
+        sema = (Path(__file__).resolve().parent.parent / "supabase" / "schema.sql").read_text(encoding="utf-8")
+        for ad, tablo in re.findall(r"CREATE POLICY (\w+) ON (public\.\w+)", sema):
+            self.assertIn(f"DROP POLICY IF EXISTS {ad} ON {tablo};", sema)
+        for ad, tablo in re.findall(r"CREATE TRIGGER (\w+)\s+(?:BEFORE|AFTER)[A-Z ]+? ON ([\w.]+)", sema):
+            self.assertIn(f"DROP TRIGGER IF EXISTS {ad} ON {tablo};", sema)
+        self.assertNotRegex(sema, r"CREATE FUNCTION(?! OR REPLACE)")
+        self.assertNotRegex(sema, r"CREATE TABLE (?!IF NOT EXISTS)")
+        self.assertNotRegex(sema, r"CREATE (?:UNIQUE )?INDEX (?!IF NOT EXISTS)")
 
 
 class BulutVeGuncelleyiciApiTesti(unittest.TestCase):

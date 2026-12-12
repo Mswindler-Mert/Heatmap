@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
+import urllib.error
 import urllib.parse
 
 from fastapi.testclient import TestClient
@@ -125,6 +126,22 @@ class _SahteSosyalSupabase:
         self.gunluk_ozetler: dict[tuple[str, str], dict] = {}
         self.yarislar: dict[str, dict] = {}
         self.katilimcilar: dict[tuple[str, str], dict] = {}
+        # Gelen her isteğin (yöntem, yol+sorgu, gövde) kaydı: testler neyin gönderildiğine bakar
+        self.istekler: list[tuple[str, str, object]] = []
+        self.yaris_adlari_rpc_hata_versin = False
+
+    def profil_okunabilir_mi(self, uid: str) -> bool:
+        """Yeni RLS kuralını taklit eder: profilin tamamını yalnızca ben ve KABUL EDİLMİŞ arkadaşlarım okur."""
+        if uid == BEN_ID:
+            return True
+        return any(
+            f["status"] == "accepted" and {f["requester_id"], f["addressee_id"]} == {BEN_ID, uid}
+            for f in self.arkadasliklar
+        )
+
+    def gonderilen(self, yontem: str, yol_parcasi: str) -> list[tuple[str, object]]:
+        """Belirtilen yönteme ve yol parçasına uyan isteklerin (yol+sorgu, gövde) listesi."""
+        return [(y, g) for (m, y, g) in self.istekler if m == yontem and yol_parcasi in y]
 
     def ozet_ekle(self, uid: str, gun: date, sure_sn: int, seri: int = 1):
         self.gunluk_ozetler[(uid, gun.isoformat())] = {
@@ -143,6 +160,7 @@ class _SahteSosyalSupabase:
         yol = ayrisim.path
         sorgu = urllib.parse.parse_qs(ayrisim.query)
         govde = json.loads(istek.data.decode("utf-8")) if istek.data else None
+        self.istekler.append((yontem, urllib.parse.unquote(yol_ve_sorgu), govde))
 
         if yol == "/auth/v1/token":
             return _JsonYanit({
@@ -161,7 +179,10 @@ class _SahteSosyalSupabase:
                     return _JsonYanit([dict(p)] if p else [])
                 if id_filtre.startswith("in.(") and id_filtre.endswith(")"):
                     idler = id_filtre[4:-1].split(",")
-                    return _JsonYanit([dict(self.profiller[i]) for i in idler if i in self.profiller])
+                    return _JsonYanit([
+                        dict(self.profiller[i]) for i in idler
+                        if i in self.profiller and self.profil_okunabilir_mi(i)
+                    ])
                 return _JsonYanit(list(self.profiller.values()))
             if yontem == "PATCH":
                 for k in ("display_name", "share_live_status", "current_activity", "last_seen_at"):
@@ -265,22 +286,40 @@ class _SahteSosyalSupabase:
                 self.yarislar[YARIS_ID] = yeni
                 return _JsonYanit([dict(yeni)])
             if yontem == "GET":
+                # İstemci artık katılımcı profillerini sorguya gömmüyor; gömerse test yakalasın
+                if "profiles(" in sorgu.get("select", [""])[0]:
+                    raise AssertionError("Yarış sorgusu profilleri gömmemeli (adlar RPC'den gelir)")
                 sonuc = []
                 for yid, y in self.yarislar.items():
-                    kat_listesi = []
-                    for (cid, uid), kat in self.katilimcilar.items():
-                        if cid == yid:
-                            p = self.profiller.get(uid, {})
-                            kat_listesi.append({
-                                **kat,
-                                "profiles": {
-                                    "username": p.get("username", ""),
-                                    "display_name": p.get("display_name", ""),
-                                    "friend_code": p.get("friend_code", ""),
-                                },
-                            })
+                    kat_listesi = [dict(kat) for (cid, _uid), kat in self.katilimcilar.items() if cid == yid]
                     sonuc.append({**y, "competition_participants": kat_listesi})
                 return _JsonYanit(sonuc)
+
+        if yol == "/rest/v1/rpc/yaris_katilimci_adlari":
+            if self.yaris_adlari_rpc_hata_versin:
+                raise urllib.error.HTTPError(istek.full_url, 404, "Not Found", {}, io.BytesIO(b"{}"))
+            istenen = set(govde["yaris_idler"])
+            return _JsonYanit([
+                {
+                    "competition_id": cid,
+                    "user_id": uid,
+                    "username": self.profiller[uid]["username"],
+                    "display_name": self.profiller[uid]["display_name"],
+                }
+                for (cid, uid) in self.katilimcilar
+                if cid in istenen and uid in self.profiller
+            ])
+
+        if yol == "/rest/v1/rpc/bekleyen_istek_profilleri":
+            sonuc = []
+            for f in self.arkadasliklar:
+                if f["status"] != "pending" or BEN_ID not in (f["requester_id"], f["addressee_id"]):
+                    continue
+                diger = f["addressee_id"] if f["requester_id"] == BEN_ID else f["requester_id"]
+                p = self.profiller[diger]
+                # Gerçek RPC gibi YALNIZCA ad alanları döner
+                sonuc.append({"id": diger, "username": p["username"], "display_name": p["display_name"]})
+            return _JsonYanit(sonuc)
 
         if yol == "/rest/v1/competition_participants":
             if yontem == "POST":
@@ -454,6 +493,12 @@ class SosyalVeYarisTesti(unittest.TestCase):
         self.assertEqual(liste["arkadaslar"][0]["bugun_sn"], 9000)
         self.assertEqual(len(liste["gelen_istekler"]), 1)
         self.assertEqual(liste["gelen_istekler"][0]["username"], "zeynep")
+        self.assertEqual(liste["gelen_istekler"][0]["display_name"], "Zeynep")
+        # Bekleyen istekteki kişinin profil satırı istenmez; adı yalnızca ad döndüren RPC'den gelir
+        self.assertEqual(liste["gelen_istekler"][0]["friend_code"], "")
+        for yol, _ in self.sahte.gonderilen("GET", "/rest/v1/profiles?"):
+            self.assertNotIn(ZEYNEP_ID, yol)
+        self.assertEqual(len(self.sahte.gonderilen("POST", "/rest/v1/rpc/bekleyen_istek_profilleri")), 1)
 
         # Gelen isteği (Zeynep) kabul et -> Zeynep'in share_live_status=False olduğu için durumu gizli görünmeli
         self.bulut.arkadas_istegi_yanitla(ISTEK_GELEN_ID, kabul=True)
@@ -480,6 +525,57 @@ class SosyalVeYarisTesti(unittest.TestCase):
         self.assertTrue(istek_sonuc["tamam"])
         liste3 = self.bulut.arkadas_listesi_getir(simdi=self.simdi, bugun=self.bugun)
         self.assertEqual(len(liste3["giden_istekler"]), 1)
+        self.assertEqual(liste3["giden_istekler"][0]["display_name"], "Yabancı")
+
+    def test_istek_kabulu_yalnizca_durum_alanini_gonderir(self):
+        self.bulut.arkadas_istegi_yanitla(ISTEK_GELEN_ID, kabul=True)
+        patchler = self.sahte.gonderilen("PATCH", "/rest/v1/friendships?")
+        self.assertEqual(len(patchler), 1)
+        # Sütun yetkisi yalnızca `status` için; istemci başka alan göndermemeli
+        self.assertEqual(patchler[0][1], {"status": "accepted"})
+        self.assertIn(f"addressee_id=eq.{BEN_ID}", patchler[0][0])
+
+    def test_bekleyen_istek_adlari_rpc_hata_verirse_liste_yine_gelir(self):
+        asil = self.sahte.__call__
+
+        def hatali(istek, timeout=10):
+            if "/rpc/bekleyen_istek_profilleri" in istek.full_url:
+                raise urllib.error.HTTPError(istek.full_url, 404, "Not Found", {}, io.BytesIO(b"{}"))
+            return asil(istek, timeout)
+
+        self.bulut._http_acici = hatali
+        liste = self.bulut.arkadas_listesi_getir(simdi=self.simdi, bugun=self.bugun)
+        self.assertEqual(len(liste["gelen_istekler"]), 1)
+        self.assertEqual(liste["gelen_istekler"][0]["display_name"], "Kullanıcı")
+        self.assertEqual(liste["arkadaslar"][0]["username"], "ali")
+
+    def test_canli_paylasim_kapaliyken_son_gorulme_gonderilmez(self):
+        ozet = {"day": self.bugun.isoformat(), "total_seconds": 600, "project_breakdown_json": {}, "streak_days": 1}
+
+        # Paylaşım açık (sahte profilde share_live_status=True): son görülme gönderilir
+        self.bulut.gunluk_ozet_esitle(ozet, canli_aktivite="Çalışıyor", simdi=self.simdi)
+        son = self.sahte.gonderilen("PATCH", "/rest/v1/profiles?")[-1][1]
+        self.assertIn("last_seen_at", son)
+
+        # Paylaşım kapatılınca: ne profil güncellemesinde ne de sonraki eşitlemelerde son görülme gider
+        self.bulut.profil_guncelle(canli_durum_paylas=False)
+        self.bulut.gunluk_ozet_esitle(ozet, canli_aktivite="", simdi=self.simdi)
+        son = self.sahte.gonderilen("PATCH", "/rest/v1/profiles?")[-1][1]
+        self.assertNotIn("last_seen_at", son)
+        self.assertEqual(son["current_activity"], "")
+
+        # Tercih çağrıda açıkça kapalı verilirse de gönderilmez
+        self.bulut.gunluk_ozet_esitle(ozet, paylas_acik=False, simdi=self.simdi)
+        son = self.sahte.gonderilen("PATCH", "/rest/v1/profiles?")[-1][1]
+        self.assertNotIn("last_seen_at", son)
+        self.assertIs(son["share_live_status"], False)
+
+        # Profil bilinmiyorsa (ilk eşitleme) paylaşım kapalı sayılır
+        self.bulut._profil = None
+        self.sahte.profiller[BEN_ID]["share_live_status"] = False
+        self.bulut.gunluk_ozet_esitle(ozet, simdi=self.simdi)
+        son = self.sahte.gonderilen("PATCH", "/rest/v1/profiles?")[-1][1]
+        self.assertNotIn("last_seen_at", son)
 
     def test_sureli_odak_yarisi_kur_canli_skor_ve_sonuc_karti(self):
         # 4 yarış süresi seçeneğinin tamamı geçerli aralık üretmeli
@@ -523,6 +619,13 @@ class SosyalVeYarisTesti(unittest.TestCase):
             self.assertEqual(senkron._aralik_sn(), YARIS_AKTIF_SENKRON_SN)
             # Sabah oturumu bu 1 saatlik yarışa dahil edilmemiş olmalı (0 sn)
             self.assertEqual(kur_veri["aktif_yarislar"][0]["katilimcilar"][0]["focused_seconds"], 0)
+            # Kurucu kendini düz INSERT ile ekler (upsert kimlik sütunlarında UPDATE yetkisi isterdi)
+            kurucu_ekleme = self.sahte.gonderilen("POST", "/rest/v1/competition_participants")
+            self.assertEqual(len(kurucu_ekleme), 1)
+            self.assertNotIn("on_conflict", kurucu_ekleme[0][0])
+            # Katılımcı adları ad döndüren RPC'den gelir
+            self.assertEqual(kur_veri["aktif_yarislar"][0]["katilimcilar"][0]["display_name"], "Mert")
+            self.assertTrue(self.sahte.gonderilen("POST", "/rest/v1/rpc/yaris_katilimci_adlari"))
 
             # Ali de yarışa katılsın ve 25 dakika (1500 sn) odaklanmış olsun
             self.sahte.katilimcilar[(YARIS_ID, ALI_ID)] = {
@@ -565,8 +668,24 @@ class SosyalVeYarisTesti(unittest.TestCase):
             self.assertEqual(sonuc_karti["kazanan_username"], "mert")
             self.assertEqual(sonuc_karti["kazanan_odak_sn"], 2400)
             self.assertEqual(sonuc_karti["toplam_odak_sn"], 3900)
+            # Skor güncellemesi yalnızca iki skor alanını gönderir
+            for _yol, govde in self.sahte.gonderilen("PATCH", "/rest/v1/competition_participants?"):
+                self.assertEqual(set(govde), {"focused_seconds", "session_count"})
         finally:
             istemci.close()
+
+    def test_yaris_adlari_rpc_hata_verirse_siralama_yine_gelir(self):
+        self.bulut.yaris_kur("Hızlı Düello", "1h", simdi=self.simdi)
+        self.sahte.katilimcilar[(YARIS_ID, ALI_ID)] = {
+            "competition_id": YARIS_ID, "user_id": ALI_ID, "focused_seconds": 900, "session_count": 1,
+            "joined_at": "2026-12-07T20:01:00Z", "updated_at": "2026-12-07T20:15:00Z",
+        }
+        self.sahte.yaris_adlari_rpc_hata_versin = True
+        veri = self.bulut.yarislari_listele_ve_guncelle(simdi=self.simdi + 60)
+        katilimcilar = veri["aktif_yarislar"][0]["katilimcilar"]
+        self.assertEqual([k["focused_seconds"] for k in katilimcilar], [900, 0])
+        self.assertEqual({k["display_name"] for k in katilimcilar}, {"Kullanıcı"})
+        self.assertTrue(katilimcilar[1]["ben_mi"])
 
     def test_sosyal_arayuz_kimlikleri_ve_guvenlik(self):
         statik = Path(__file__).resolve().parent.parent / "heatmap" / "web" / "static"

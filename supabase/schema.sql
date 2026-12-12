@@ -250,7 +250,10 @@ AS $$
     );
 $$;
 
--- Bekleyen veya kabul edilmiş arkadaşlık kaydı var mı? (İstek listesinde isim görebilmek için)
+-- Bekleyen veya kabul edilmiş arkadaşlık kaydı var mı?
+-- NOT: Artık hiçbir politika kullanmıyor (bekleyen istek sahibi profilin tamamını görmesin diye
+-- profiles_okuma yalnızca arkadas_mi() kullanır; adlar bekleyen_istek_profilleri() RPC'sinden gelir).
+-- Eski kurulumlarda başka bir yerden çağrılıyorsa kırılmasın diye silinmedi.
 CREATE OR REPLACE FUNCTION public.arkadas_baglantisi_var_mi(hedef_kullanici uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -269,7 +272,9 @@ AS $$
     );
 $$;
 
--- İki kullanıcı aynı yarışta katılımcı mı?
+-- İki kullanıcı ŞU AN SÜREN (aktif ve bitiş zamanı gelmemiş) bir yarışta birlikte mi?
+-- Yalnızca profil okumada kullanılır (yarış ekranındaki adlar/skorlar için). Bitmiş bir yarış
+-- kalıcı okuma izni vermez; günlük özetlere (daily_summaries) yarış üzerinden hiç erişilemez.
 CREATE OR REPLACE FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -282,8 +287,27 @@ AS $$
         FROM public.competition_participants cp1
         JOIN public.competition_participants cp2
           ON cp1.competition_id = cp2.competition_id
+        JOIN public.competitions c
+          ON c.id = cp1.competition_id
         WHERE cp1.user_id = auth.uid()
           AND cp2.user_id = hedef_kullanici
+          AND c.status = 'active'
+          AND c.ends_at > now()
+    );
+$$;
+
+-- Kullanıcı bu yarışın kurucusu mu? (Katılımcı tablosuna doğrudan INSERT yalnızca kurucuya açık;
+-- diğer herkes davet koduyla yarisa_katil() RPC'si üzerinden katılır.)
+CREATE OR REPLACE FUNCTION public.yaris_kurucusu_mu(hedef_yaris uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.competitions c
+        WHERE c.id = hedef_yaris AND c.creator_id = auth.uid()
     );
 $$;
 
@@ -318,6 +342,12 @@ BEGIN
         NEW.friend_code := OLD.friend_code;
         NEW.created_at := OLD.created_at;
     END IF;
+    -- Canlı durum paylaşımı kapalıysa "son görülme" zamanı ve etkinlik metni bulutta TUTULMAZ.
+    -- İstemci bu durumda zaten göndermiyor; bu satır eski sürüm istemcilere karşı sunucu güvencesi.
+    IF NEW.share_live_status IS NOT TRUE THEN
+        NEW.last_seen_at := NULL;
+        NEW.current_activity := '';
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -327,6 +357,79 @@ CREATE TRIGGER trg_profiles_koru
     BEFORE UPDATE ON public.profiles
     FOR EACH ROW
     EXECUTE FUNCTION public.profil_guncelleme_koru();
+
+-- Tek seferlik temizlik (tekrar çalıştırmak zararsız): paylaşımı kapalı profillerde daha önce
+-- yazılmış "son görülme" ve etkinlik bilgisini sil.
+UPDATE public.profiles
+SET last_seen_at = NULL,
+    current_activity = ''
+WHERE share_live_status IS NOT TRUE
+  AND (last_seen_at IS NOT NULL OR current_activity <> '');
+
+-- Arkadaşlık kaydının tarafları (requester_id / addressee_id) oluşturulduktan sonra DEĞİŞTİRİLEMEZ.
+-- Sütun yetkisi zaten yalnızca `status` için verilir; bu tetikleyici her rol için ek güvencedir.
+CREATE OR REPLACE FUNCTION public.arkadaslik_taraflarini_koru()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+    IF NEW.requester_id IS DISTINCT FROM OLD.requester_id
+       OR NEW.addressee_id IS DISTINCT FROM OLD.addressee_id THEN
+        RAISE EXCEPTION 'Arkadaşlık kaydının tarafları değiştirilemez.'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_friendships_taraf_koru ON public.friendships;
+CREATE TRIGGER trg_friendships_taraf_koru
+    BEFORE UPDATE ON public.friendships
+    FOR EACH ROW
+    EXECUTE FUNCTION public.arkadaslik_taraflarini_koru();
+
+-- Yarış katılımcısı satırı koruması:
+--   * competition_id / user_id güncellemeyle değiştirilemez (satır başka yarışa "taşınamaz").
+--     Eski istemcilerin upsert isteği bu sütunları aynı değerle yazdığı için sütun yetkisi var;
+--     asıl engel bu tetikleyicidir.
+--   * focused_seconds yarışın toplam süresini aşamaz: aşarsa süreye kırpılır (reddedilmez, böylece
+--     saat kayması gibi sınır durumlarında meşru skor güncellemesi kaybolmaz). Süreyi istemci
+--     ölçtüğü için tam hile koruması mümkün değil; bu yalnızca makul bir üst sınır.
+CREATE OR REPLACE FUNCTION public.yaris_katilimcisini_koru()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    yaris_sure_sn integer;
+BEGIN
+    IF TG_OP = 'UPDATE' AND (
+        NEW.competition_id IS DISTINCT FROM OLD.competition_id
+        OR NEW.user_id IS DISTINCT FROM OLD.user_id
+    ) THEN
+        RAISE EXCEPTION 'Yarış katılımcısı kaydının yarışı veya kullanıcısı değiştirilemez.'
+            USING ERRCODE = '42501';
+    END IF;
+
+    SELECT GREATEST(0, ceil(EXTRACT(EPOCH FROM (c.ends_at - c.starts_at))))::integer
+    INTO yaris_sure_sn
+    FROM public.competitions c
+    WHERE c.id = NEW.competition_id;
+
+    IF yaris_sure_sn IS NOT NULL AND NEW.focused_seconds > yaris_sure_sn THEN
+        NEW.focused_seconds := yaris_sure_sn;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_competition_participants_koru ON public.competition_participants;
+CREATE TRIGGER trg_competition_participants_koru
+    BEFORE INSERT OR UPDATE ON public.competition_participants
+    FOR EACH ROW
+    EXECUTE FUNCTION public.yaris_katilimcisini_koru();
 
 CREATE OR REPLACE FUNCTION public.updated_at_yenile()
 RETURNS trigger
@@ -658,6 +761,43 @@ BEGIN
 END;
 $$;
 
+-- RPC 4: Yarış ekranı için katılımcı adları (yalnızca üyesi olduğun yarışlar).
+-- Profil tablosunu yarış üzerinden açmak yerine YALNIZCA ad alanlarını döndürür
+-- (arkadaş kodu, canlı durum, son görülme vb. dönmez).
+CREATE OR REPLACE FUNCTION public.yaris_katilimci_adlari(yaris_idler uuid[])
+RETURNS TABLE (competition_id uuid, user_id uuid, username text, display_name text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT cp.competition_id, cp.user_id, p.username, p.display_name
+    FROM public.competition_participants cp
+    JOIN public.profiles p ON p.id = cp.user_id
+    WHERE auth.uid() IS NOT NULL
+      AND cardinality(yaris_idler) <= 100
+      AND cp.competition_id = ANY (yaris_idler)
+      AND public.yaris_uyesi_mi(cp.competition_id);
+$$;
+
+-- RPC 5: Bekleyen (gelen/giden) arkadaşlık isteklerindeki karşı tarafın YALNIZCA adları.
+-- Bekleyen istek, profilin tamamını (canlı durum, son görülme, arkadaş kodu) okuma izni vermez.
+CREATE OR REPLACE FUNCTION public.bekleyen_istek_profilleri()
+RETURNS TABLE (id uuid, username text, display_name text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT p.id, p.username, p.display_name
+    FROM public.friendships f
+    JOIN public.profiles p
+      ON p.id = CASE WHEN f.requester_id = auth.uid() THEN f.addressee_id ELSE f.requester_id END
+    WHERE auth.uid() IS NOT NULL
+      AND f.status = 'pending'
+      AND (f.requester_id = auth.uid() OR f.addressee_id = auth.uid());
+$$;
+
 -- ============================================================================
 --  3) ROL İZİNLERİ (GRANT / REVOKE) VE ROW LEVEL SECURITY (RLS) POLİTİKALARI
 -- ============================================================================
@@ -678,9 +818,20 @@ REVOKE ALL ON TABLE public.competition_participants FROM anon;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.profiles TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.daily_summaries TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.feedback_items TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.friendships TO authenticated;
+GRANT SELECT, INSERT, DELETE ON TABLE public.friendships TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.competitions TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.competition_participants TO authenticated;
+GRANT SELECT, INSERT, DELETE ON TABLE public.competition_participants TO authenticated;
+
+-- Sütun düzeyinde UPDATE yetkileri. Önce tablo genelindeki UPDATE geri alınır (bu, eski sütun
+-- yetkilerini de siler), sonra yalnızca gereken sütunlar açılır; tekrar çalıştırmak zararsızdır.
+--   friendships: istemci isteği kabul ederken yalnızca `status` gönderir.
+REVOKE UPDATE ON TABLE public.friendships FROM authenticated;
+GRANT UPDATE (status) ON TABLE public.friendships TO authenticated;
+--   competition_participants: skor alanları + eski istemcilerin upsert isteğinin aynı değerle yazdığı
+--   kimlik sütunları. Kimlik sütunlarının DEĞİŞMESİNİ trg_competition_participants_koru reddeder.
+REVOKE UPDATE ON TABLE public.competition_participants FROM authenticated;
+GRANT UPDATE (competition_id, user_id, focused_seconds, session_count)
+    ON TABLE public.competition_participants TO authenticated;
 
 -- Yardımcı RLS ve Sosyal RPC fonksiyon çalıştırma izinleri
 GRANT EXECUTE ON FUNCTION public.arkadas_kodu_uret(text) TO authenticated;
@@ -694,10 +845,17 @@ GRANT EXECUTE ON FUNCTION public.yaris_uyesi_mi(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.arkadas_istegi_gonder(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.yarisa_katil(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.yarisi_sonuclandir(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.yaris_kurucusu_mu(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.yaris_katilimci_adlari(uuid[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.bekleyen_istek_profilleri() TO authenticated;
 
 REVOKE EXECUTE ON FUNCTION public.arkadas_istegi_gonder(text) FROM anon;
 REVOKE EXECUTE ON FUNCTION public.yarisa_katil(text) FROM anon;
 REVOKE EXECUTE ON FUNCTION public.yarisi_sonuclandir(uuid) FROM anon;
+-- Yeni fonksiyonlar: PostgreSQL varsayılan olarak EXECUTE iznini PUBLIC'e verir; yalnızca authenticated kalsın.
+REVOKE EXECUTE ON FUNCTION public.yaris_kurucusu_mu(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.yaris_katilimci_adlari(uuid[]) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.bekleyen_istek_profilleri() FROM PUBLIC, anon;
 
 -- Row Level Security (RLS) etkinleştirme
 
@@ -709,6 +867,9 @@ ALTER TABLE public.competitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.competition_participants ENABLE ROW LEVEL SECURITY;
 
 -- --- 3.1 profiles ---
+-- Profilin tamamını kendin, admin, KABUL EDİLMİŞ arkadaşların ve şu an süren bir yarışı
+-- paylaştığın kişiler okuyabilir. Bekleyen istekteki kişi yalnızca adları görür
+-- (bekleyen_istek_profilleri RPC'si); bitmiş yarıştaki adlar yaris_katilimci_adlari ile gelir.
 DROP POLICY IF EXISTS profiles_okuma ON public.profiles;
 CREATE POLICY profiles_okuma ON public.profiles
     FOR SELECT
@@ -716,7 +877,7 @@ CREATE POLICY profiles_okuma ON public.profiles
     USING (
         id = auth.uid()
         OR public.admin_mi()
-        OR public.arkadas_baglantisi_var_mi(id)
+        OR public.arkadas_mi(id)
         OR public.ortak_yaris_var_mi(id)
     );
 
@@ -736,7 +897,8 @@ CREATE POLICY profiles_guncelleme ON public.profiles
     USING (id = auth.uid() OR public.admin_mi())
     WITH CHECK (id = auth.uid() OR public.admin_mi());
 
--- --- 3.2 daily_summaries (YALNIZCA kabul edilmiş arkadaşlar ve ortak yarış üyeleri) ---
+-- --- 3.2 daily_summaries (YALNIZCA kendin, admin ve kabul edilmiş arkadaşlar) ---
+-- Ortak yarış günlük özet okuma izni VERMEZ: yarış skoru competition_participants tablosundadır.
 DROP POLICY IF EXISTS daily_summaries_okuma ON public.daily_summaries;
 CREATE POLICY daily_summaries_okuma ON public.daily_summaries
     FOR SELECT
@@ -745,7 +907,6 @@ CREATE POLICY daily_summaries_okuma ON public.daily_summaries
         user_id = auth.uid()
         OR public.admin_mi()
         OR public.arkadas_mi(user_id)
-        OR public.ortak_yaris_var_mi(user_id)
     );
 
 DROP POLICY IF EXISTS daily_summaries_ekleme ON public.daily_summaries;
@@ -815,13 +976,21 @@ CREATE POLICY friendships_ekleme ON public.friendships
         AND status = 'pending'
     );
 
--- Yalnızca isteğin gönderildiği kişi (addressee) isteği kabul edebilir!
+-- Yalnızca isteğin gönderildiği kişi (addressee), yalnızca BEKLEYEN bir isteği ve yalnızca
+-- 'accepted' ya da 'blocked' durumuna geçirebilir. Hangi sütunun değişebileceğini sütun yetkisi
+-- (yalnızca status), tarafların değişmemesini trg_friendships_taraf_koru sağlar.
 DROP POLICY IF EXISTS friendships_guncelleme ON public.friendships;
 CREATE POLICY friendships_guncelleme ON public.friendships
     FOR UPDATE
     TO authenticated
-    USING (addressee_id = auth.uid() OR public.admin_mi())
-    WITH CHECK (addressee_id = auth.uid() OR public.admin_mi());
+    USING (
+        (addressee_id = auth.uid() AND status = 'pending')
+        OR public.admin_mi()
+    )
+    WITH CHECK (
+        (addressee_id = auth.uid() AND status IN ('accepted', 'blocked'))
+        OR public.admin_mi()
+    );
 
 DROP POLICY IF EXISTS friendships_silme ON public.friendships;
 CREATE POLICY friendships_silme ON public.friendships
@@ -863,11 +1032,16 @@ CREATE POLICY competition_participants_okuma ON public.competition_participants
         OR public.admin_mi()
     );
 
+-- Doğrudan INSERT yalnızca yarışın kurucusuna açık (yarışı kurarken kendini ekler). Diğer herkes
+-- davet kodu ve "yarış aktif mi" kontrolü yapan yarisa_katil() RPC'si ile katılır.
 DROP POLICY IF EXISTS competition_participants_katilma ON public.competition_participants;
 CREATE POLICY competition_participants_katilma ON public.competition_participants
     FOR INSERT
     TO authenticated
-    WITH CHECK (user_id = auth.uid());
+    WITH CHECK (
+        user_id = auth.uid()
+        AND public.yaris_kurucusu_mu(competition_id)
+    );
 
 DROP POLICY IF EXISTS competition_participants_guncelleme ON public.competition_participants;
 CREATE POLICY competition_participants_guncelleme ON public.competition_participants

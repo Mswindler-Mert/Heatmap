@@ -1075,11 +1075,19 @@ class BulutIstemci:
             )
 
             profil_guncelleme: dict[str, object] = {
-                "last_seen_at": utc_iso,
                 "current_activity": (canli_aktivite or "")[:120],
             }
             if paylas_acik is not None:
                 profil_guncelleme["share_live_status"] = bool(paylas_acik)
+            # GİZLİLİK: "Son görülme" zamanı yalnızca canlı durum paylaşımı AÇIKSA gönderilir.
+            # Tercih bu çağrıda verilmediyse son bilinen profildeki değere bakılır; o da yoksa
+            # paylaşım kapalı sayılır. (Sunucudaki tetikleyici de kapalıyken alanı boşaltır.)
+            paylasim_acik = (
+                bool(paylas_acik) if paylas_acik is not None
+                else bool((self._profil or {}).get("share_live_status"))
+            )
+            if paylasim_acik:
+                profil_guncelleme["last_seen_at"] = utc_iso
 
             sorgu = urllib.parse.urlencode({
                 "id": f"eq.{uid}",
@@ -1206,10 +1214,12 @@ class BulutIstemci:
                 if durum == "accepted" and diger not in kabul_edilen_idler:
                     kabul_edilen_idler.append(diger)
 
+        # Profilin tamamı (canlı durum, arkadaş kodu) yalnızca KABUL EDİLMİŞ arkadaşlar için okunur;
+        # RLS de bekleyen istekteki kişiye profil satırını açmaz.
         profiller: dict[str, dict] = {}
-        if diger_idler:
+        if kabul_edilen_idler:
             p_sorgu = urllib.parse.urlencode({
-                "id": f"in.({','.join(diger_idler)})",
+                "id": f"in.({','.join(kabul_edilen_idler)})",
                 "select": "id,username,display_name,friend_code,share_live_status,current_activity,last_seen_at",
             })
             p_yanit = self._yetkili_istek("GET", f"/rest/v1/profiles?{p_sorgu}")
@@ -1217,6 +1227,22 @@ class BulutIstemci:
                 for p in p_yanit:
                     if isinstance(p, dict) and p.get("id"):
                         profiller[str(p["id"])] = p
+
+        # Bekleyen isteklerdeki kişiler için yalnızca kullanıcı adı ve görünen ad (RPC).
+        # RPC başarısız olursa liste yine gelir; adların yerinde "Kullanıcı" görünür.
+        if any(i not in kabul_edilen_idler for i in diger_idler):
+            try:
+                b_yanit = self._yetkili_istek("POST", "/rest/v1/rpc/bekleyen_istek_profilleri", govde={})
+            except BulutHatasi:
+                b_yanit = []
+            if isinstance(b_yanit, list):
+                for p in b_yanit:
+                    if isinstance(p, dict) and p.get("id") and str(p["id"]) not in profiller:
+                        profiller[str(p["id"])] = {
+                            "id": str(p["id"]),
+                            "username": p.get("username") or "",
+                            "display_name": p.get("display_name") or "",
+                        }
 
         bugun_ozetler: dict[str, dict] = {}
         if kabul_edilen_idler:
@@ -1449,16 +1475,19 @@ class BulutIstemci:
             raise BulutHatasi("Yarış oluşturulamadı.")
         yaris = satirlar[0]
 
+        # Kurucu kendini katılımcı olarak ekler. Yarış az önce oluşturulduğu için çakışma olamaz;
+        # bu yüzden upsert (on_conflict) değil düz INSERT: upsert, kimlik sütunlarında da UPDATE
+        # yetkisi ister. Diğer katılımcılar yarisa_katil() RPC'si ile girer.
         self._yetkili_istek(
             "POST",
-            "/rest/v1/competition_participants?on_conflict=competition_id,user_id",
+            "/rest/v1/competition_participants",
             govde={
                 "competition_id": yaris["id"],
                 "user_id": uid,
                 "focused_seconds": max(0, int(baslangic_odak_sn)),
                 "session_count": max(0, int(baslangic_oturum)),
             },
-            ek_basliklar={"Prefer": "resolution=merge-duplicates,return=minimal"},
+            ek_basliklar={"Prefer": "return=minimal"},
         )
         return {
             "tamam": True,
@@ -1517,6 +1546,32 @@ class BulutIstemci:
         )
         return yanit if isinstance(yanit, dict) else {}
 
+    def _yaris_katilimci_adlari(self, yaris_idler: list[str]) -> dict[tuple[str, str], dict]:
+        """Yarış ekranı için katılımcı adlarını RPC'den alır: {(yaris_id, user_id): {username, display_name}}.
+
+        Profil tablosu yarış üzerinden yalnızca SÜREN yarışlarda açık; bitmiş yarışların adları da
+        bu RPC'den gelir. RPC başarısız olursa sıralama yine gösterilir, adların yerinde "Kullanıcı" yazar.
+        """
+        temiz = [i for i in yaris_idler if _UUID_RE.fullmatch(i)]
+        if not temiz:
+            return {}
+        try:
+            yanit = self._yetkili_istek(
+                "POST",
+                "/rest/v1/rpc/yaris_katilimci_adlari",
+                govde={"yaris_idler": temiz},
+            )
+        except BulutHatasi:
+            return {}
+        adlar: dict[tuple[str, str], dict] = {}
+        for s in yanit if isinstance(yanit, list) else []:
+            if isinstance(s, dict) and s.get("competition_id") and s.get("user_id"):
+                adlar[(str(s["competition_id"]), str(s["user_id"]))] = {
+                    "username": s.get("username") or "",
+                    "display_name": s.get("display_name") or "",
+                }
+        return adlar
+
     def yarislari_listele_ve_guncelle(
         self,
         aralik_hesaplayici: Callable[[float, float], tuple[int, int]] | None = None,
@@ -1534,14 +1589,16 @@ class BulutIstemci:
             "select": (
                 "id,creator_id,title,duration_preset,invite_code,starts_at,ends_at,status,"
                 "winner_user_id,summary_json,created_at,"
-                "competition_participants(user_id,focused_seconds,session_count,joined_at,updated_at,"
-                "profiles(username,display_name,friend_code))"
+                "competition_participants(user_id,focused_seconds,session_count,joined_at,updated_at)"
             ),
             "order": "created_at.desc",
             "limit": "30",
         })
         yanit = self._yetkili_istek("GET", f"/rest/v1/competitions?{sorgu}")
         ham_liste = yanit if isinstance(yanit, list) else []
+        katilimci_adlari = self._yaris_katilimci_adlari(
+            [str(y["id"]) for y in ham_liste if isinstance(y, dict) and y.get("id")]
+        )
 
         aktif_yarislar: list[dict] = []
         tamamlanan_yarislar: list[dict] = []
@@ -1591,8 +1648,8 @@ class BulutIstemci:
             for k in katilimci_listesi:
                 if not isinstance(k, dict):
                     continue
-                prof = k.get("profiles") if isinstance(k.get("profiles"), dict) else {}
                 k_uid = str(k.get("user_id") or "")
+                prof = katilimci_adlari.get((yaris_id, k_uid), {})
                 skor_tablosu.append({
                     "user_id": k_uid,
                     "ben_mi": k_uid == uid,
