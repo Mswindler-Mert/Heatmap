@@ -1235,9 +1235,13 @@ function dokumListesiniCiz(kutu, d, bosMetin) {
     return;
   }
   const enUzun = d.uygulamalar[0].sure_sn || 1;
+  // Aynı ad hem uygulama hem site olarak geçebilir (Gemini.exe ve gemini.google.com).
+  // Veri ayrı kalır; yalnızca ekranda site satırına " (web)" ekleyip ikisini ayırt ederiz.
+  const uygulamaAdlari = new Set(d.uygulamalar.filter((u) => u.tur === "uygulama").map((u) => u.ad));
   d.uygulamalar.forEach((u, i) => {
     const satir = el("div", "dokum-satir");
-    const ad = el("span", "ad", u.ad);
+    const gorunenAd = u.tur === "site" && uygulamaAdlari.has(u.ad) ? `${u.ad} (web)` : u.ad;
+    const ad = el("span", "ad", gorunenAd);
     ad.title = u.tur === "kategori" ? `${u.ad}: ${u.icerik.join(", ")}`
       : u.tur === "site" ? `${u.ad} (web sitesi)`
       : u.tur === "proje" ? `${u.ad} (ders / proje)` : u.ad;
