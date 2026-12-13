@@ -169,6 +169,11 @@ class BulutProfilIstegi(BaseModel):
     canli_durum_paylas: bool | None = None
 
 
+class CheckPaperYenidenBaglaIstegi(BaseModel):
+    """CheckPaper iptal kilidini kaldırma isteği: yalnızca kullanıcının AÇIK onayıyla (`onay: true`)."""
+    onay: bool = False
+
+
 class GeriBildirimEkleIstegi(BaseModel):
     """Yetkili (`tester` / `admin`) kullanıcı geri bildirim gönderme isteği."""
     kategori: Literal["hata", "tasarim", "fikir"]
@@ -1135,10 +1140,23 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def _hemen_esitle(tam_gecmis: bool = False) -> dict:
         return senkron.simdi_esitle(tam_gecmis=tam_gecmis)
 
+    def _bulut_durum_ozeti() -> dict:
+        return {**bulut.durum(), "checkpaper": senkron.checkpaper_durumu()}
+
     @app.get("/api/bulut/durum")
     def bulut_durumu():
         """Supabase bağlantı durumu, giriş yapılan hesap, rol ve son senkron zamanı."""
-        return bulut.durum()
+        return _bulut_durum_ozeti()
+
+    @app.post("/api/bulut/checkpaper/yeniden-bagla")
+    def checkpaper_yeniden_bagla(istek: CheckPaperYenidenBaglaIstegi):
+        """İptal edilmiş CheckPaper cihaz kilidini yalnızca kullanıcının açık onayıyla sıfırlar."""
+        if not istek.onay:
+            raise HTTPException(400, "Yeniden bağlamak için açık onay (onay: true) gerekir.")
+        if not bulut.giris_yapildi_mi() or senkron.checkpaper is None:
+            raise HTTPException(400, "Önce bulut hesabına giriş yap.")
+        senkron.checkpaper.yeniden_bagla()
+        return {"tamam": True, "checkpaper": senkron.checkpaper_durumu(), "durum": _bulut_durum_ozeti()}
 
     @app.post("/api/bulut/kayit")
     def bulut_kayit(istek: BulutKayitIstegi):
@@ -1154,7 +1172,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             _bulut_hatasini_yukselt(hata)
         if bulut.giris_yapildi_mi():
             _hemen_esitle(tam_gecmis=True)
-            sonuc["durum"] = bulut.durum()
+            sonuc["durum"] = _bulut_durum_ozeti()
         return sonuc
 
     @app.post("/api/bulut/giris")
@@ -1165,13 +1183,15 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         except (ValueError, BulutHatasi) as hata:
             _bulut_hatasini_yukselt(hata)
         _hemen_esitle(tam_gecmis=True)
-        sonuc["durum"] = bulut.durum()
+        sonuc["durum"] = _bulut_durum_ozeti()
         return sonuc
 
     @app.post("/api/bulut/cikis")
     def bulut_cikis():
         """Bulut hesabından çıkış yapar ve yerel jetonu siler."""
-        return bulut.cikis_yap()
+        sonuc = bulut.cikis_yap()
+        sonuc["durum"] = _bulut_durum_ozeti()
+        return sonuc
 
     @app.post("/api/bulut/profil")
     def bulut_profil_guncelle(istek: BulutProfilIstegi):
@@ -1184,7 +1204,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         except (ValueError, BulutHatasi) as hata:
             _bulut_hatasini_yukselt(hata)
         _hemen_esitle()
-        return {"tamam": True, "durum": bulut.durum() or durum_yeni}
+        return {"tamam": True, "durum": _bulut_durum_ozeti() or durum_yeni}
 
     @app.post("/api/bulut/senkron")
     def bulut_simdi_senkron():
@@ -1194,7 +1214,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         if not bulut.giris_yapildi_mi():
             raise HTTPException(401, "Önce bulut hesabına giriş yap.")
         sonuc = _hemen_esitle(tam_gecmis=True)
-        return {**sonuc, "durum": bulut.durum()}
+        return {**sonuc, "durum": _bulut_durum_ozeti()}
 
     @app.get("/api/geri-bildirim")
     def geri_bildirim_listesi():

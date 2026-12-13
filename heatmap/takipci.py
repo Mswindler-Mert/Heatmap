@@ -243,6 +243,15 @@ class Takipci:
                 ],
             }
 
+    def acik_oturum_id(self) -> int | None:
+        """Şu an açık (henüz kapanmamış) oturumun numarası; yoksa None.
+
+        CheckPaper eşitlemesi, açık oturumu içeren son bloğu kapanana kadar bekletir: karar motoru
+        geçişi geriye çekebildiği için süren bir oturumun bitişi kısalabilir.
+        """
+        with self._kilit:
+            return self._oturum_id
+
     def _oturumu_kapat(self, zaman: float) -> None:
         kapandi = self._oturum_id is not None
         if kapandi:

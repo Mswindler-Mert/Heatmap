@@ -247,6 +247,20 @@ class Depo:
             ).fetchall()
             return [dict(s) for s in satirlar]
 
+    def checkpaper_oturumlari(self, bitis_en_az: float) -> list[dict]:
+        """CheckPaper eşitlemesi için: bitişi `bitis_en_az` ve sonrası olan oturumlar, eskiden yeniye.
+
+        Yalnızca sınıflandırmaya yetecek alanlar döner (başlık yalnızca eski kayıtlar için YEREL
+        yedek sınıflandırmada kullanılır; buluta asla gitmez).
+        """
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                "SELECT id, baslangic, bitis, hukum, duzeltme, kaynak, uygulama, baslik, alan_adi"
+                " FROM oturumlar WHERE bitis >= ? ORDER BY baslangic, id",
+                (bitis_en_az,),
+            ).fetchall()
+            return [dict(s) for s in satirlar]
+
     def oturum_duzelt(self, oturum_id: int, hukum: str | None) -> None:
         """Oturumun hükmünü düzeltir. hukum=None düzeltmeyi geri alır (programın kararına döner)."""
         with self._baglan() as vt:

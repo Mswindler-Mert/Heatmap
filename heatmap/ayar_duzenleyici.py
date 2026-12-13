@@ -126,6 +126,9 @@ ALANLAR: list[dict] = [
     {"grup": "Bulut ve güncelleme", "anahtar": "bulut.proje_adlari_paylas", "tur": "evet_hayir",
      "etiket": "Ders/proje adlarını buluta gönder",
      "aciklama": "Kapalıysa yalnızca toplam süre gider; IDE klasör ve proje adları buluta ve arkadaşlara gönderilmez."},
+    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.checkpaper_senkron", "tur": "evet_hayir",
+     "etiket": "CheckPaper oturum eşitlemesi",
+     "aciklama": "Kapalı başlar. Açarsan oturum blokları (ders / satranç / sosyal / diğer + izinli site adı) CheckPaper'a gönderilir; pencere başlığı, uygulama adı ve proje adı asla gitmez."},
 ]
 ALAN = {a["anahtar"]: a for a in ALANLAR}
 

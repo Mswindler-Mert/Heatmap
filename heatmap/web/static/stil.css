@@ -1585,6 +1585,7 @@ kbd {
 .guncelleme-notlar[hidden],
 .bulut-giris-kutu[hidden],
 .bulut-profil-kutu[hidden],
+.checkpaper-uyari-kutu[hidden],
 #bulut-kullanici-alan[hidden],
 #bulut-gorunen-alan[hidden] {
   display: none;
@@ -1679,6 +1680,19 @@ kbd {
   align-items: center;
   gap: 10px 16px;
   flex-wrap: wrap;
+}
+.checkpaper-uyari-kutu {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1.5px solid var(--turuncu);
+  background: var(--kart-vurgu-turuncu);
+  color: var(--yazi);
+  font-size: 13px;
 }
 .bulut-kimlik {
   display: flex;

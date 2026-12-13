@@ -81,10 +81,14 @@ def gecmis_aralik(bugun: date, gun_sayisi: int = GECMIS_GUN_SAYISI) -> tuple[dat
 class BulutHatasi(Exception):
     """Supabase ağ, doğrulama veya API hataları için kullanıcıya gösterilebilir Türkçe hata."""
 
-    def __init__(self, mesaj: str, durum_kodu: int | None = None, teknik_detay: str = ""):
+    def __init__(self, mesaj: str, durum_kodu: int | None = None, teknik_detay: str = "",
+                 hata_kodu: str = "", ham_mesaj: str = ""):
         super().__init__(mesaj)
         self.durum_kodu = durum_kodu
         self.teknik_detay = teknik_detay
+        # PostgREST/PostgreSQL hata gövdesinden: örn. hata_kodu="23514" (CheckPaper iptal koruması bakar)
+        self.hata_kodu = hata_kodu
+        self.ham_mesaj = ham_mesaj
 
 
 class BulutYetkiHatasi(BulutHatasi):
@@ -806,7 +810,10 @@ class BulutIstemci:
             )
             if hata.code in (401, 403):
                 raise BulutYetkiHatasi(mesaj, durum_kodu=hata.code, teknik_detay=teknik) from hata
-            raise BulutHatasi(mesaj, durum_kodu=hata.code, teknik_detay=teknik) from hata
+            raise BulutHatasi(
+                mesaj, durum_kodu=hata.code, teknik_detay=teknik,
+                hata_kodu=ayrisim["kod"], ham_mesaj=ayrisim["mesaj"],
+            ) from hata
         except (urllib.error.URLError, TimeoutError, OSError) as hata:
             raise BulutHatasi("Bulut sunucusuna ulaşılamadı (internet bağlantını kontrol et).") from hata
         except json.JSONDecodeError as hata:
@@ -888,6 +895,20 @@ class BulutIstemci:
                 yeni_token = self.token_yenile()
                 return self._ham_istek(yontem, yol, govde=govde, token=yeni_token, ek_basliklar=ek_basliklar)
             raise
+
+    def yetkili_istek(
+        self,
+        yontem: str,
+        yol: str,
+        govde: dict | list | None = None,
+        ek_basliklar: dict[str, str] | None = None,
+    ) -> object:
+        """Diğer modüller (CheckPaper) için herkese açık yetkili istek.
+
+        `ek_basliklar` (örn. Accept-Profile) YALNIZCA bu çağrıya eklenir; varsayılan başlıklar ve
+        diğer isteklerin başlıkları değişmez.
+        """
+        return self._yetkili_istek(yontem, yol, govde=govde, ek_basliklar=ek_basliklar)
 
     # ------------------------------------------------------------------
     #  Hesap Yönetimi (Kayıt / Giriş / Çıkış / Profil)
@@ -1936,6 +1957,8 @@ class BulutSenkronlayici:
         ayarlar_kaynagi: Callable[[], dict],
         en_sik_oturum_senkron_sn: float = EN_SIK_OTURUM_SENKRON_SN,
         saat: Callable[[], float] = time.time,
+        checkpaper_durum_dosyasi: Path | None = None,
+        checkpaper_pc_adi: str | None = None,
     ):
         self._saat = saat   # Testler sabit bir saat verir
         self.istemci = istemci
@@ -1958,6 +1981,38 @@ class BulutSenkronlayici:
         self._tekrar_tam_gecmis = False
         self._tekrar_canli_temizle = False
         self._thread: threading.Thread | None = None
+
+        # CheckPaper oturum eşitlemesi (isteğe bağlı; durum dosyası verilmezse hiç kurulmaz).
+        self.checkpaper = None
+        if checkpaper_durum_dosyasi is not None:
+            from heatmap.checkpaper import CheckPaperSenkron   # Dairesel içe aktarmayı önlemek için burada
+            self.checkpaper = CheckPaperSenkron(istemci, depo, checkpaper_durum_dosyasi, pc_adi=checkpaper_pc_adi)
+
+    def checkpaper_etkin_mi(self) -> bool:
+        ayarlar = self._ayarlar_al() or {}
+        return bool(ayarlar.get("bulut", {}).get("checkpaper_senkron", False))
+
+    def checkpaper_durumu(self) -> dict:
+        """Arayüz için CheckPaper durumu (gizli bilgi içermez)."""
+        temel = {"etkin": self.checkpaper_etkin_mi(), "iptal_edildi": False, "uyari": "",
+                 "cihaz_bagli": False, "son_senkron": None, "son_hata": ""}
+        if self.checkpaper is None:
+            return temel
+        try:
+            return {**temel, **self.checkpaper.durum()}
+        except Exception:
+            _gunluk.exception("CheckPaper durumu okunamadı")
+            return temel
+
+    def _checkpaper_esitle(self, simdi_epoch: float) -> None:
+        """CheckPaper eşitlemesi: genel (public) eşitlemeden BAĞIMSIZ; hatası onu asla bozmaz."""
+        if self.checkpaper is None or not self.checkpaper_etkin_mi():
+            return
+        try:
+            acik_id = getattr(self.takipci, "acik_oturum_id", lambda: None)()
+            self.checkpaper.esitle(simdi_epoch, acik_id)
+        except Exception:
+            _gunluk.exception("CheckPaper eşitlemesinde beklenmeyen hata")
 
     def aktif_yaris_bildir(self, var_mi: bool = True) -> None:
         """Yeni yarış kurulduğunda veya katılındığında eşitleme sıklığını 1–2 dakikaya düşürür."""
@@ -2119,6 +2174,10 @@ class BulutSenkronlayici:
                     self._aktif_yaris_var = bool(yaris_veri.get("aktif_yarislar"))
             except BulutHatasi:
                 pass
+
+        # CheckPaper oturumları: kapanışta (durdur <= 10 sn kuralı) hiçbir ek istek atılmaz.
+        if not canli_durum_temizle:
+            self._checkpaper_esitle(self._saat())
 
         return sonuc
 

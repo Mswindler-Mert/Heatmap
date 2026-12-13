@@ -11,13 +11,36 @@
 
 const ADRES = "http://127.0.0.1:8765/api/tarayici";
 
+// CheckPaper eşitlemesi için TEK yol istisnası: Chess Coach'un GitHub Pages yolu.
+// Başka hiçbir adres yolu gönderilmez.
+const CHESS_COACH_ALANI = "mswindler-mert.github.io/chess-coach";
+const TAKMA_ADLAR = { "twitter.com": "x.com", "youtu.be": "youtube.com" };
+
 // Adresten yalnızca site adını çıkarır: "https://www.youtube.com/watch?v=..." -> "youtube.com".
+// www./m./mobile. ön ekleri atılır; twitter.com -> x.com, youtu.be -> youtube.com.
 // http/https dışındaki sayfalar (brave://, dosyalar, yeni sekme) için boş döner.
 function alanAdi(adres) {
   try {
     const url = new URL(adres);
     if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    return url.hostname.replace(/^www\./, "");
+    let alan = url.hostname.toLowerCase();
+    // Yol yalnızca chess-coach için korunur ("/chess-coach" ya da "/chess-coach/...", büyük/küçük harf duyarsız).
+    const yol = url.pathname.toLowerCase();
+    if (alan === "mswindler-mert.github.io" && (yol === "/chess-coach" || yol.startsWith("/chess-coach/"))) {
+      return CHESS_COACH_ALANI;
+    }
+    let degisti = true;
+    while (degisti) {
+      degisti = false;
+      for (const onek of ["www.", "m.", "mobile."]) {
+        // Ön ekten sonra en az bir nokta kalmalı ("m.com" -> "com" olmasın)
+        if (alan.startsWith(onek) && alan.slice(onek.length).includes(".")) {
+          alan = alan.slice(onek.length);
+          degisti = true;
+        }
+      }
+    }
+    return TAKMA_ADLAR[alan] || alan;
   } catch {
     return "";
   }

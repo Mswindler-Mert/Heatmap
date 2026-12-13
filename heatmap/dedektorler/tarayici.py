@@ -22,12 +22,35 @@ from heatmap.sinyal import FIKRIM_YOK, Dedektor, Sinyal
 TAZELIK_SN = 75
 _ALAN_ADI = re.compile(r"^[a-z0-9.-]{1,253}$")
 
+# CheckPaper eşitlemesi için TEK istisna: Chess Coach'un GitHub Pages yolu. Yalnızca bu yol ön eki
+# korunur (diğer hiçbir adres yolu alınmaz); böylece "mswindler-mert.github.io" altındaki başka
+# sayfalar chess-coach sayılmaz.
+CHESS_COACH_ALANI = "mswindler-mert.github.io/chess-coach"
+# Mobil/www ön ekleri atılır: "m.youtube.com" -> "youtube.com".
+_ATILAN_ONEKLER = ("www.", "m.", "mobile.")
+# Eski/kısa adresler tek ada çevrilir.
+_ALAN_TAKMA_ADLARI = {"twitter.com": "x.com", "youtu.be": "youtube.com"}
+
 
 def alan_adini_temizle(alan_adi: str) -> str:
-    """Gelen site adını küçültür, "www." atar; geçersizse boş döner."""
+    """Gelen site adını küçültür; www./m./mobile. ön eklerini atar; geçersizse boş döner.
+
+    - twitter.com -> x.com, youtu.be -> youtube.com
+    - Yol (/...) YALNIZCA `mswindler-mert.github.io/chess-coach` için korunur (büyük/küçük harf duyarsız,
+      nokta/eğik çizgi sınırıyla); başka her yol içeren değer boş döner.
+    """
     alan = (alan_adi or "").strip().lower()
-    if alan.startswith("www."):
-        alan = alan[4:]
+    if alan == CHESS_COACH_ALANI or alan.startswith(CHESS_COACH_ALANI + "/"):
+        return CHESS_COACH_ALANI
+    degisti = True
+    while degisti:   # "www.m.x.com" gibi üst üste ön ekler için
+        degisti = False
+        for onek in _ATILAN_ONEKLER:
+            # Ön ekten sonra en az bir nokta kalmalı ("m.com" -> "com" olmasın)
+            if alan.startswith(onek) and "." in alan[len(onek):]:
+                alan = alan[len(onek):]
+                degisti = True
+    alan = _ALAN_TAKMA_ADLARI.get(alan, alan)
     return alan if _ALAN_ADI.match(alan) else ""
 
 

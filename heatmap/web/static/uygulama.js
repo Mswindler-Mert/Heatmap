@@ -2663,6 +2663,18 @@ function bulutDurumunuCiz(d) {
     }
   }
 
+  // CheckPaper iptal uyarısı: yalnızca sunucu cihazı iptal ettiyse gösterilir
+  const cpUyariKutu = $("checkpaper-uyari-kutu");
+  const cpUyariMetin = $("checkpaper-uyari-metin");
+  if (cpUyariKutu && cpUyariMetin) {
+    const cp = d.checkpaper || {};
+    const iptal = Boolean(d.giris_yapildi && cp.iptal_edildi);
+    cpUyariKutu.hidden = !iptal;
+    cpUyariMetin.textContent = iptal
+      ? (cp.uyari || "Bu bilgisayarın CheckPaper cihazı iptal edilmiş; oturum gönderimi durduruldu.")
+      : "";
+  }
+
   // Sosyal sekmesi görünümü (giriş yapılmış mı?)
   const girisAcik = Boolean(d.giris_yapildi);
   $("sosyal-giris-uyari").hidden = girisAcik;
@@ -2824,6 +2836,23 @@ $("bulut-cikis-dugme").addEventListener("click", async () => {
   const sonuc = await apiGonder("/api/bulut/cikis", "POST");
   if (sonuc.durum) bulutDurumunuCiz(sonuc.durum);
 });
+
+const cpYenidenBaglaDugme = $("checkpaper-yeniden-bagla");
+if (cpYenidenBaglaDugme) {
+  cpYenidenBaglaDugme.addEventListener("click", async () => {
+    cpYenidenBaglaDugme.disabled = true;
+    try {
+      const sonuc = await apiGonder("/api/bulut/checkpaper/yeniden-bagla", "POST", { onay: true });
+      if (sonuc.durum) bulutDurumunuCiz(sonuc.durum);
+      else await bulutDurumuYenile();
+    } catch {
+      const metin = $("checkpaper-uyari-metin");
+      if (metin) metin.textContent = "CheckPaper yeniden bağlanamadı; lütfen tekrar dene.";
+    } finally {
+      cpYenidenBaglaDugme.disabled = false;
+    }
+  });
+}
 
 // --- Yetkili Geri Bildirim Fonksiyonları ---
 

@@ -328,3 +328,4 @@ supabase_anon_key = ""     # Supabase anon/public anahtarı (service_role YAZMA!
 senkron_araligi_dk = 5     # Giriş yapılmışsa kaç dakikada bir günlük özet eşitlensin
 canli_durum_paylas = false # Arkadaşların şu an çalışıp çalışmadığını görebilsin mi
 proje_adlari_paylas = false # Ders/proje (IDE klasör) adları bulut özetinde ve canlı durumda paylaşılsın mı
+checkpaper_senkron = false # CheckPaper'a oturum bloklari (ders/satranc/sosyal/diger) gonderilsin mi; varsayilan KAPALI
