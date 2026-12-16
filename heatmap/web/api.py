@@ -1177,7 +1177,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.post("/api/bulut/giris")
     def bulut_giris(istek: BulutGirisIstegi):
-        """Bulut hesabına giriş yapar ve son 1 yıllık günlük özeti eşitler."""
+        """Bulut hesabına giriş yapar ve günlük özeti (geçmiş yükleme açıksa son 30 günü) eşitler."""
         try:
             sonuc = bulut.giris_yap(eposta=istek.eposta, sifre=istek.sifre)
         except (ValueError, BulutHatasi) as hata:
@@ -1208,13 +1208,25 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.post("/api/bulut/senkron")
     def bulut_simdi_senkron():
-        """Günlük çalışma özetini, 1 yıllık geçmişi ve profil rolünü hemen şimdi eşitler."""
+        """Günlük çalışma özetini (geçmiş yükleme açıksa son 30 günü) ve profil rolünü hemen şimdi eşitler."""
         if not bulut.yapilandirildi_mi():
             raise HTTPException(400, "Önce Supabase bağlantısını yapılandır.")
         if not bulut.giris_yapildi_mi():
             raise HTTPException(401, "Önce bulut hesabına giriş yap.")
         sonuc = _hemen_esitle(tam_gecmis=True)
         return {**sonuc, "durum": _bulut_durum_ozeti()}
+
+    @app.post("/api/bulut/proje-adlarini-temizle")
+    def bulut_proje_adlarini_temizle():
+        """Kullanıcının buluttaki kendi tüm günlük özet satırlarında ders/proje adlarını ({}) temizler."""
+        if not bulut.yapilandirildi_mi():
+            raise HTTPException(400, "Önce Supabase bağlantısını yapılandır.")
+        if not bulut.giris_yapildi_mi():
+            raise HTTPException(401, "Önce bulut hesabına giriş yap.")
+        try:
+            return bulut.bulut_proje_adlarini_temizle()
+        except (ValueError, BulutHatasi) as hata:
+            _bulut_hatasini_yukselt(hata)
 
     @app.get("/api/geri-bildirim")
     def geri_bildirim_listesi():

@@ -1207,6 +1207,17 @@
     </main>
   </div>
 
+  <!-- Bulut proje adları paylaşımı kapatıldığında geçmişi temizleme onay penceresi -->
+  <dialog id="proje-gizlilik-onay" class="onay-dialog" aria-labelledby="proje-gizlilik-baslik">
+    <h3 id="proje-gizlilik-baslik" class="onay-dialog-baslik"></h3>
+    <p id="proje-gizlilik-metin" class="onay-dialog-metin"></p>
+    <div class="onay-dialog-dugmeler">
+      <button id="proje-gizlilik-sil" class="dugme vurgu" type="button">Geçmişi de sil</button>
+      <button id="proje-gizlilik-sadece" class="dugme" type="button">Yalnızca bundan sonra paylaşma</button>
+      <button id="proje-gizlilik-vazgec" class="dugme" type="button">Vazgeç</button>
+    </div>
+  </dialog>
+
   <script src="/static/uygulama.js"></script>
 </body>
 </html>

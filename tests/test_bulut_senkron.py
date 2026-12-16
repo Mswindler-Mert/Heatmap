@@ -121,6 +121,7 @@ class BosYerelVeritabaniTesti(SenkronTemeli):
         self.sahte.bulut_satirlari = [{"day": g.isoformat()} for g in gunler]
 
     def test_bos_yerel_veritabani_bulut_gecmisini_sifirlamaz(self):
+        self.ayarlar["bulut"]["gecmis_yukle"] = True
         bulut_gunleri = [D18 - timedelta(days=g) for g in range(1, 21)]   # Bugünden önceki 20 gün
         self.bulut_dolu(bulut_gunleri)
         _istemci, senk = self.senkronlayici()
@@ -135,6 +136,7 @@ class BosYerelVeritabaniTesti(SenkronTemeli):
         # YORUM (plandaki varyantın okunuşu): yerelde son 3 gün dolu, D10'da yalnızca "çalışma değil"
         # oturumu var (kayıt var ama süre 0), bulutta ise 30 gün dolu. Yalnızca D10 sıfırlanmalı;
         # yerelde hiç kaydı olmayan bulut günleri (veri başka cihazdan gelmiş olabilir) korunmalı.
+        self.ayarlar["bulut"]["gecmis_yukle"] = True
         for gun in (D17, D18 - timedelta(days=2), D18):
             oturum_ekle(self.depo, an(gun, 9), an(gun, 10))
         d10 = date(2026, 11, 10)
@@ -147,6 +149,7 @@ class BosYerelVeritabaniTesti(SenkronTemeli):
         self.assertEqual(sifirlanan - yerelde_dolu - {D18.isoformat()}, {d10.isoformat()})
 
     def test_yerel_gunler_buluta_yazilir_ve_sifirlama_sorgusu_kendi_satirlariyla_sinirli(self):
+        self.ayarlar["bulut"]["gecmis_yukle"] = True
         oturum_ekle(self.depo, an(D17, 9), an(D17, 10))
         _istemci, senk = self.senkronlayici()
         senk.simdi_esitle()
@@ -155,8 +158,9 @@ class BosYerelVeritabaniTesti(SenkronTemeli):
         self.assertIn(f"user_id=eq.{KULLANICI_UUID}", sorgu["url"])
 
     def test_iki_surec_acilisinda_gecmis_sorgusu_iki_kez_gelir(self):
-        # T-S2, BELGELENEN mevcut davranış: "ilk kez" bilgisi yalnızca bellekte tutuluyor; her süreç
-        # açılışı geçmişi yeniden yükler (2 sorgu). Tasarım "girişte bir kez" olursa beklenen değer 1 olur.
+        # T-S2, BELGELENEN mevcut davranış: gecmis_yukle=True iken "ilk kez" bilgisi yalnızca bellekte
+        # tutuluyor; her süreç açılışı geçmişi yeniden yükler (2 sorgu).
+        self.ayarlar["bulut"]["gecmis_yukle"] = True
         istemci, birinci = self.senkronlayici()
         ikinci = BulutSenkronlayici(istemci, self.depo, self.gercek_takipci(), lambda: self.ayarlar,
                                     saat=lambda: self.simdi)
@@ -165,12 +169,56 @@ class BosYerelVeritabaniTesti(SenkronTemeli):
         self.assertEqual(self.sahte.gecmis_sorgulari, 2)
 
     def test_ayni_surecte_gecmis_yalniz_ilk_eslemede_yuklenir(self):
+        self.ayarlar["bulut"]["gecmis_yukle"] = True
         _istemci, senk = self.senkronlayici()
         senk.simdi_esitle()
         senk.simdi_esitle()
         self.assertEqual(self.sahte.gecmis_sorgulari, 1)
         senk.simdi_esitle(tam_gecmis=True)   # Elle tam eşitleme yeniden yükler
         self.assertEqual(self.sahte.gecmis_sorgulari, 2)
+
+    def test_gecmis_yukle_kapaliyken_ilk_giriste_gecmis_yuklenmez_seri_dogru_kalir(self):
+        # Varsayılan (gecmis_yukle=False): geçmiş günler gönderilmez, yalnızca bugün ve doğru yerel seri gider.
+        for fark in range(5):
+            gun = D18 - timedelta(days=fark)
+            oturum_ekle(self.depo, an(gun, 9), an(gun, 10))
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+        senk.simdi_esitle(tam_gecmis=True)
+        self.assertEqual(self.sahte.gecmis_sorgulari, 0)
+        gonderilen_gunler = {s["day"] for s in self.sahte.gonderilen_satirlar()}
+        self.assertEqual(gonderilen_gunler, {D18.isoformat()})
+        self.assertEqual(self.sahte.son_deger(D18)["streak_days"], 5)
+
+    def test_gecmis_yukle_acikken_en_fazla_30_gun_yuklenir_ve_temizlik_pencereyle_tutarli(self):
+        self.ayarlar["bulut"]["gecmis_yukle"] = True
+        gun_40 = D18 - timedelta(days=40)
+        gun_30 = D18 - timedelta(days=30)
+        gun_29 = D18 - timedelta(days=29)   # 30 günlük pencerenin ilk günü (D18 dahil)
+        gun_10 = D18 - timedelta(days=10)
+        gun_35 = D18 - timedelta(days=35)
+        for gun in (gun_40, gun_30, gun_29, D18):
+            oturum_ekle(self.depo, an(gun, 9), an(gun, 10))
+        oturum_ekle(self.depo, an(gun_10, 9), an(gun_10, 10), hukum=DERS_DEGIL)
+        oturum_ekle(self.depo, an(gun_35, 9), an(gun_35, 10), hukum=DERS_DEGIL)
+        self.bulut_dolu([gun_10, gun_35])
+
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+
+        dolu_gonderilen = {s["day"] for s in self.sahte.gonderilen_satirlar() if s["total_seconds"] > 0}
+        self.assertIn(gun_29.isoformat(), dolu_gonderilen)
+        self.assertIn(D18.isoformat(), dolu_gonderilen)
+        self.assertNotIn(gun_30.isoformat(), dolu_gonderilen)
+        self.assertNotIn(gun_40.isoformat(), dolu_gonderilen)
+
+        sifirlanan = {s["day"] for s in self.sahte.gonderilen_satirlar() if s["total_seconds"] == 0}
+        self.assertIn(gun_10.isoformat(), sifirlanan)
+        self.assertNotIn(gun_35.isoformat(), sifirlanan)
+
+        sorgu = next(i for i in self.sahte.istekler if i["yontem"] == "GET" and "total_seconds=gt.0" in i["url"])
+        self.assertIn(f"day.gte.{gun_29.isoformat()}", sorgu["url"])
+        self.assertIn(f"day.lte.{D18.isoformat()}", sorgu["url"])
 
 
 class GeceYarisiTesti(SenkronTemeli):

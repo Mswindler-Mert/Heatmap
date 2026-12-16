@@ -44,6 +44,7 @@ GUVENLI_BAGLAM_ANAHTARLARI = ("aktif_sekme", "tema", "surum", "platform")
 _KULLANICI_ADI_RE = re.compile(r"^[a-z0-9_]{3,30}$")
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _KOD_ALFABESI = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+_KULLANICI_AD_ALFABESI = "abcdefghijklmnopqrstuvwxyz0123456789"
 _gunluk = logging.getLogger("heatmap.bulut")
 
 AG_ZAMAN_ASIMI_SN = 10
@@ -52,7 +53,8 @@ EN_SIK_OTURUM_SENKRON_SN = 20.0
 YARIS_AKTIF_SENKRON_SN = 75.0
 YARIS_SONUCLANDIRMA_TOLERANS_SN = 180.0   # Bitiş sonrası son skorların gelmesi için 3 dk pay (O2)
 CANLI_GORULME_TAZELIK_SN = 600.0
-GECMIS_GUN_SAYISI = 371   # Girişte buluta yeniden yazılan geçmiş (≈ 53 hafta)
+GECMIS_GUN_SAYISI = 371                   # Arkadaş ısı haritası okuma aralığı (53 hafta)
+GECMIS_YUKLEME_GUN_SAYISI = 30            # [bulut] gecmis_yukle = true iken buluta yüklenen pencere (30 gün)
 
 
 # --- Bulutun ortak gün tanımı ---------------------------------------------------------
@@ -73,8 +75,8 @@ def canli_takvim_gunu_sn(depo: Depo, takipci, simdi: float) -> int:
     return round(depo.ders_suresi(bas, bit))
 
 
-def gecmis_aralik(bugun: date, gun_sayisi: int = GECMIS_GUN_SAYISI) -> tuple[date, date]:
-    """Geçmiş yüklemesinin kapsadığı [ilk gün, son gün]."""
+def gecmis_aralik(bugun: date, gun_sayisi: int = GECMIS_YUKLEME_GUN_SAYISI) -> tuple[date, date]:
+    """Geçmiş yüklemesinin kapsadığı [ilk gün, son gün] (varsayılan: son 30 gün)."""
     return bugun - timedelta(days=max(1, gun_sayisi - 1)), bugun
 
 
@@ -258,21 +260,21 @@ def gecmis_gunluk_ozetleri_hazirla(
     depo: Depo,
     hedef_sn: int,
     bugun: date,
-    gun_sayisi: int = GECMIS_GUN_SAYISI,
+    gun_sayisi: int = GECMIS_YUKLEME_GUN_SAYISI,
     canli_bugun_sn: int | None = None,
     proje_paylas: bool = True,
 ) -> list[dict]:
-    """Son ~1 yıldaki aktif günlerin başlıksız/URL'siz günlük özetlerini tek seferde hazırlar.
+    """Seçilen penceredeki (varsayılan: son 30 gün) aktif günlerin başlıksız/URL'siz günlük özetlerini hazırlar.
 
-    Yeni giriş yapıldığında veya elle eşitleme istendiğinde çalışır; böylece arkadaş profilindeki
-    53 haftalık ısı haritası, seri ve haftalık kıyaslama geçmiş verilerle hemen dolar.
+    `[bulut] gecmis_yukle = true` iken girişte veya elle eşitlemede çalışır. Seri (streak_days)
+    hesabı pencereden önceki yerel veriye de bakarak kesintisiz ve doğru kalır.
     """
     depo = takvim_depo(depo)   # Bulut herkes için takvim gününe göre hesaplar
     ilk_gun, _ = gecmis_aralik(bugun, gun_sayisi)
     gunluk = depo.gunluk_sureler(ilk_gun, bugun)
     proje_harita = depo.gunluk_proje_sureleri(ilk_gun, bugun) if proje_paylas else {}
 
-    # 371 günlük pencerenin ilk günü zaten hedefteyse öncesindeki kesintisiz seriyi ekle (T-S6).
+    # Pencerenin ilk günü zaten hedefteyse öncesindeki kesintisiz seriyi yerel veriden ekle (T-S6).
     seri = (
         seri_hesapla(depo, hedef_sn, ilk_gun - timedelta(days=1), bugun_muaf=False)
         if (hedef_sn > 0 and gunluk and int(gunluk[0]["ders_sn"] or 0) >= hedef_sn)
@@ -423,7 +425,7 @@ def arkadas_isi_ve_kiyaslama_hesapla(
     dun_kayit = ozet_harita.get((bugun - timedelta(days=1)).isoformat())
     hesaplanan_mevcut = 0
     kontrol_gun = bugun
-    for sira in range(371):
+    for sira in range(GECMIS_GUN_SAYISI):
         sn = _guvenli_tamsayi(ozet_harita.get(kontrol_gun.isoformat(), {}).get("total_seconds"), 0, 86_400)
         if sn >= esik_sn:
             hesaplanan_mevcut += 1
@@ -981,7 +983,7 @@ class BulutIstemci:
             self._oturum_yanitini_uygula(yanit)
             self._son_hata = None
 
-        varsayilan_ad = self._varsayilan_kullanici_adi(temiz_eposta, self.kullanici_id())
+        varsayilan_ad = self._varsayilan_kullanici_adi()
         self._oturum_sonrasi_profil_hazirla(varsayilan_ad, varsayilan_ad)
         return {
             "tamam": True,
@@ -1000,11 +1002,10 @@ class BulutIstemci:
             raise
 
     @staticmethod
-    def _varsayilan_kullanici_adi(eposta: str, uid: str) -> str:
-        ad = re.sub(r"[^a-z0-9_]", "", (eposta or "").split("@", 1)[0].lower())[:24] or "kullanici"
-        if len(ad) < 3:
-            ad = f"kullanici_{uid.replace('-', '')[:6]}"
-        return ad
+    def _varsayilan_kullanici_adi() -> str:
+        """E-posta adresinden türetmeden, gizlilik dostu rastgele kullanıcı adı üretir (`kullanici_xxxxxx`)."""
+        ek = "".join(secrets.choice(_KULLANICI_AD_ALFABESI) for _ in range(6))
+        return f"kullanici_{ek}"
 
     def cikis_yap(self) -> dict:
         """Sunucu oturumunu sonlandırır ve yerel jeton dosyasını her durumda temizler."""
@@ -1047,7 +1048,7 @@ class BulutIstemci:
             return None
         aday = re.sub(r"[^a-z0-9_]", "", yedek_kullanici_adi.lower())[:24]
         if len(aday) < 3:
-            aday = f"kullanici_{uid.replace('-', '')[:6]}"
+            aday = self._varsayilan_kullanici_adi()
         satirlar = self._yetkili_istek(
             "POST",
             "/rest/v1/profiles?select=id,username,display_name,friend_code,role,share_live_status,current_activity,last_seen_at",
@@ -1153,7 +1154,7 @@ class BulutIstemci:
 
         try:
             if self._profil is None:
-                varsayilan_ad = self._varsayilan_kullanici_adi(str(self._oturum.get("email") or ""), uid)
+                varsayilan_ad = self._varsayilan_kullanici_adi()
                 self._profil_getir_veya_olustur(varsayilan_ad, varsayilan_ad)
 
             self._yetkili_istek(
@@ -1220,7 +1221,7 @@ class BulutIstemci:
         aralik: tuple[date, date] | None = None,
         sifirlanabilir_gunler: set[str] | None = None,
     ) -> dict:
-        """Son 1 yılın aktif gün özetlerini tek bir toplu istekle Supabase'e aktarır.
+        """Geçmiş penceresindeki (varsayılan son 30 gün) aktif gün özetlerini tek toplu istekle aktarır.
 
         aralik verilirse (ilk gün, son gün) bulutta KENDİ satırlarımda o aralıkta süresi > 0 görünüp
         yerelde artık süresi 0 olan günler de sıfırlanır (örn. oturum silinmiş ya da düzeltmeyle
@@ -1278,6 +1279,28 @@ class BulutIstemci:
         if temizleme_hatasi:
             sonuc["temizleme_hatasi"] = temizleme_hatasi
         return sonuc
+
+    def bulut_proje_adlarini_temizle(self) -> dict:
+        """Bulutta kullanıcının KENDİ tüm `daily_summaries` satırlarındaki proje adlarını temizler.
+
+        RLS politikası gereği yalnızca giriş yapmış kullanıcının kendi satırları güncellenir.
+        """
+        if not self.yapilandirildi_mi():
+            raise BulutHatasi("Önce Supabase bağlantısını yapılandır.", durum_kodu=400)
+        if not self.giris_yapildi_mi():
+            raise BulutYetkiHatasi("Önce bulut hesabına giriş yapmalısın.", durum_kodu=401)
+        uid = self.kullanici_id()
+        sorgu = urllib.parse.urlencode({"user_id": f"eq.{uid}"})
+        self._yetkili_istek(
+            "PATCH",
+            f"/rest/v1/daily_summaries?{sorgu}",
+            govde={"project_breakdown_json": {}},
+            ek_basliklar={"Prefer": "return=minimal"},
+        )
+        return {
+            "tamam": True,
+            "mesaj": "Buluttaki geçmiş ders/proje adları temizlendi.",
+        }
 
     # ------------------------------------------------------------------
     #  Sosyal: Arkadaş Ekleme, Liste ve Profil Isı Haritası
@@ -1657,8 +1680,9 @@ class BulutIstemci:
     def _yaris_katilimci_adlari(self, yaris_idler: list[str]) -> dict[tuple[str, str], dict]:
         """Yarış ekranı için katılımcı adlarını RPC'den alır: {(yaris_id, user_id): {username, display_name}}.
 
-        Profil tablosu yarış üzerinden yalnızca SÜREN yarışlarda açık; bitmiş yarışların adları da
-        bu RPC'den gelir. RPC başarısız olursa sıralama yine gösterilir, adların yerinde "Kullanıcı" yazar.
+        Profil tablosu yarış üzerinden hiç açılmaz; hem aktif hem bitmiş yarışlardaki katılımcı
+        adları yalnızca bu RPC'den gelir. RPC başarısız olursa sıralama yine gösterilir, adların
+        yerinde "Kullanıcı" yazar.
         """
         temiz = [i for i in yaris_idler if _UUID_RE.fullmatch(i)]
         if not temiz:
@@ -2083,7 +2107,9 @@ class BulutSenkronlayici:
 
         ayarlar = self._ayarlar_al() or {}
         hedef_sn = int(ayarlar.get("hedef", {}).get("gunluk_dk", 0) * 60)
-        proje_paylas = bool(ayarlar.get("bulut", {}).get("proje_adlari_paylas", False))
+        bulut_ayari = ayarlar.get("bulut", {})
+        proje_paylas = bool(bulut_ayari.get("proje_adlari_paylas", False))
+        gecmis_yukle = bool(bulut_ayari.get("gecmis_yukle", False))
         takip_durum = self.takipci.durum()
         simdi_epoch = self._saat()
         bugun = takvim_gunu(simdi_epoch)   # Bulutun ortak günü: takvim gece yarısı
@@ -2094,15 +2120,17 @@ class BulutSenkronlayici:
             ilk_kez = bool(uid and self._gecmis_aktarilan_kullanici != uid)
             onceki_gun = self._son_esitlenen_gun if self._son_esitlenen_kullanici == uid else None
 
-        # İlk girişte veya elle senkronda son 1 yılın aktif günlerini tek seferde buluta aktar
+        # Geçmiş yükleme açıksa: ilk girişte veya elle senkronda son 30 günün aktif özetlerini aktar.
+        # Kapalıysa (varsayılan) yalnızca bugünden itibaren günlük toplamlar gider.
         gecmis_gonderildi = False
-        if (tam_gecmis or ilk_kez) and not canli_durum_temizle:
+        if gecmis_yukle and (tam_gecmis or ilk_kez) and not canli_durum_temizle:
             try:
-                aralik = gecmis_aralik(bugun)
+                aralik = gecmis_aralik(bugun, GECMIS_YUKLEME_GUN_SAYISI)
                 gecmis = gecmis_gunluk_ozetleri_hazirla(
                     depo=self.depo,
                     hedef_sn=hedef_sn,
                     bugun=bugun,
+                    gun_sayisi=GECMIS_YUKLEME_GUN_SAYISI,
                     canli_bugun_sn=canli_bugun,
                     proje_paylas=proje_paylas,
                 )

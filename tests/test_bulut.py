@@ -11,11 +11,14 @@ import urllib.error
 from fastapi.testclient import TestClient
 
 from heatmap.bulut import (
+    GECMIS_GUN_SAYISI,
+    GECMIS_YUKLEME_GUN_SAYISI,
     TOKEN_YENILEME_PAYI_SN,
     BulutHatasi,
     BulutIstemci,
     BulutSenkronlayici,
     BulutYetkiHatasi,
+    arkadas_isi_ve_kiyaslama_hesapla,
     canli_aktivite_metni,
     geri_bildirim_baglami_temizle,
     geri_bildirim_basligi_uret,
@@ -137,6 +140,8 @@ class _SahteSupabase:
         if yol.startswith("/rest/v1/daily_summaries"):
             if istek.get_method() == "GET":
                 return _JsonYanit(list(self.bulut_satirlari))
+            if istek.get_method() == "PATCH":
+                return _JsonYanit(None)
             self.gunluk_ozetler.append(govde)
             return _JsonYanit(None)
 
@@ -545,15 +550,20 @@ class BulutVeGizlilikTesti(unittest.TestCase):
         self.assertIn("NEW.competition_id IS DISTINCT FROM OLD.competition_id", katilimci_koru)
         self.assertIn("NEW.focused_seconds := yaris_sure_sn", katilimci_koru)
 
-        # Bulgu 3: ortak yarış günlük özet izni vermez; profil izni yalnızca süren yarışlar için
-        self.assertNotIn("ortak_yaris", ifade("CREATE POLICY daily_summaries_okuma"))
+        # Bulgu 3: ortak yarış ve admin günlük özet izni vermez; profil izni ortak yarışa açılmaz
+        gunluk_okuma = ifade("CREATE POLICY daily_summaries_okuma")
+        self.assertNotIn("ortak_yaris", gunluk_okuma)
+        self.assertNotIn("admin_mi", gunluk_okuma)
+        self.assertIn("user_id = auth.uid()", gunluk_okuma)
+        self.assertIn("public.arkadas_mi(user_id)", gunluk_okuma)
         ortak = kod.split("FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)", 1)[1].split("$$;", 1)[0]
         self.assertIn("c.status = 'active'", ortak)
         self.assertIn("c.ends_at > now()", ortak)
 
-        # Bulgu 4: bekleyen istek profil satırını açmaz; paylaşım kapalıyken son görülme tutulmaz
+        # Bulgu 4: bekleyen istek ve ortak yarış profil satırını açmaz; paylaşım kapalıyken son görülme tutulmaz
         profil_okuma = ifade("CREATE POLICY profiles_okuma")
         self.assertNotIn("arkadas_baglantisi_var_mi", profil_okuma)
+        self.assertNotIn("ortak_yaris_var_mi", profil_okuma)
         self.assertIn("public.arkadas_mi(id)", profil_okuma)
         profil_koru = kod.split("FUNCTION public.profil_guncelleme_koru()", 1)[1].split("$$;", 1)[0]
         self.assertIn("IF NEW.share_live_status IS NOT TRUE THEN", profil_koru)
@@ -563,8 +573,17 @@ class BulutVeGizlilikTesti(unittest.TestCase):
         self.assertNotIn("last_seen_at", bekleyen)
         self.assertNotIn("friend_code", bekleyen)
         adlar = kod.split("FUNCTION public.yaris_katilimci_adlari(yaris_idler uuid[])", 1)[1].split("$$;", 1)[0]
+        self.assertIn("RETURNS TABLE (competition_id uuid, user_id uuid, username text, display_name text)", adlar)
         self.assertIn("public.yaris_uyesi_mi(cp.competition_id)", adlar)
         self.assertNotIn("friend_code", adlar)
+        self.assertNotIn("current_activity", adlar)
+        self.assertNotIn("last_seen_at", adlar)
+
+        # Kullanıcı adı tetikleyicide asla e-postadan türetilmez
+        profil_tetik = kod.split("FUNCTION public.yeni_kullanici_profili_olustur()", 1)[1].split("$$;", 1)[0]
+        self.assertNotIn("split_part", profil_tetik)
+        self.assertNotIn("NEW.email", profil_tetik)
+        self.assertIn("'kullanici_'", profil_tetik)
 
         # Yeni fonksiyonlar yalnızca authenticated'a açık
         for fonk in ("yaris_kurucusu_mu(uuid)", "yaris_katilimci_adlari(uuid[])", "bekleyen_istek_profilleri()"):
@@ -599,6 +618,78 @@ class BulutVeGizlilikTesti(unittest.TestCase):
         self.assertNotRegex(sema, r"CREATE FUNCTION(?! OR REPLACE)")
         self.assertNotRegex(sema, r"CREATE TABLE (?!IF NOT EXISTS)")
         self.assertNotRegex(sema, r"CREATE (?:UNIQUE )?INDEX (?!IF NOT EXISTS)")
+
+    def test_varsayilan_kullanici_adi_epostadan_turetilmez_ve_kurala_uyar(self):
+        uretilenler = {BulutIstemci._varsayilan_kullanici_adi() for _ in range(20)}
+        self.assertGreater(len(uretilenler), 1)
+        for ad in uretilenler:
+            self.assertRegex(ad, r"^kullanici_[a-z0-9]{6}$")
+            self.assertRegex(ad, r"^[a-z0-9_]{3,30}$")
+
+        # Profil henüz yoksa giriş sırasında oluşturulan kullanıcı adı da e-postanın hiçbir parçasını içermemeli
+        sahte = _SahteSupabase(baslangic_rolu="user")
+        asil = sahte.__call__
+        profil_yok = {"durum": True}
+
+        def bos_profilli(istek, timeout=10):
+            yol = istek.full_url[len(ORNEK_URL):]
+            if yol.startswith("/rest/v1/profiles") and istek.get_method() == "GET" and profil_yok["durum"]:
+                profil_yok["durum"] = False
+                sahte.istekler.append({
+                    "yontem": "GET", "url": istek.full_url, "basliklar": {}, "govde": None, "ham": "",
+                })
+                return _JsonYanit([])
+            return asil(istek, timeout)
+
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=bos_profilli)
+        istemci.giris_yap("ozelisim.gizlisoyad99@ornekalan.com", "dogrusifre")
+        post_profil = next(
+            i for i in sahte.istekler if i["yontem"] == "POST" and "/rest/v1/profiles" in i["url"]
+        )
+        olusturulan_ad = post_profil["govde"]["username"]
+        self.assertRegex(olusturulan_ad, r"^[a-z0-9_]{3,30}$")
+        self.assertRegex(olusturulan_ad, r"^kullanici_[a-z0-9]{6}$")
+        for parca in ("ozelisim", "gizlisoyad99", "ornekalan"):
+            self.assertNotIn(parca, olusturulan_ad)
+            self.assertNotIn(parca, post_profil["govde"]["display_name"])
+
+    def test_proje_adlarini_temizle_istemci_metodu(self):
+        # Yapılandırılmamışsa BulutHatasi (400)
+        bos = BulutIstemci("", "", self.kok / "bos.json")
+        with self.assertRaises(BulutHatasi) as b_hata:
+            bos.bulut_proje_adlarini_temizle()
+        self.assertEqual(b_hata.exception.durum_kodu, 400)
+
+        # Yapılandırılmış ama giriş yoksa BulutYetkiHatasi (401)
+        sahte = _SahteSupabase(baslangic_rolu="user")
+        istemci = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.oturum_dosyasi, http_acici=sahte)
+        with self.assertRaises(BulutYetkiHatasi) as y_hata:
+            istemci.bulut_proje_adlarini_temizle()
+        self.assertEqual(y_hata.exception.durum_kodu, 401)
+
+        # Giriş yapılmışsa tek PATCH isteğiyle kendi satırlarındaki project_breakdown_json = {} olur
+        istemci.giris_yap("mert@ornek.com", "dogrusifre")
+        sahte.istekler.clear()
+        sonuc = istemci.bulut_proje_adlarini_temizle()
+        self.assertTrue(sonuc["tamam"])
+        patch_istekleri = [i for i in sahte.istekler if i["yontem"] == "PATCH"]
+        self.assertEqual(len(patch_istekleri), 1)
+        self.assertIn(f"/rest/v1/daily_summaries?user_id=eq.{KULLANICI_UUID}", patch_istekleri[0]["url"])
+        self.assertEqual(patch_istekleri[0]["govde"], {"project_breakdown_json": {}})
+
+    def test_arkadas_isi_haritasi_okuma_araligi_53_hafta_kalir(self):
+        self.assertEqual(GECMIS_GUN_SAYISI, 371)
+        self.assertEqual(GECMIS_YUKLEME_GUN_SAYISI, 30)
+        bugun = takvim_gunu(self.depo.simdi())
+        sonuc = arkadas_isi_ve_kiyaslama_hesapla(
+            arkadas_profil={"id": KULLANICI_UUID, "username": "ali", "display_name": "Ali"},
+            arkadas_ozet_satirlari=[],
+            yerel_depo=self.depo,
+            hedef_sn=3600,
+            bugun=bugun,
+            simdi_epoch=self.depo.simdi(),
+        )
+        self.assertEqual(len(sonuc["isi_haritasi"]["gunler"]), 53 * 7)
 
 
 class BulutVeGuncelleyiciApiTesti(unittest.TestCase):

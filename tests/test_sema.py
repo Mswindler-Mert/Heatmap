@@ -141,5 +141,49 @@ class SemaTesti(unittest.TestCase):
         self.assertIsNone(detaylar[0]["teslim_tarihi"])
 
 
+class SupabaseSemaGizlilikTesti(unittest.TestCase):
+    """supabase/schema.sql statik gizlilik kuralları (yorum satırları hariç)."""
+
+    def _kod_oku(self) -> str:
+        yol = Path(__file__).resolve().parent.parent / "supabase" / "schema.sql"
+        metin = yol.read_text(encoding="utf-8")
+        return "\n".join(satir.split("--", 1)[0] for satir in metin.splitlines())
+
+    def _politika(self, kod: str, ad: str) -> str:
+        baslangic = f"CREATE POLICY {ad}"
+        self.assertIn(baslangic, kod)
+        return kod.split(baslangic, 1)[1].split(";", 1)[0]
+
+    def test_daily_summaries_okuma_admin_icermez(self):
+        kod = self._kod_oku()
+        self.assertIn("DROP POLICY IF EXISTS daily_summaries_okuma ON public.daily_summaries;", kod)
+        politika = self._politika(kod, "daily_summaries_okuma")
+        self.assertNotIn("admin_mi", politika)
+        self.assertNotIn("ortak_yaris", politika)
+        self.assertIn("user_id = auth.uid()", politika)
+        self.assertIn("public.arkadas_mi(user_id)", politika)
+
+    def test_profiles_okuma_ortak_yaris_icermez_ve_rpc_sinirli(self):
+        kod = self._kod_oku()
+        self.assertIn("DROP POLICY IF EXISTS profiles_okuma ON public.profiles;", kod)
+        politika = self._politika(kod, "profiles_okuma")
+        self.assertNotIn("ortak_yaris_var_mi", politika)
+        self.assertNotIn("arkadas_baglantisi_var_mi", politika)
+        # Eski kurulumlar için fonksiyon silinmeden kalır
+        self.assertIn("FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)", kod)
+        # Yarış adları RPC'si yalnızca kimlik + ad alanlarını döndürür
+        rpc = kod.split("FUNCTION public.yaris_katilimci_adlari(yaris_idler uuid[])", 1)[1].split("$$;", 1)[0]
+        self.assertIn("RETURNS TABLE (competition_id uuid, user_id uuid, username text, display_name text)", rpc)
+        for gizli_alan in ("current_activity", "last_seen_at", "friend_code"):
+            self.assertNotIn(gizli_alan, rpc)
+
+    def test_profil_tetikleyicisi_epostadan_kullanici_adi_uretmez(self):
+        kod = self._kod_oku()
+        tetik = kod.split("FUNCTION public.yeni_kullanici_profili_olustur()", 1)[1].split("$$;", 1)[0]
+        self.assertNotIn("split_part", tetik)
+        self.assertNotIn("NEW.email", tetik)
+        self.assertIn("'kullanici_'", tetik)
+
+
 if __name__ == "__main__":
     unittest.main()

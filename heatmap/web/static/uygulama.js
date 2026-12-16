@@ -64,6 +64,7 @@ let aktifYarisSayisi = 0;
 let yarisSonBitisYenileme = 0;
 // Ayarlar sekmesi durumu (sayfaAc erken çağrılsa bile TDZ hatası olmasın diye en üstte)
 let ayarOkuyucular = {};
+let ayarOncekiDegerler = {};
 let tabloTanimlari = {};
 let tabloDurumu = {};   // adlar|siteler|kategoriler -> [{ anahtar, deger, kilitli }]
 let aktifTablo = "adlar";
@@ -2345,10 +2346,14 @@ function ayarAlani(alan) {
 async function ayarlariYukle() {
   const d = await api("/api/ayarlar");
   ayarOkuyucular = {};
+  ayarOncekiDegerler = {};
   ayarKaydedilebilir = Boolean(d.kaydedilebilir);
   const form = $("ayar-formu");
   form.replaceChildren(...d.gruplar.map((grup) => {
     const kume = el("fieldset", "ayar-grup");
+    for (const alan of grup.alanlar) {
+      ayarOncekiDegerler[alan.anahtar] = alan.deger;
+    }
     kume.append(el("legend", "", grup.ad), ...grup.alanlar.map(ayarAlani));
     return kume;
   }));
@@ -2390,10 +2395,70 @@ function ayarHatalariniGoster(hatalar) {
   }
 }
 
+function projeAdlariTemizlemeSor() {
+  const pencere = $("proje-gizlilik-onay");
+  if (!pencere || typeof pencere.showModal !== "function") {
+    return Promise.resolve("sadece");
+  }
+  $("proje-gizlilik-baslik").textContent = "Ders/proje adları paylaşımı kapatılıyor";
+  $("proje-gizlilik-metin").textContent =
+    "Ders/proje adları artık paylaşılmayacak. Daha önce buluta gönderilmiş proje adları da silinsin mi?";
+
+  const silDugme = $("proje-gizlilik-sil");
+  const sadeceDugme = $("proje-gizlilik-sadece");
+  const vazgecDugme = $("proje-gizlilik-vazgec");
+
+  return new Promise((coz) => {
+    let bitti = false;
+    const bitir = (secim) => {
+      if (bitti) return;
+      bitti = true;
+      silDugme.removeEventListener("click", secSil);
+      sadeceDugme.removeEventListener("click", secSadece);
+      vazgecDugme.removeEventListener("click", secVazgec);
+      pencere.removeEventListener("cancel", secIptal);
+      if (pencere.open) pencere.close();
+      coz(secim);
+    };
+    const secSil = () => bitir("sil");
+    const secSadece = () => bitir("sadece");
+    const secVazgec = () => bitir("vazgec");
+    const secIptal = (olay) => {
+      olay.preventDefault();
+      bitir("vazgec");
+    };
+
+    silDugme.addEventListener("click", secSil);
+    sadeceDugme.addEventListener("click", secSadece);
+    vazgecDugme.addEventListener("click", secVazgec);
+    pencere.addEventListener("cancel", secIptal);
+    pencere.showModal();
+  });
+}
+
 async function ayarlariKaydet(olay) {
   olay.preventDefault();
   const degisiklikler = tabloDegisiklikleriOku();
   for (const [anahtar, oku] of Object.entries(ayarOkuyucular)) degisiklikler[anahtar] = oku();
+
+  const projePaylasimiKapandi = (
+    Boolean(ayarOncekiDegerler["bulut.proje_adlari_paylas"])
+    && degisiklikler["bulut.proje_adlari_paylas"] === false
+  );
+  if (projePaylasimiKapandi && !sonBulutDurumu && typeof bulutDurumuYenile === "function") {
+    await bulutDurumuYenile().catch(() => {});
+  }
+  const bulutGirisli = Boolean(sonBulutDurumu && sonBulutDurumu.giris_yapildi);
+  let gecmisiTemizle = false;
+  if (projePaylasimiKapandi && bulutGirisli) {
+    const secim = await projeAdlariTemizlemeSor();
+    if (secim === "vazgec") {
+      $("ayar-mesaj").textContent = "Kaydetme iptal edildi.";
+      return;
+    }
+    gecmisiTemizle = secim === "sil";
+  }
+
   $("ayar-kaydet").disabled = true;
   $("ayar-mesaj").textContent = "Kaydediliyor…";
   try {
@@ -2413,9 +2478,30 @@ async function ayarlariKaydet(olay) {
       return;
     }
     ayarHatalariniGoster({});
-    $("ayar-mesaj").textContent = veri.degisen.length
+
+    let mesaj = veri.degisen.length
       ? `Kaydedildi ve uygulandı (${veri.degisen.length} ayar değişti).`
       : "Değişiklik yok.";
+    if (gecmisiTemizle) {
+      $("ayar-mesaj").textContent = "Ayarlar kaydedildi; buluttaki proje adları temizleniyor…";
+      try {
+        const temizlikYanit = await fetch("/api/bulut/proje-adlarini-temizle", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+        });
+        const temizlikVeri = await temizlikYanit.json();
+        if (temizlikYanit.ok) {
+          mesaj = `${mesaj} ${temizlikVeri.mesaj || "Buluttaki geçmiş ders/proje adları temizlendi."}`;
+        } else {
+          const detay = typeof temizlikVeri.detail === "string" ? temizlikVeri.detail : temizlikYanit.status;
+          mesaj = `${mesaj} Ancak bulut temizliği başarısız oldu: ${detay}`;
+        }
+      } catch {
+        mesaj = `${mesaj} Ancak buluttaki proje adları temizlenemedi.`;
+      }
+    }
+
+    $("ayar-mesaj").textContent = mesaj;
     await ayarlariYukle();
     await hepsiniYenile(true);
     if (typeof bulutDurumuYenile === "function") await bulutDurumuYenile();

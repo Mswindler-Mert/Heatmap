@@ -277,8 +277,11 @@ AS $$
 $$;
 
 -- İki kullanıcı ŞU AN SÜREN (aktif ve bitiş zamanı gelmemiş) bir yarışta birlikte mi?
--- Yalnızca profil okumada kullanılır (yarış ekranındaki adlar/skorlar için). Bitmiş bir yarış
--- kalıcı okuma izni vermez; günlük özetlere (daily_summaries) yarış üzerinden hiç erişilemez.
+-- NOT: Artık hiçbir politika kullanmıyor (yarıştaki arkadaş olmayan kişiler profil satırının
+-- tamamını — canlı durum, son görülme, arkadaş kodu — okumasın diye profiles_okuma yalnızca
+-- kendin, admin ve kabul edilmiş arkadaşlara açıktır; yarış ekranındaki katılımcı adları
+-- yaris_katilimci_adlari() RPC'sinden gelir). Eski kurulumlarda başka bir yerden çağrılıyorsa
+-- kırılmasın diye silinmedi.
 CREATE OR REPLACE FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -464,6 +467,7 @@ CREATE TRIGGER trg_competition_participants_updated_at
     EXECUTE FUNCTION public.updated_at_yenile();
 
 -- Yeni kayıt olunduğunda otomatik `profiles` satırı ve MERT-4821 biçimli Arkadaş Kodu oluşturur.
+-- Metadata'da kullanıcı adı yoksa e-postadan türetilmez; gizlilik için rastgele `kullanici_xxxxxx` üretilir.
 CREATE OR REPLACE FUNCTION public.yeni_kullanici_profili_olustur()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -476,14 +480,20 @@ DECLARE
     gorunen text;
     aday_ad text;
     yeni_kod text;
+    alfabe text := 'abcdefghijklmnopqrstuvwxyz0123456789';
+    bayt bytea;
+    rastgele text;
+    i integer;
 BEGIN
-    ham_ad := COALESCE(
-        NEW.raw_user_meta_data ->> 'username',
-        split_part(COALESCE(NEW.email, 'kullanici'), '@', 1)
-    );
+    ham_ad := COALESCE(NEW.raw_user_meta_data ->> 'username', '');
     temiz_ad := regexp_replace(lower(ham_ad), '[^a-z0-9_]', '', 'g');
     IF char_length(temiz_ad) < 3 THEN
-        temiz_ad := 'kullanici_' || substr(replace(NEW.id::text, '-', ''), 1, 6);
+        bayt := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+        rastgele := '';
+        FOR i IN 0..5 LOOP
+            rastgele := rastgele || substr(alfabe, (get_byte(bayt, i) % length(alfabe)) + 1, 1);
+        END LOOP;
+        temiz_ad := 'kullanici_' || rastgele;
     END IF;
     temiz_ad := substr(temiz_ad, 1, 24);
     aday_ad := temiz_ad;
@@ -886,9 +896,9 @@ ALTER TABLE public.competitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.competition_participants ENABLE ROW LEVEL SECURITY;
 
 -- --- 3.1 profiles ---
--- Profilin tamamını kendin, admin, KABUL EDİLMİŞ arkadaşların ve şu an süren bir yarışı
--- paylaştığın kişiler okuyabilir. Bekleyen istekteki kişi yalnızca adları görür
--- (bekleyen_istek_profilleri RPC'si); bitmiş yarıştaki adlar yaris_katilimci_adlari ile gelir.
+-- Profilin tamamını yalnızca kendin, admin ve KABUL EDİLMİŞ arkadaşların okuyabilir.
+-- Bekleyen istekteki kişi yalnızca adları görür (bekleyen_istek_profilleri RPC'si);
+-- aktif veya bitmiş yarıştaki katılımcı adları yaris_katilimci_adlari RPC'sinden gelir.
 DROP POLICY IF EXISTS profiles_okuma ON public.profiles;
 CREATE POLICY profiles_okuma ON public.profiles
     FOR SELECT
@@ -897,7 +907,6 @@ CREATE POLICY profiles_okuma ON public.profiles
         id = auth.uid()
         OR public.admin_mi()
         OR public.arkadas_mi(id)
-        OR public.ortak_yaris_var_mi(id)
     );
 
 DROP POLICY IF EXISTS profiles_ekleme ON public.profiles;
@@ -916,15 +925,15 @@ CREATE POLICY profiles_guncelleme ON public.profiles
     USING (id = auth.uid() OR public.admin_mi())
     WITH CHECK (id = auth.uid() OR public.admin_mi());
 
--- --- 3.2 daily_summaries (YALNIZCA kendin, admin ve kabul edilmiş arkadaşlar) ---
--- Ortak yarış günlük özet okuma izni VERMEZ: yarış skoru competition_participants tablosundadır.
+-- --- 3.2 daily_summaries (YALNIZCA kendin ve kabul edilmiş arkadaşlar) ---
+-- Admin rolü dahi uygulama içinden başkasının günlük özetini okuyamaz; ortak yarış da okuma
+-- izni VERMEZ (yarış skoru competition_participants tablosundadır).
 DROP POLICY IF EXISTS daily_summaries_okuma ON public.daily_summaries;
 CREATE POLICY daily_summaries_okuma ON public.daily_summaries
     FOR SELECT
     TO authenticated
     USING (
         user_id = auth.uid()
-        OR public.admin_mi()
         OR public.arkadas_mi(user_id)
     );
 

@@ -19,12 +19,14 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from heatmap.bulut import BulutIstemci
 from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.motor import Durum, KararMotoru
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
+from tests.test_bulut import KULLANICI_UUID, ORNEK_ANON, ORNEK_URL, _SahteSupabase
 from tests.yardimci import sabit_saat
 
 AYARLAR = {
@@ -197,7 +199,7 @@ class ApiTesti(unittest.TestCase):
             self.assertIn(f'data-tema="{tema}"', html)
         for kimlik in ("seri-mevcut", "seri-en-uzun", "ay-hedef-oran", "manuel-calisma-form", "oturum-ara",
                        "filtre-proje", "filtre-kategori", "guncelleme-cubuk", "bulut-ayar-karti",
-                       "sayfa-geribildirim", "gb-form"):
+                       "sayfa-geribildirim", "gb-form", "proje-gizlilik-onay"):
             self.assertIn(f'id="{kimlik}"', html)
         # v0.5.0+ yeni CSS bloklarında ham renk kodu olmamalı (yalnızca CSS değişkenleri)
         yeni_css = css.split("/* ================= Kenar Çubuğu Odak Durumu ================= */", 1)[1]
@@ -452,6 +454,51 @@ class KameraApiTesti(unittest.TestCase):
         self.kamera.ayarla_acik(False)
         y = self.istemci.post("/api/kamera/kalibre", headers=BASLIK)
         self.assertEqual(y.status_code, 400)
+
+
+class BulutProjeTemizlemeApiTesti(unittest.TestCase):
+    """POST /api/bulut/proje-adlarini-temizle ucu: CSRF, giriş kontrolü ve PATCH doğrulaması."""
+
+    def setUp(self):
+        self.klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(self.klasor.cleanup)
+        self.kok = Path(self.klasor.name)
+        self.depo = Depo(self.kok / "bulut_proje.db", saat=sabit_saat())
+        self.sahte = _SahteSupabase(baslangic_rolu="user")
+        self.bulut = BulutIstemci(ORNEK_URL, ORNEK_ANON, self.kok / "oturum.json", http_acici=self.sahte)
+        takipci = Takipci(AYARLAR, self.depo, [], KararMotoru(5, 15))
+        app = uygulama_olustur(takipci, self.depo, AYARLAR, bulut_istemci=self.bulut)
+        self.istemci = TestClient(app, base_url="http://127.0.0.1")
+        self.addCleanup(self.istemci.close)
+
+    def test_basliksiz_istek_reddedilir(self):
+        self.assertEqual(self.istemci.post("/api/bulut/proje-adlarini-temizle").status_code, 403)
+
+    def test_girissiz_ve_yapilandirmasiz_anlamli_hata(self):
+        # Yapılandırılmış ama giriş yok -> 401
+        y = self.istemci.post("/api/bulut/proje-adlarini-temizle", headers=BASLIK)
+        self.assertEqual(y.status_code, 401)
+        self.assertIn("giriş", y.json()["detail"].lower())
+
+        # Supabase yapılandırılmamış -> 400
+        self.bulut.ayarlari_guncelle("", "")
+        y2 = self.istemci.post("/api/bulut/proje-adlarini-temizle", headers=BASLIK)
+        self.assertEqual(y2.status_code, 400)
+        self.assertIn("supabase", y2.json()["detail"].lower())
+
+    def test_girisli_dogru_patch_istegi_gonderir(self):
+        self.bulut.giris_yap("mert@ornek.com", "dogrusifre")
+        self.sahte.istekler.clear()
+        y = self.istemci.post("/api/bulut/proje-adlarini-temizle", headers=BASLIK)
+        self.assertEqual(y.status_code, 200)
+        veri = y.json()
+        self.assertTrue(veri["tamam"])
+        self.assertTrue(veri["mesaj"])
+
+        patchler = [i for i in self.sahte.istekler if i["yontem"] == "PATCH"]
+        self.assertEqual(len(patchler), 1)
+        self.assertIn(f"/rest/v1/daily_summaries?user_id=eq.{KULLANICI_UUID}", patchler[0]["url"])
+        self.assertEqual(patchler[0]["govde"], {"project_breakdown_json": {}})
 
 
 if __name__ == "__main__":

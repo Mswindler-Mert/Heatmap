@@ -2230,6 +2230,40 @@ kbd {
   white-space: nowrap;
 }
 
+/* ================= Onay Penceresi (<dialog>) ================= */
+.onay-dialog {
+  max-width: 480px;
+  width: calc(100% - 32px);
+  padding: 20px 22px;
+  border: 2px solid var(--turuncu);
+  border-radius: 14px;
+  background: var(--kart);
+  color: var(--yazi);
+  box-shadow: var(--golge);
+}
+.onay-dialog::backdrop {
+  background: var(--murekkep);
+  opacity: .65;
+}
+.onay-dialog-baslik {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--yazi);
+}
+.onay-dialog-metin {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--soluk);
+}
+.onay-dialog-dugmeler {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 /* ================= Duyarlı (Dar ekran) ================= */
 @media (max-width: 980px) {
   .kabuk { grid-template-columns: 1fr; }
