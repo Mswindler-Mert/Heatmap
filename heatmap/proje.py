@@ -3,13 +3,13 @@
 Desteklenen editörler:
   * VS Code, VS Code Insiders, VSCodium, Antigravity, Cursor, Windsurf
     Örnek başlıklar:
-      "main.py - ders-takip - Visual Studio Code"      -> "ders-takip"
-      "● ayar.py - ders-takip (Workspace) - Cursor"    -> "ders-takip"
-      "ders-takip - Antigravity"                       -> "ders-takip"
+      "main.py - Heatmap - Visual Studio Code"         -> "Heatmap"
+      "● ayar.py - Heatmap (Workspace) - Cursor"       -> "Heatmap"
+      "Heatmap - Antigravity"                          -> "Heatmap"
       "Welcome - Visual Studio Code"                   -> None
       "notlar.txt - Visual Studio Code"                -> None (tekil dosya, proje klasörü yok)
   * JetBrains IDE'leri (PyCharm, IntelliJ IDEA, CLion, WebStorm, GoLand, Rider, DataGrip...)
-    Örnek: "ders-takip – main.py"                      -> "ders-takip"
+    Örnek: "Heatmap – main.py"                         -> "Heatmap"
   * Microsoft Visual Studio (devenv.exe)
     Örnek: "Heatmap (Running) - Microsoft Visual Studio" -> "Heatmap"
 

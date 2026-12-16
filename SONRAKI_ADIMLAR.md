@@ -588,7 +588,7 @@ Tuzaklar:
 - **GitHub:** depo https://github.com/Mswindler-Mert/Heatmap (uzak ad: `origin`, dal: `main`).
   Commit e-postası GitHub noreply adresi (`70340171+Mswindler-Mert@users.noreply.github.com`);
   kullanıcının kişisel e-postası geçmişten temizlendi, yeni commit'lerde de kullanılmamalı.
-- **Proje klasörü** hâlâ `ders-takip` adında. Kullanıcı taşırsa `.venv` bozulur: silip
+- **Proje klasörü** `Heatmap` adında. Klasör taşınırsa `.venv` bozulur: silip
   `baslat.bat` ile yeniden kurmak gerekir.
 - ✅ **Isı haritası** (projenin adı buradan): arayüzde "Son 12 ay" bölümü (`/api/isi-haritasi`,
   `ozet.isi_haritasi`, `ozet.seviye`), kartta aylık/yıllık türler. Seviye 0-4 günlük hedefe göre.

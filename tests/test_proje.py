@@ -49,13 +49,13 @@ class SahteKamera(Dedektor):
 
 class BaslikAyristirmaTesti(unittest.TestCase):
     def test_vscode_ve_antigravity_projeleri(self):
-        self.assertEqual(proje_ayristir("Code.exe", "api.py - ders-takip - Visual Studio Code"), "ders-takip")
+        self.assertEqual(proje_ayristir("Code.exe", "api.py - heatmap - Visual Studio Code"), "heatmap")
         self.assertEqual(proje_ayristir("Code.exe", "● ayarlar.py - Heatmap (Workspace) - Visual Studio Code"),
                          "Heatmap")
         self.assertEqual(proje_ayristir("Code.exe", "main.py - api-sunucu [WSL: Ubuntu] - Visual Studio Code"),
                          "api-sunucu")
-        self.assertEqual(proje_ayristir("Antigravity.exe", "proje.py - ders-takip - Antigravity"), "ders-takip")
-        self.assertEqual(proje_ayristir("Antigravity.exe", "ders-takip - Antigravity"), "ders-takip")
+        self.assertEqual(proje_ayristir("Antigravity.exe", "proje.py - Heatmap - Antigravity"), "Heatmap")
+        self.assertEqual(proje_ayristir("Antigravity.exe", "Heatmap - Antigravity"), "Heatmap")
         self.assertEqual(proje_ayristir("Cursor.exe", "app.tsx - web-panel [SSH: dev] - Cursor"), "web-panel")
         self.assertEqual(proje_ayristir("Windsurf.exe", "foo - bar.md - notlar - Windsurf"), "notlar")
 
@@ -69,7 +69,7 @@ class BaslikAyristirmaTesti(unittest.TestCase):
         self.assertIsNone(proje_ayristir("Code.exe", "Untitled-1 - Visual Studio Code"))
         self.assertIsNone(proje_ayristir("Code.exe", "notlar.txt - Visual Studio Code"))
         self.assertIsNone(proje_ayristir("Antigravity.exe", "● deneme.py - Antigravity"))
-        self.assertIsNone(proje_ayristir("chrome.exe", "api.py - ders-takip - Visual Studio Code - Google Chrome"))
+        self.assertIsNone(proje_ayristir("chrome.exe", "api.py - Heatmap - Visual Studio Code - Google Chrome"))
 
     def test_jetbrains_ve_visual_studio(self):
         self.assertEqual(proje_ayristir("pycharm64.exe", "algoritmalar – odev.py"), "algoritmalar")
@@ -181,10 +181,10 @@ class TakipciProjeOnceligiTesti(unittest.TestCase):
     def test_proje_kurali_otomatik_atanir_ve_canli_guncellenir(self):
         ayar_kural = {
             **AYARLAR,
-            "proje_kurallari": {"Bitirme": ["ders-takip", "bitirme"]},
+            "proje_kurallari": {"Bitirme": ["heatmap", "bitirme"]},
         }
         self.takipci.ayarlari_uygula(ayar_kural, self.takipci.dedektorler)
-        self.pencere = ("Code.exe", "api.py - ders-takip - Visual Studio Code")
+        self.pencere = ("Code.exe", "api.py - heatmap - Visual Studio Code")
         self.ilerle(10)
         d = self.takipci.durum()
         self.assertEqual(d["proje"], "Bitirme")

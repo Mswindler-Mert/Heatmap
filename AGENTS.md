@@ -1,4 +1,4 @@
-# Antigravity Çalışma Kuralları (Heatmap / ders-takip)
+# Antigravity Çalışma Kuralları (Heatmap)
 
 Bu proje daha önce Claude Code ile geliştirildi. Asıl ayrıntılı devralma belgesi ve tasarım kararları **`SONRAKI_ADIMLAR.md`** (41 KB) ve **`ROADMAP.md`** dosyalarındadır.
 
