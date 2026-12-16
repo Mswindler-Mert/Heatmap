@@ -12,9 +12,13 @@ sekmesinin başlığına ve klavye/fare hareketine bakar; sayacı kendisi başla
 <sub>Paylaşım kartları (1080×1920, Instagram hikâyesi boyutu). Görseldeki veriler örnektir;
 `docs/ornek_gorsel_uret.py` ile yeniden üretilebilir.</sub>
 
-- **Tamamen yerel:** hiçbir veri bilgisayarınızdan çıkmaz, hesap ya da internet gerekmez.
+- **Varsayılan olarak tamamen yerel:** hesap ya da internet gerekmez. Arkadaşlarla kıyaslama ve
+  odak yarışları isteğe bağlıdır; açılırsa bile yalnızca günlük toplam süre paylaşılır
+  ([Gizlilik](#gizlilik)).
 - **Takılıp çıkarılabilir modüller:** her tespit kaynağı ayrı bir dosyadır ve ayardan kapatılabilir.
-- **Öğrenir:** karar veremediği oturumları siz işaretlersiniz, bir dahaki sefere kendisi tanır.
+- **Öğrenir:** karar veremediği oturumları siz işaretlersiniz; ek paket kullanmayan küçük bir
+  makine öğrenmesi modeli benzer başlıkları tanımayı öğrenir ve ne kadar emin olduğunu dürüstçe
+  söyler ([Öğrenen tahmin modeli](#öğrenen-tahmin-modeli)).
 - **Paylaşım kartı:** günlük/haftalık özeti hikâye boyutunda bir görsele çevirir; kartta pencere
   başlıkları yer almaz, yalnızca uygulama ve site adları görünür.
 - **JSON API:** veriyi başka araçlardan (masaüstü dashboard'u, sağlık verisi birleştirme) okuyabilirsiniz.
@@ -53,6 +57,100 @@ Karar motoru bunları şu kurallarla birleştirir:
 
 **Tolerans:** anlık değişiklikler sayacı hemen etkilemez. Varsayılan ayarlarla dersten 15 saniyeden
 kısa ayrılmalar yok sayılır; sayacın başlaması için 5 saniye kesintisiz ders durumu gerekir.
+
+## Öğrenen tahmin modeli
+
+Kurallar yalnızca bildikleri şeyi tanır: listedeki uygulamayı, daha önce görülmüş başlığı ya da
+anahtar kelimeyi. Hiç görülmemiş bir sekme başlığı **belirsiz** kalır. Siz bu başlıklara "çalışma"
+ya da "çalışma değil" dedikçe, ek paket kullanmayan (saf Python) küçük bir model kararlarınızdan
+öğrenir ve benzer başlıklar için tahmin önerir.
+
+```mermaid
+flowchart LR
+    A["Sekme başlığı<br/>+ site adı"] --> B{"Kurallar<br/>tanıyor mu?"}
+    B -- Evet --> K["Kuralın kararı"]
+    B -- Hayır --> C["Özellikleri çıkar<br/>kelime, kelime ikilisi,<br/>kelime parçası, site"]
+    C --> D{"Başlık kelimeleri<br/>yeterince tanıdık mı?"}
+    D -- Hayır --> E["Tahmin yok<br/>(belirsiz kalır)"]
+    D -- Evet --> F["Naive Bayes<br/>ham skor"]
+    F --> G["Kalibrasyon<br/>skor → gerçek olasılık"]
+    G --> H["%60+ öneri göster"]
+    G --> I["%90+ toplu uygula /<br/>otomatik karar (isteğe bağlı)"]
+```
+
+### Model bir başlığa nasıl bakar?
+
+Her başlık birkaç tür **özelliğe** ayrılır. Model, hangi özelliğin hangi kararla birlikte ne sıklıkla
+görüldüğünü sayar (çok terimli Naive Bayes):
+
+| Özellik türü | `Veri Yapıları Algoritmaları - YouTube` için örnek | Neden? |
+|---|---|---|
+| Kelime | `veri`, `yapıları`, `algoritmaları` | Temel sinyal |
+| Kelime ikilisi | `veri yapıları`, `yapıları algoritmaları` | "veri yapıları", tek başına "veri"den çok daha anlamlıdır |
+| Kelime parçası (3-4 harf) | `<alg`, `algo`, `ritm`, `ları>`… | Türkçe ekler: "algoritmalar" öğrenildiyse "algoritmaları" da tanınır |
+| Site | `@youtube.com` | Aynı sitenin genel eğilimi |
+
+Hiç görmediği ekli bir kelimeyi bile tanıyabilir:
+
+| Kararlarınız (eğitim) | Yeni başlık | Model |
+|---|---|---|
+| "Graf Teorisi Algoritmalar" → çalışma<br/>"Komik Kedi Videoları" → çalışma değil | `algoritmaları` | **çalışma (%75)**: kelimenin kendisi yeni ama parçalarının çoğu tanıdık |
+
+**"Yalnızca siteyi tanıyorsa sus" kuralı:** başlıkta tanıdık tek şey `youtube.com` ise model tahmin
+yapmaz. Aksi hâlde her YouTube videosu, sitenin genel eğilimine göre yargılanırdı.
+
+### "%90 eminim" gerçekten %90 mı? (kalibrasyon)
+
+Naive Bayes birbiriyle ilişkili kelimeleri bağımsız kanıtlar gibi sayar. Aynı haberi okumuş beş
+arkadaşın onayını beş ayrı görüş saymak gibidir; bu yüzden model **olduğundan fazla emin** konuşur.
+Heatmap bunu iki adımda düzeltir:
+
+1. **Dürüst sınav (gruplu çapraz doğrulama):** Kararlarınızın beşte biri saklanır, model kalanlarla
+   eğitilip saklananlarda sınanır ve bu beş kez tekrarlanır. "Ders 1" ile "Ders 10" gibi aynı dizinin
+   bölümleri hep aynı parçaya konur; böylece model kopya çekemez.
+2. **Sıcaklık ölçekleme:** Sınav sonuçlarına bakılarak modelin "emin olma" ayarı (`T`) seçilir.
+   `T` büyüdükçe model daha temkinli konuşur.
+
+Gürültülü sentetik bir veride (kararların %10'u tutarsız) 300 örnekle eğitip, hiç görülmemiş
+2000 başlıkta "%90+ eminim" denen tahminleri ölçtük:
+
+```mermaid
+xychart-beta
+    title "%90+ güvenli tahminler: söylenen güven ve gerçek doğruluk"
+    x-axis ["Eski model (T=1)", "Kalibre model (T=4)"]
+    y-axis "Yüzde" 75 --> 100
+    bar [86.1, 91.7]
+    line [98.9, 94.7]
+```
+
+<sub>Çubuk: gerçek doğruluk. Çizgi: modelin söylediği ortalama güven. İkisi ne kadar yakınsa model o kadar dürüst.</sub>
+
+| Eğitim örneği | Eski model: söylenen → gerçek | Kalibre model: söylenen → gerçek |
+|---|---|---|
+| 60 | %97.9 → **%80.1** | %91.5 → %100 (yalnızca 10 tahmin, çok temkinli) |
+| 150 | %98.4 → **%86.4** | %93.1 → %90.0 |
+| 300 | %98.9 → **%86.1** | %94.7 → %91.7 |
+
+Az veriyle model bilerek temkinli davranır: emin olmadığı başlıkları toplu uygulamaya sokmaz.
+Siz karar verdikçe açılır. Arayüz, kendi verinizdeki sonucu da gösterir: doğruluk, kapsam (kaç
+başlığa tahmin yapılabildiği) ve %90+ güvenli tahminlerin gerçek doğruluğu.
+
+### Akıllı soru sırası (aktif öğrenme)
+
+"Karar bekleyenler" listesi varsayılan olarak modeli **en çok geliştirecek** başlıkları üste koyar:
+
+```
+öncelik = süre × (0.5 + belirsizlik)        belirsizlik = 1 − |p − 0.5| × 2
+```
+
+| Başlık | Süre | Model (p: çalışma olasılığı) | Belirsizlik | Öncelik |
+|---|---|---|---|---|
+| A | 40 dk | %52 (kararsız) | 0.96 | **58** |
+| B | 60 dk | %97 (emin) | 0.06 | 34 |
+| C | 20 dk | tahmin yok | 1.00 | 30 |
+
+Kararsız kaldığı 10 başlık için vereceğiniz karar, rastgele 50 karardan daha çok şey öğretir.
+İsterseniz listeyi eskisi gibi yalnızca süreye göre de sıralayabilirsiniz.
 
 ## Kurulum
 
@@ -240,7 +338,10 @@ Süreler saniye cinsindendir (`ders_sn`).
 
 ## Gizlilik
 
-- Web sunucusu yalnızca bu bilgisayardan erişilebilir; uygulama internete hiçbir şey göndermez.
+- Web sunucusu yalnızca bu bilgisayardan erişilebilir (`127.0.0.1`).
+- **Bulut özellikleri isteğe bağlıdır.** `[bulut]` ayarları boş bırakılırsa ya da hesaba giriş
+  yapılmazsa uygulama hiçbir kişisel veriyi internete göndermez; takip, ısı haritası, özetler ve
+  tahmin modeli tamamen yerelde çalışır. Yalnızca güncelleme denetimi GitHub'a sürüm sorar.
 - Tarayıcı eklentisi yalnızca site adını (`youtube.com`) ve ses durumunu, yalnızca bu bilgisayardaki
   Heatmap'e gönderir; adresin tamamı ve sayfa içeriği gönderilmez.
 - Pencere başlıkları ve uygulama adları yalnızca `data/heatmap.db` dosyasında saklanır.
@@ -248,6 +349,26 @@ Süreler saniye cinsindendir (`ders_sn`).
 - Kamera modülü görüntüyü kaydetmez ve göndermez; kare analizden hemen sonra silinir ve ana
   uygulamaya yalnızca "yüz var / yok, kafa açısı" gibi sonuçlar gider. Bir test, kamera işçisinin
   kodunda kare kaydetme ya da ağ kodu bulunmadığını her çalıştırmada denetler.
+
+### Bulut hesabı açarsanız ne paylaşılır?
+
+Arkadaş kıyaslaması ve odak yarışları için Supabase kullanılır. Erişim kuralları veritabanında
+(Row Level Security) tanımlıdır: [`supabase/schema.sql`](supabase/schema.sql).
+
+| Veri | Buluta gider mi? | Kim görür? |
+|---|---|---|
+| Pencere/sekme başlıkları, URL'ler, uygulama adları, kamera | **Asla** | — |
+| E-posta | Yalnızca giriş için | Arkadaşların **görmez** |
+| Kullanıcı adı, görünen ad | Evet | Arkadaşların; istek ve yarışlarda karşı taraf yalnızca adını görür |
+| Günlük toplam süre ve seri (gün başına tek sayı) | Evet | Kabul ettiğin arkadaşlar |
+| Geçmiş günler | Varsayılan **kapalı**; açarsan son 30 gün | Kabul ettiğin arkadaşlar |
+| Ders/proje adları | Varsayılan **kapalı** | Kabul ettiğin arkadaşlar |
+| "Çalışıyor / Mola" durumu ve son görülme | Varsayılan **kapalı** | Kabul ettiğin arkadaşlar |
+| Yarış skoru | Yarışa katılırsan | Yarıştakiler (yalnızca ad ve skor) |
+
+- Ders/proje adı paylaşımını kapatırken daha önce gönderilmiş adların da silinmesini seçebilirsin.
+- Dürüst not: Supabase projesinin sahibi veritabanı panelinden buluta giden her şeyi teknik olarak
+  görebilir. Bu yüzden buluta yalnızca yukarıdaki en az veri gönderilir.
 
 ## Dışa aktarma
 
