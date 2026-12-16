@@ -171,8 +171,30 @@ CREATE TABLE IF NOT EXISTS public.competitions (
 ALTER TABLE public.competitions ADD COLUMN IF NOT EXISTS duration_preset text NOT NULL DEFAULT '1h';
 ALTER TABLE public.competitions ADD COLUMN IF NOT EXISTS winner_user_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL;
 ALTER TABLE public.competitions ADD COLUMN IF NOT EXISTS summary_json jsonb NOT NULL DEFAULT '{}'::jsonb;
-ALTER TABLE public.competitions ALTER COLUMN starts_at TYPE timestamptz USING starts_at::timestamptz;
-ALTER TABLE public.competitions ALTER COLUMN ends_at TYPE timestamptz USING ends_at::timestamptz;
+-- Tür değişikliği yalnızca sütun henüz timestamptz değilse yapılır. Koşulsuz
+-- ALTER, betik ikinci kez çalıştırıldığında ends_at'e bağlı politikalar
+-- (competition_participants_guncelleme) yüzünden "cannot alter type of a column
+-- used in a policy definition" hatası verir.
+DO $$
+DECLARE
+    sutun text;
+BEGIN
+    FOREACH sutun IN ARRAY ARRAY['starts_at', 'ends_at'] LOOP
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'competitions'
+              AND column_name = sutun
+              AND data_type <> 'timestamp with time zone'
+        ) THEN
+            EXECUTE format(
+                'ALTER TABLE public.competitions ALTER COLUMN %I TYPE timestamptz USING %I::timestamptz',
+                sutun, sutun
+            );
+        END IF;
+    END LOOP;
+END
+$$;
 
 CREATE INDEX IF NOT EXISTS idx_competitions_status_ends
     ON public.competitions (status, ends_at DESC);
