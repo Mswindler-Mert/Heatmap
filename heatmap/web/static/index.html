@@ -627,6 +627,11 @@
           <div class="bilgi-seridi" id="tahmin-bilgisi">Tahmin modeli kontrol ediliyor…</div>
           <div class="bekleyen-araclar">
             <div class="araclar">
+              <label class="tahmin-esik-etiket" for="bekleyen-sirala">Sırala</label>
+              <select id="bekleyen-sirala" aria-label="Karar bekleyenleri sırala">
+                <option value="oncelik" selected>Önce kararsızlar (önerilen)</option>
+                <option value="sure">Süreye göre</option>
+              </select>
               <label class="tahmin-esik-etiket" for="tahmin-esik">Güven eşiği</label>
               <select id="tahmin-esik" aria-label="Tahmin güven eşiği">
                 <option value="70">%70 ve üzeri</option>

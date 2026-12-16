@@ -109,7 +109,7 @@ class BaslikDedektoru(Dedektor):
         # Bu başlıklar sayacı hiç etkilemez (örn. takip panelinin kendi sekmesi).
         self.yok_sayilanlar = bolum.get("yok_sayilan_basliklar", [])
         self.kural_kaynagi = kural_kaynagi or (lambda: [])
-        # Öğrenen tahmin: yalnızca ayarlardan açıkça izin verilirse ve güven eşiği geçilirse karar verir.
+        # Öğrenen tahmin: yalnızca ayarlardan açıkça izin verilirse ve kalibre güven eşiği geçilirse karar verir.
         tahmin = ayarlar.get("tahmin", {})
         self.tahminci = tahminci
         self.tahmin_otomatik = bool(tahmin.get("etkin", True) and tahmin.get("otomatik_karar", False))
@@ -150,7 +150,7 @@ class BaslikDedektoru(Dedektor):
         if hukum is not None:
             return hukum, "Anahtar kelime: " + ", ".join(eslesen)
 
-        # 5) Hiçbir kural tutmadı: izin verildiyse öğrenen modelin güvenli tahmini
+        # 5) Hiçbir kural tutmadı: izin verildiyse öğrenen modelin kalibre güvenli tahmini
         if self.tahminci is not None and self.tahmin_otomatik:
             tahmin = self.tahminci.tahmin_et(temiz_baslik, alan_adi)
             if tahmin and tahmin["olasilik"] >= self.tahmin_esigi:

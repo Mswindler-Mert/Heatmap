@@ -539,6 +539,13 @@ async function saglikSil() {
 let bekleyenListesi = [];
 let seciliBekleyenIndeks = 0;
 let tahminOnayVerisi = null;
+let bekleyenSirala = "oncelik";
+
+try {
+  const kayitliSira = localStorage.getItem("heatmap_bekleyen_sirala");
+  if (kayitliSira === "oncelik" || kayitliSira === "sure") bekleyenSirala = kayitliSira;
+} catch { /* özel pencerede localStorage kapalı olabilir */ }
+if ($("bekleyen-sirala")) $("bekleyen-sirala").value = bekleyenSirala;
 
 function oneriRozeti(oneri) {
   const rozetEl = el("span", `oneri ${oneri.hukum}`,
@@ -556,8 +563,18 @@ async function tahminBilgisiniYenile() {
   else if (!b.hazir) yazi = `Tahmin modeli için daha fazla karar gerekiyor (${b.ornek_sayisi}/${b.en_az_ornek} farklı başlık).`;
   else {
     yazi = `Tahmin modeli ${b.ornek_sayisi} farklı başlıktan öğrendi`;
-    if (b.dogruluk != null) yazi += `; çapraz doğrulamada tahminlerin %${Math.round(b.dogruluk * 100)}'i doğru`;
-    yazi += ". Sen karar verdikçe gelişir.";
+    if (b.dogruluk != null && b.kapsam != null) {
+      yazi += `; çapraz doğrulamada tahmin edebildiklerinin %${Math.round(b.dogruluk * 100)}'si doğru, `
+        + `başlıkların %${Math.round(b.kapsam * 100)}'sine tahmin yapabildi`;
+    } else if (b.kapsam != null) {
+      yazi += `; çapraz doğrulamada başlıkların %${Math.round(b.kapsam * 100)}'sine tahmin yapabildi`;
+    } else if (b.dogruluk != null) {
+      yazi += `; çapraz doğrulamada tahmin edebildiklerinin %${Math.round(b.dogruluk * 100)}'si doğru`;
+    }
+    yazi += ".";
+    if (b.yuksek_guven_dogrulugu != null && (b.yuksek_guven_sayisi || 0) > 0) {
+      yazi += ` %90+ güvenli tahminlerin %${Math.round(b.yuksek_guven_dogrulugu * 100)}'si doğru çıktı.`;
+    }
   }
   $("tahmin-bilgisi").textContent = yazi;
 }
@@ -586,6 +603,11 @@ function bekleyenSatiri(k, indeks) {
   ust.append(rozet("belirsiz"), el("span", "ad", k.ad));
   if (k.alan_adi) ust.append(el("span", "soluk", k.alan_adi));
   if (k.oneri) ust.append(oneriRozeti(k.oneri));
+  if (k.tahmin && typeof k.belirsizlik === "number" && k.belirsizlik >= 0.5) {
+    const kararsiz = el("span", "oneri kararsiz", "kararsız");
+    kararsiz.title = "Model bu başlıkta kararsız; senin kararın modeli en çok geliştiren örneklerden biri olur.";
+    ust.append(kararsiz);
+  }
   sol.append(ust);
   if (k.tur === "baslik") sol.append(el("div", "deger", k.deger));
   sol.append(el("div", "soluk",
@@ -617,8 +639,30 @@ function bekleyenSatiri(k, indeks) {
   return satir;
 }
 
+function bekleyenleriSirala(liste) {
+  const kopya = [...liste];
+  if (bekleyenSirala === "sure") {
+    kopya.sort((a, b) => b.sure_sn - a.sure_sn);
+  } else {
+    kopya.sort((a, b) => {
+      const pa = a.sure_sn * (0.5 + (a.belirsizlik ?? 1));
+      const pb = b.sure_sn * (0.5 + (b.belirsizlik ?? 1));
+      return (pb - pa) || (b.sure_sn - a.sure_sn);
+    });
+  }
+  return kopya;
+}
+
+function bekleyenListesiniCiz() {
+  const sirali = bekleyenleriSirala(bekleyenListesi);
+  const sayi = sirali.length;
+  seciliBekleyenIndeks = Math.max(0, Math.min(seciliBekleyenIndeks, Math.max(0, sayi - 1)));
+  $("bekleyenler").replaceChildren(...(sayi ? sirali.map((k, i) => bekleyenSatiri(k, i))
+    : [el("div", "bos", "Harika! Karar bekleyen başlık ya da uygulama yok.")]));
+}
+
 async function bekleyenleriYenile() {
-  const liste = await api("/api/karar-bekleyenler");
+  const liste = await api(`/api/karar-bekleyenler?sirala=${encodeURIComponent(bekleyenSirala)}`);
   bekleyenListesi = liste;
   const sayi = liste.length;
   $("bekleyen-sayisi").textContent = sayi ? `(${sayi})` : "";
@@ -628,9 +672,7 @@ async function bekleyenleriYenile() {
   menuRozet.hidden = sayi === 0;
 
   if (aktifSayfa === "bekleyenler") {
-    seciliBekleyenIndeks = Math.max(0, Math.min(seciliBekleyenIndeks, Math.max(0, sayi - 1)));
-    $("bekleyenler").replaceChildren(...(sayi ? liste.map((k, i) => bekleyenSatiri(k, i))
-      : [el("div", "bos", "Harika! Karar bekleyen başlık ya da uygulama yok.")]));
+    bekleyenListesiniCiz();
     tahminBilgisiniYenile().catch(() => {});
   }
 }
@@ -703,6 +745,14 @@ async function tahminTopluUygula() {
 }
 
 $("tahmin-toplu-dugme").addEventListener("click", tahminOnizle);
+$("bekleyen-sirala").addEventListener("change", (olay) => {
+  bekleyenSirala = olay.target.value === "sure" ? "sure" : "oncelik";
+  try {
+    localStorage.setItem("heatmap_bekleyen_sirala", bekleyenSirala);
+  } catch { /* özel pencerede localStorage kapalı olabilir */ }
+  seciliBekleyenIndeks = 0;
+  bekleyenListesiniCiz();
+});
 $("tahmin-esik").addEventListener("change", () => {
   tahminOnayiKapat();
   $("tahmin-toplu-mesaj").textContent = "";

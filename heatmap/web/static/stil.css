@@ -969,6 +969,7 @@ input[type="password"], input[type="url"], input[type="number"], input[type="sea
 }
 .oneri.ders { background: var(--ders-zemin); border-color: var(--yesil); color: var(--yesil); }
 .oneri.ders_degil { background: var(--degil-zemin); border-color: var(--kirmizi); color: var(--kirmizi); }
+.oneri.kararsiz { background: var(--kart-ic); border-color: var(--altin); color: var(--altin); }
 
 .bekleyen-araclar {
   display: flex;

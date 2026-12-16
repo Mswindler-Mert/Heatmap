@@ -758,26 +758,56 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/tahmin")
     def tahmin_bilgisi():
-        """Öğrenen modelin durumu: kaç örnekten öğrendi, hazır mı, çapraz doğrulama doğruluğu."""
+        """Öğrenen modelin durumu: kaç örnekten öğrendi, hazır mı, çapraz doğrulama doğruluğu, kapsam ve sıcaklık."""
         if tahminci is None:
             return {"etkin": False}
         return {"etkin": ortam.ayarlar.get("tahmin", {}).get("etkin", True), **tahminci.bilgi}
 
     @app.get("/api/karar-bekleyenler")
-    def karar_bekleyenler():
-        """BÜTÜN günlerde hâlâ belirsiz olan başlıklar/uygulamalar (toplam süreye göre) ve öneriler."""
+    def karar_bekleyenler(sirala: Literal["oncelik", "sure"] = "oncelik"):
+        """BÜTÜN günlerde hâlâ belirsiz olan başlıklar/uygulamalar, öneriler ve belirsizlik.
+
+        Varsayılan sıralama ("oncelik") aktif öğrenme önceliğidir: sure_sn * (0.5 + belirsizlik).
+        Böylece uzun süreli ve modelin kararsız kaldığı başlıklar üstte görünür; tamamen emin
+        ama çok uzun olanlar da kaybolmaz. "sure" seçilirse yalnızca toplam süreye göre sıralanır.
+        """
+        tahmin_etkin = tahminci is not None and ortam.ayarlar.get("tahmin", {}).get("etkin", True)
         sonuc = []
         for k in depo.karar_bekleyenler():
+            sure_sn = round(k["sure_sn"])
             if k["tur"] == "baslik":
                 ad, _ = ortam.adlandirici.etiket({"kaynak": "baslik", "baslik": k["deger"], "alan_adi": k["alan_adi"]})
+                # Eşiksiz ham (kalibre) tahmin: belirsizlik hesabı ve "kararsız" rozeti için
+                ham_tahmin = (
+                    tahminci.tahmin_et(k["deger"], k["alan_adi"] or "")
+                    if tahmin_etkin and k["deger"]
+                    else None
+                )
+                satir_oneri = ham_tahmin if ham_tahmin and ham_tahmin["olasilik"] >= ONERI_ESIGI else None
+                if ham_tahmin is None:
+                    # Model hiç tahmin yürütemediyse en belirsiz durumdadır (1.0).
+                    belirsizlik = 1.0
+                else:
+                    # p: kalibre DERS olasılığı; 0.5'e yaklaştıkça belirsizlik 1'e yaklaşır.
+                    p_ders = ham_tahmin["olasilik"] if ham_tahmin["hukum"] == "ders" else 1.0 - ham_tahmin["olasilik"]
+                    belirsizlik = round(max(0.0, min(1.0, 1.0 - abs(p_ders - 0.5) * 2.0)), 3)
             else:
                 ad = ortam.adlandirici.uygulama_adi(k["deger"])
+                ham_tahmin = None
+                satir_oneri = None
+                belirsizlik = 1.0
             sonuc.append({
                 "tur": k["tur"], "deger": k["deger"], "ad": ad, "alan_adi": k["alan_adi"] or "",
-                "oturum_sayisi": k["oturum_sayisi"], "sure_sn": round(k["sure_sn"]),
+                "oturum_sayisi": k["oturum_sayisi"], "sure_sn": sure_sn,
                 "son_gorulme": _saat(k["son"]),
-                "oneri": oneri(k["deger"], k["alan_adi"]) if k["tur"] == "baslik" else None,
+                "oneri": satir_oneri,
+                "tahmin": ham_tahmin,
+                "belirsizlik": belirsizlik,
             })
+        if sirala == "sure":
+            sonuc.sort(key=lambda s: s["sure_sn"], reverse=True)
+        else:
+            sonuc.sort(key=lambda s: (s["sure_sn"] * (0.5 + s["belirsizlik"]), s["sure_sn"]), reverse=True)
         return sonuc
 
     @app.post("/api/karar-bekleyenler")
@@ -792,7 +822,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         return {"tamam": True, "duzeltilen": sayi}
 
     def _tahmin_adaylari(esik_yuzde: int) -> dict:
-        """Verilen güven eşiğini geçen bekleyen tarayıcı başlıklarını ve durum imzasını hesaplar."""
+        """Verilen kalibre güven eşiğini geçen bekleyen tarayıcı başlıklarını ve durum imzasını hesaplar."""
         bekleyenler = depo.karar_bekleyenler()
         tahmin_etkin = tahminci is not None and ortam.ayarlar.get("tahmin", {}).get("etkin", True)
         esik = esik_yuzde / 100.0
