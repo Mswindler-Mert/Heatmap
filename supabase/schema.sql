@@ -298,33 +298,6 @@ AS $$
     );
 $$;
 
--- İki kullanıcı ŞU AN SÜREN (aktif ve bitiş zamanı gelmemiş) bir yarışta birlikte mi?
--- NOT: Artık hiçbir politika kullanmıyor (yarıştaki arkadaş olmayan kişiler profil satırının
--- tamamını — canlı durum, son görülme, arkadaş kodu — okumasın diye profiles_okuma yalnızca
--- kendin, admin ve kabul edilmiş arkadaşlara açıktır; yarış ekranındaki katılımcı adları
--- yaris_katilimci_adlari() RPC'sinden gelir). Eski kurulumlarda başka bir yerden çağrılıyorsa
--- kırılmasın diye silinmedi.
-CREATE OR REPLACE FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM public.competition_participants cp1
-        JOIN public.competition_participants cp2
-          ON cp1.competition_id = cp2.competition_id
-        JOIN public.competitions c
-          ON c.id = cp1.competition_id
-        WHERE cp1.user_id = auth.uid()
-          AND cp2.user_id = hedef_kullanici
-          AND c.status = 'active'
-          AND c.ends_at > now()
-    );
-$$;
-
 -- Kullanıcı bu yarışın kurucusu mu? (Katılımcı tablosuna doğrudan INSERT yalnızca kurucuya açık;
 -- diğer herkes davet koduyla yarisa_katil() RPC'si üzerinden katılır.)
 CREATE OR REPLACE FUNCTION public.yaris_kurucusu_mu(hedef_yaris uuid)
@@ -891,7 +864,6 @@ GRANT EXECUTE ON FUNCTION public.admin_mi() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.geri_bildirim_yetkili_mi() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.arkadas_mi(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.arkadas_baglantisi_var_mi(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.ortak_yaris_var_mi(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.yaris_uyesi_mi(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.arkadas_istegi_gonder(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.yarisa_katil(text) TO authenticated;
@@ -918,7 +890,9 @@ ALTER TABLE public.competitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.competition_participants ENABLE ROW LEVEL SECURITY;
 
 -- --- 3.1 profiles ---
--- Profilin tamamını yalnızca kendin, admin ve KABUL EDİLMİŞ arkadaşların okuyabilir.
+-- Profilin tamamını yalnızca kendin ve KABUL EDİLMİŞ arkadaşların okuyabilir. Admin, yalnızca
+-- geri bildirim göndermiş kişilerin profilini görür (geri bildirim panelinde gönderenin adı için);
+-- diğer kullanıcıların profillerini göremez.
 -- Bekleyen istekteki kişi yalnızca adları görür (bekleyen_istek_profilleri RPC'si);
 -- aktif veya bitmiş yarıştaki katılımcı adları yaris_katilimci_adlari RPC'sinden gelir.
 DROP POLICY IF EXISTS profiles_okuma ON public.profiles;
@@ -927,9 +901,19 @@ CREATE POLICY profiles_okuma ON public.profiles
     TO authenticated
     USING (
         id = auth.uid()
-        OR public.admin_mi()
         OR public.arkadas_mi(id)
+        OR (
+            public.admin_mi()
+            AND EXISTS (
+                SELECT 1 FROM public.feedback_items f
+                WHERE f.user_id = profiles.id
+            )
+        )
     );
+
+-- Eski sürümde profiles_okuma politikasının kullandığı ortak_yaris_var_mi artık hiçbir yerde
+-- kullanılmıyor. Politika yukarıda yeniden oluşturulduğu için bağımlılık kalmadı; güvenle silinir.
+DROP FUNCTION IF EXISTS public.ortak_yaris_var_mi(uuid);
 
 DROP POLICY IF EXISTS profiles_ekleme ON public.profiles;
 CREATE POLICY profiles_ekleme ON public.profiles

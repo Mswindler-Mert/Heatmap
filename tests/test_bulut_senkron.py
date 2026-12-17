@@ -318,11 +318,14 @@ class DonguDayanikliligiTesti(SenkronTemeli):
         takipci = _SahteTakipci()
         takipci.hata_firlat = KeyError("beklenmeyen")
         senk = self._dongulu(takipci)
-        senk.baslat()
-        self.assertTrue(takipci.cagri_bekle(1), "Döngü ilk eşitlemeyi denemedi")
-        senk.aktif_yaris_bildir(True)   # Döngüyü yeniden uyandırır (oturum kapanışı sınırına takılmaz)
-        self.assertTrue(takipci.cagri_bekle(2), "Döngü ilk hatadan sonra öldü")
-        self.assertTrue(senk._thread.is_alive())
+        # Kasıtlı hata günlüğe yazılır; assertLogs onu yakalar (test çıktısında gürültü yapmasın)
+        with self.assertLogs("heatmap.bulut", level="ERROR"):
+            senk.baslat()
+            self.assertTrue(takipci.cagri_bekle(1), "Döngü ilk eşitlemeyi denemedi")
+            senk.aktif_yaris_bildir(True)   # Döngüyü yeniden uyandırır (oturum kapanışı sınırına takılmaz)
+            self.assertTrue(takipci.cagri_bekle(2), "Döngü ilk hatadan sonra öldü")
+            self.assertTrue(senk._thread.is_alive())
+            senk.durdur()   # Thread'in ikinci hatayı da günlüğe yazmasını bekler (join)
 
     def test_dongu_hatayi_gunluge_yazar(self):
         takipci = _SahteTakipci()

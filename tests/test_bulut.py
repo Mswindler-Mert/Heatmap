@@ -498,7 +498,6 @@ class BulutVeGizlilikTesti(unittest.TestCase):
             "geri_bildirim_yetkili_mi()",
             "arkadas_mi(uuid)",
             "arkadas_baglantisi_var_mi(uuid)",
-            "ortak_yaris_var_mi(uuid)",
             "yaris_uyesi_mi(uuid)",
             "arkadas_istegi_gonder(text)",
             "yarisa_katil(text)",
@@ -556,9 +555,9 @@ class BulutVeGizlilikTesti(unittest.TestCase):
         self.assertNotIn("admin_mi", gunluk_okuma)
         self.assertIn("user_id = auth.uid()", gunluk_okuma)
         self.assertIn("public.arkadas_mi(user_id)", gunluk_okuma)
-        ortak = kod.split("FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)", 1)[1].split("$$;", 1)[0]
-        self.assertIn("c.status = 'active'", ortak)
-        self.assertIn("c.ends_at > now()", ortak)
+        # Kullanılmayan ortak_yaris_var_mi tanımlanmaz, eski kurulumlarda da silinir
+        self.assertNotIn("FUNCTION public.ortak_yaris_var_mi", kod)
+        self.assertIn("DROP FUNCTION IF EXISTS public.ortak_yaris_var_mi(uuid);", kod)
 
         # Bulgu 4: bekleyen istek ve ortak yarış profil satırını açmaz; paylaşım kapalıyken son görülme tutulmaz
         profil_okuma = ifade("CREATE POLICY profiles_okuma")

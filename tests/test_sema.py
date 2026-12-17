@@ -169,8 +169,15 @@ class SupabaseSemaGizlilikTesti(unittest.TestCase):
         politika = self._politika(kod, "profiles_okuma")
         self.assertNotIn("ortak_yaris_var_mi", politika)
         self.assertNotIn("arkadas_baglantisi_var_mi", politika)
-        # Eski kurulumlar için fonksiyon silinmeden kalır
-        self.assertIn("FUNCTION public.ortak_yaris_var_mi(hedef_kullanici uuid)", kod)
+        # Kullanılmayan fonksiyon, politika yeniden oluşturulduktan SONRA silinir
+        # (eski kurulumda politika ona bağlı olduğu için önce silinirse hata verir)
+        politika_yeri = kod.index("CREATE POLICY profiles_okuma")
+        silme_yeri = kod.index("DROP FUNCTION IF EXISTS public.ortak_yaris_var_mi(uuid);")
+        self.assertLess(politika_yeri, silme_yeri)
+        # Admin yalnızca geri bildirim gönderenlerin profilini görür
+        self.assertIn("public.admin_mi()", politika)
+        self.assertIn("FROM public.feedback_items f", politika)
+        self.assertIn("f.user_id = profiles.id", politika)
         # Yarış adları RPC'si yalnızca kimlik + ad alanlarını döndürür
         rpc = kod.split("FUNCTION public.yaris_katilimci_adlari(yaris_idler uuid[])", 1)[1].split("$$;", 1)[0]
         self.assertIn("RETURNS TABLE (competition_id uuid, user_id uuid, username text, display_name text)", rpc)
