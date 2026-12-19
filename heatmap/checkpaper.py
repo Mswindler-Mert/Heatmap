@@ -55,7 +55,8 @@ IPTAL_UYARISI = (
     "Yeniden bağlamak için CheckPaper cihazını yeniden bağla (yeni cihaz oluşturulur)."
 )
 CIHAZ_ADI_EN_UZUN = 60
-_AKTIF_OLMAYAN_KAYNAKLAR = ("bosta", "manuel")
+# tablet / telefon: Heatmap Mobil'den gelen oturumlar PC kullanımı DEĞİLDİR (bkz. depo.MOBIL_KAYNAKLARI).
+_AKTIF_OLMAYAN_KAYNAKLAR = ("bosta", "manuel", "tablet", "telefon")
 _KILIT_EKRANI = frozenset(("lockapp.exe", "logonui.exe"))
 
 # Eski kayıtlarda alan_adi boş olabilir; yalnızca başlığın SONUNDAKİ kesin site eki yedek sayılır.

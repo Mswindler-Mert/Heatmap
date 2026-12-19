@@ -120,7 +120,7 @@ CREATE INDEX IF NOT EXISTS idx_cihaz_oturumlari_guncelleme ON public.cihaz_oturu
 ### 4.2 Yerel kayıt
 - `oturumlar` tablosuna yazılır: `kaynak = "tablet"` (ya da `"telefon"`), `hukum = "ders"`,
   `uygulama = paket adı`, `aciklama = cihaz adı`, `baslik = NULL` (tablet başlık göndermez).
-- **Şema taşıması v8** (`GOCLER` sonuna): `oturumlar.dis_kimlik TEXT` sütunu ve
+- **Şema taşıması v9** (`GOCLER` sonuna): `oturumlar.dis_kimlik TEXT` sütunu ve
   `dis_kimlik IS NOT NULL` için benzersiz dizin. Aynı tablet oturumu ikinci kez gelirse yalnızca
   `bitis` güncellenir; senin düzeltmen (`duzeltme`) ve proje etiketin korunur.
 
@@ -191,7 +191,7 @@ Kalıcı bildirim yok.
 
 | Aşama | Ne yapılır | Nasıl test edilir | Senin yapacağın |
 |---|---|---|---|
-| **1. Birleşik süre (PC)** | Şema v8 (`dis_kimlik`), `_ders_parcalari`, depo fonksiyonlarının buna geçmesi, `depo.mobil_oturum_yaz`, CheckPaper/bildirim hariç tutmaları | Birim testleri: 80 dk örneği, iç içe, tablet-tablet çakışması, düzeltilmiş tablet oturumu, tekrar içe aktarma, eski veritabanından v8'e taşıma; mevcut bütün testler aynen geçmeli | Yok |
+| **1. Birleşik süre (PC)** | Şema v9 (`dis_kimlik`), `_ders_parcalari`, depo fonksiyonlarının buna geçmesi, `depo.mobil_oturum_yaz`, CheckPaper/bildirim hariç tutmaları | Birim testleri: 80 dk örneği, iç içe, tablet-tablet çakışması, düzeltilmiş tablet oturumu, tekrar içe aktarma, eski veritabanından v9'a taşıma; mevcut bütün testler aynen geçmeli | Yok |
 | **2. Bulut tablo + çekici** | `schema.sql` bölümü, `heatmap/mobil.py`, `BulutSenkronlayici` bağlantısı, `[bulut] mobil_oturumlari_cek` ayarı | Sahte HTTP ile testler (doğrulama, YouTube atlama, sayfalama, hata), şemayı iki kez çalıştırma kontrolü | Supabase SQL Editor'de `schema.sql`'i bir kez çalıştırmak |
 | **3. Arayüz** | Tablet rozeti, alt şerit, Ayarlar alanı, okunabilir adlar, CHANGELOG + sürüm | Geçici veritabanıyla 8766 portunda önizleme ve ekran görüntüsü | Heatmap'i yeniden başlatmak |
 | **4. Android uygulaması** | `android/` projesi, Kotlin kodu, birim testleri, `android.yml` iş akışı, `android/README.md` | JVM birim testleri (oturum toplama, kimlik, YouTube yasağı, eşitleyici sahte istemciyle), lint, Actions'ta APK | GitHub'a `HEATMAP_SUPABASE_URL` / `HEATMAP_SUPABASE_ANON_KEY` değişkenlerini eklemek (isteğe bağlı: imza anahtarı secret'ları) |
