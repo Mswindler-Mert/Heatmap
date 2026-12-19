@@ -55,9 +55,12 @@ class ApiTesti(unittest.TestCase):
         self.klasor.cleanup()
 
     def oturum_ekle(self, uygulama, kaynak, baslik, dakika, alan_adi=""):
-        bas = self.depo.gun_araligi(self.bugun)[0] + 3600
+        # Oturumlar gerçek takipçideki gibi ARKA ARKAYA dizilir (01:00'den başlayarak); üst üste
+        # binselerdi çakışan dakikalar bir kez sayılırdı (depo.ders_parcalari).
+        bas = getattr(self, "_sonraki_bas", None) or self.depo.gun_araligi(self.bugun)[0] + 3600
         oid = self.depo.oturum_baslat(Durum("ders", uygulama, kaynak, "", uygulama, baslik, alan_adi), bas)
         self.depo.oturum_bitisini_guncelle(oid, bas + dakika * 60)
+        self._sonraki_bas = bas + dakika * 60
         return oid
 
     # --- Güvenlik ---------------------------------------------------------

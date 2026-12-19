@@ -4,6 +4,11 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Çift saymayan çalışma süresi (Heatmap Mobil hazırlığı, `heatmap/depo.py`, şema v8):** Çalışma süresi artık çalışma sayılan zaman aralıklarının **birleşimi**; aynı dakika iki kaynakta birden görünse de bir kez sayılır (örn. bilgisayar 14:00-15:00 + tablet 14:40-15:20 = 80 dk). Günlük süre, hedef, seri, zincir, ısı haritası, saat dağılımı, dökümler, bulut günlük özeti ve yarış skoru bu kuralı kullanır. Çakışan dakikalar öncelikli kaynağa yazılır: bilgisayar > manuel kayıt > tablet/telefon.
+  - **Görünür etki:** Saatini elle seçtiğin bir manuel çalışma kaydı aynı saatteki bilgisayar oturumuyla çakışıyorsa, çakışan kısım artık iki kez sayılmıyor (önceden sayılıyordu). Bilgisayarın kendi oturumları hiç çakışmadığı için diğer her şey aynı kalır.
+  - **Şema v8:** `oturumlar.dis_kimlik` sütunu (tablet/telefondan gelecek oturumların buluttaki kimliği; aynı oturum ikinci kez gelince kopya açılmaz). Taşımadan önce otomatik yedek alınır.
+  - Tablet/telefon oturumları CheckPaper'a "PC kullanımı" olarak gönderilmez ve uzun odak bildirimini tetiklemez. (Tablet oturumlarını buluttan çekme sonraki adımda.)
+
 - **Bulut gizlilik sıkılaştırması (`supabase/schema.sql`, `heatmap/bulut.py`, `heatmap/web/api.py`, `heatmap/ayar_duzenleyici.py`, `uygulama.js`):**
   - **Admin günlük özet erişimi kaldırıldı:** `daily_summaries_okuma` RLS politikasından `admin_mi()` dalı çıkarıldı; günlük özetleri artık yalnızca hesabın sahibi ve kabul edilmiş arkadaşları okuyabilir.
   - **Yarış üzerinden profil okuma kaldırıldı:** `profiles_okuma` politikasından `ortak_yaris_var_mi(id)` dalı çıkarıldı; yarış ekranındaki katılımcı adları yalnızca `yaris_katilimci_adlari` sunucu fonksiyonundan (`competition_id`, `user_id`, `username`, `display_name`) gelir, arkadaş olmayan yarış katılımcıları canlı durum/son görülme/arkadaş kodu alanlarını göremez.

@@ -10,6 +10,7 @@ Program açılınca bu numaraya bakılır ve eksik taşımalar SIRAYLA uygulanı
     sürüm 4  ->  5 : zincir_halkalari tablosu (Zinciri Kırma halkaları ve kalkanları)
     sürüm 5  ->  6 : oturumlar.proje sütunu ve proje_etiketleri tablosu (Ders / Proje takibi)
     sürüm 6  ->  7 : proje_etiketleri haftalık hedef (dk) ve sınav/teslim tarihi sütunları
+    sürüm 7  ->  8 : oturumlar.dis_kimlik sütunu (Heatmap Mobil'den gelen tablet/telefon oturumları)
 
 Kurallar:
   * Var olan bir taşıma ASLA değiştirilmez; şema değişecekse listenin sonuna YENİ bir
@@ -107,6 +108,16 @@ def _g7_proje_hedefleri(vt) -> None:
         vt.execute("ALTER TABLE proje_etiketleri ADD COLUMN teslim_tarihi TEXT")
 
 
+def _g8_dis_kimlik(vt) -> None:
+    # Dışarıdan (Heatmap Mobil: tablet / telefon) gelen oturumların buluttaki kimliği.
+    # Aynı oturum ikinci kez çekilince yeni satır açılmasın, var olanın bitişi güncellensin diye
+    # benzersizdir. Bilgisayarın kendi oturumlarında NULL kalır (kısmi dizin NULL'ları saymaz).
+    if "dis_kimlik" not in _sutunlar(vt, "oturumlar"):
+        vt.execute("ALTER TABLE oturumlar ADD COLUMN dis_kimlik TEXT")
+    vt.execute("CREATE UNIQUE INDEX IF NOT EXISTS oturumlar_dis_kimlik"
+               " ON oturumlar (dis_kimlik) WHERE dis_kimlik IS NOT NULL")
+
+
 GOCLER: list[tuple[int, str, Callable]] = [
     (1, "İlk tablolar: oturumlar, öğrenilen kurallar", _g1_ilk_tablolar),
     (2, "oturumlar.alan_adi sütunu (tarayıcı eklentisi)", _g2_alan_adi),
@@ -115,6 +126,7 @@ GOCLER: list[tuple[int, str, Callable]] = [
     (5, "zincir_halkalari tablosu (Zinciri Kırma)", _g5_zincir_halkalari),
     (6, "oturumlar.proje sütunu ve proje_etiketleri tablosu", _g6_proje_etiketi),
     (7, "proje_etiketleri haftalık hedef ve teslim tarihi sütunları", _g7_proje_hedefleri),
+    (8, "oturumlar.dis_kimlik sütunu (tablet / telefon oturumları)", _g8_dis_kimlik),
 ]
 GUNCEL_SURUM = GOCLER[-1][0]
 

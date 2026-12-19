@@ -131,7 +131,7 @@ class SemaTesti(unittest.TestCase):
             vt.execute("INSERT INTO proje_etiketleri (ad, olusturma) VALUES ('Algoritmalar', 100.0)")
             vt.commit()
         uygulanan = semayi_guncelle(self.db, self.yedekler)
-        self.assertEqual(uygulanan, [7])
+        self.assertEqual(uygulanan, list(range(7, GUNCEL_SURUM + 1)))   # 7 ve sonrakiler
         self.guncel_mi()
         depo = Depo(self.db)
         detaylar = depo.proje_etiket_detaylari()
