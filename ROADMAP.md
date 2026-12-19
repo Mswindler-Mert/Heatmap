@@ -159,8 +159,10 @@ yerel süreye **çift saymadan** ekler. Tabletten YouTube hiçbir zaman ders say
 1. ✅ **Birleşik süre (PC):** şema v9 (`oturumlar.dis_kimlik`), `depo.ders_parcalari` (süre = aralıkların birleşimi;
    öncelik bilgisayar > manuel > tablet/telefon), bütün süre fonksiyonları buna geçti, `depo.mobil_oturum_yaz`,
    CheckPaper ve uzun odak bildirimi tablet oturumlarını saymaz. `tests/test_birlesim.py`.
-2. 🔲 **Bulut tablosu + çekici:** `public.cihaz_oturumlari` (yalnızca sahibi), `heatmap/mobil.py`,
-   `[bulut] mobil_oturumlari_cek`.
+2. ✅ **Bulut tablosu + çekici:** `public.cihaz_oturumlari` (yalnızca sahibi; YouTube sunucuda da reddedilir),
+   `heatmap/mobil.py` (`MobilCekici`: `updated_at` işaretiyle 10 dk örtüşmeli, sayfalı çekme; her satır yeniden
+   doğrulanır), `BulutSenkronlayici` günlük özetten ÖNCE çeker, `[bulut] mobil_oturumlari_cek` (varsayılan kapalı).
+   `tests/test_mobil.py`. ❓ Şema gerçek Supabase'de henüz çalıştırılmadı.
 3. 🔲 **Arayüz:** Tablet rozeti, zaman şeridinde alt şerit (şeridin kendi toplamı da birleşime geçecek), Ayarlar alanı.
 4. 🔲 **Android uygulaması:** `android/`, birim testleri, `android.yml` ile APK.
 5. 🔲 **Cihazda deneme** (kullanıcının katılımıyla).

@@ -241,6 +241,7 @@ def main() -> None:
         takipci=takipci,
         ayarlar_kaynagi=lambda: calisan["ayarlar"],
         checkpaper_durum_dosyasi=VERI_KLASORU / "checkpaper_senkron.json",   # Yalnızca ayar açıksa kullanılır
+        mobil_durum_dosyasi=VERI_KLASORU / "mobil_senkron.json",             # Yalnızca ayar açıksa kullanılır
     )
     takipci.oturum_bitis_kancasi = bulut_senkron.oturum_kapandi_bildir
     bulut_senkron.baslat()

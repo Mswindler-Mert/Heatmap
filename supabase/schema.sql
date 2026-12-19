@@ -1113,5 +1113,79 @@ CREATE POLICY competition_participants_ayrilma ON public.competition_participant
     TO authenticated
     USING (user_id = auth.uid() OR public.admin_mi());
 
+-- ============================================================================
+--  4) HEATMAP MOBİL: TABLET / TELEFON DERS OTURUMLARI
+-- ============================================================================
+-- Heatmap Mobil (Android) yalnızca kullanıcının seçtiği ders uygulamalarının ön plan
+-- oturumlarını yazar: paket adı + başlangıç/bitiş + cihaz adı/türü. Uygulama içeriği, not metni,
+-- dosya adı, pencere başlığı veya URL YOKTUR. Bilgisayardaki Heatmap bu satırları çekip yerel
+-- süreye çift saymadan ekler (docs/heatmap-mobil-tasarim.md).
+--
+-- GİZLİLİK: satırları YALNIZCA sahibi okur/yazar/siler. Admin, arkadaş ya da yarış rakibi
+-- okuyamaz (arkadaşlar yine yalnızca daily_summaries'teki günlük toplamı görür).
+CREATE TABLE IF NOT EXISTS public.cihaz_oturumlari (
+    user_id     uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE CASCADE,
+    -- Tabletin ürettiği kimlik: sha256("hm-v1|cihaz_id|paket|başlangıç_ms"). Süren oturum her
+    -- eşitlemede AYNI satırı günceller (on_conflict=user_id,id), kopya oluşmaz.
+    id          text NOT NULL CHECK (id ~ '^[0-9a-f]{64}$'),
+    cihaz_id    uuid NOT NULL,                                        -- kurulumda rastgele üretilir
+    cihaz_adi   text NOT NULL CHECK (char_length(cihaz_adi) BETWEEN 1 AND 60),
+    cihaz_turu  text NOT NULL CHECK (cihaz_turu IN ('tablet', 'telefon')),
+    -- Tablet yalnızca ders oturumu gönderir (en az veri ilkesi); sütun ileride genişletilebilsin diye var.
+    kategori    text NOT NULL DEFAULT 'ders' CHECK (kategori = 'ders'),
+    -- Android paket adı. YouTube hiçbir zaman ders sayılmaz: sunucu da reddeder.
+    uygulama    text NOT NULL CHECK (
+                    char_length(uygulama) <= 150
+                    AND uygulama ~ '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$'
+                    AND uygulama !~ '^com\.google\.android\.(youtube|apps\.youtube)'
+                ),
+    baslangic   timestamptz NOT NULL,
+    bitis       timestamptz NOT NULL,
+    updated_at  timestamptz NOT NULL DEFAULT now(),   -- bilgisayar "son çekişten beri değişenleri" bununla ister
+    PRIMARY KEY (user_id, id),
+    CONSTRAINT cihaz_oturumlari_sure_kontrol
+        CHECK (bitis > baslangic AND bitis - baslangic <= interval '6 hours')
+);
+
+CREATE INDEX IF NOT EXISTS idx_cihaz_oturumlari_guncelleme
+    ON public.cihaz_oturumlari (user_id, updated_at);
+
+DROP TRIGGER IF EXISTS trg_cihaz_oturumlari_updated_at ON public.cihaz_oturumlari;
+CREATE TRIGGER trg_cihaz_oturumlari_updated_at
+    BEFORE UPDATE ON public.cihaz_oturumlari
+    FOR EACH ROW
+    EXECUTE FUNCTION public.updated_at_yenile();
+
+REVOKE ALL ON TABLE public.cihaz_oturumlari FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cihaz_oturumlari TO authenticated;
+
+ALTER TABLE public.cihaz_oturumlari ENABLE ROW LEVEL SECURITY;
+
+-- Dört politikada da tek kural: satır senin mi? (admin_mi / arkadas_mi BİLEREK yok)
+DROP POLICY IF EXISTS cihaz_oturumlari_okuma ON public.cihaz_oturumlari;
+CREATE POLICY cihaz_oturumlari_okuma ON public.cihaz_oturumlari
+    FOR SELECT
+    TO authenticated
+    USING (user_id = auth.uid());
+
+DROP POLICY IF EXISTS cihaz_oturumlari_ekleme ON public.cihaz_oturumlari;
+CREATE POLICY cihaz_oturumlari_ekleme ON public.cihaz_oturumlari
+    FOR INSERT
+    TO authenticated
+    WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS cihaz_oturumlari_guncelleme ON public.cihaz_oturumlari;
+CREATE POLICY cihaz_oturumlari_guncelleme ON public.cihaz_oturumlari
+    FOR UPDATE
+    TO authenticated
+    USING (user_id = auth.uid())
+    WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS cihaz_oturumlari_silme ON public.cihaz_oturumlari;
+CREATE POLICY cihaz_oturumlari_silme ON public.cihaz_oturumlari
+    FOR DELETE
+    TO authenticated
+    USING (user_id = auth.uid());
+
 -- PostgREST şema ve yetki önbelleğini hemen yenile
 NOTIFY pgrst, 'reload schema';
