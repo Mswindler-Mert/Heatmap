@@ -1171,7 +1171,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         return senkron.simdi_esitle(tam_gecmis=tam_gecmis)
 
     def _bulut_durum_ozeti() -> dict:
-        return {**bulut.durum(), "checkpaper": senkron.checkpaper_durumu()}
+        return {**bulut.durum(), "checkpaper": senkron.checkpaper_durumu(), "mobil": senkron.mobil_durumu()}
 
     @app.get("/api/bulut/durum")
     def bulut_durumu():

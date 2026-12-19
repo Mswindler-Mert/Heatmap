@@ -330,3 +330,4 @@ canli_durum_paylas = false # Arkadaşların şu an çalışıp çalışmadığı
 proje_adlari_paylas = false # Ders/proje (IDE klasör) adları bulut özetinde ve canlı durumda paylaşılsın mı
 gecmis_yukle = false       # Girişte ve "Şimdi eşitle"de son 30 günün özetleri buluta yüklensin mi; kapalıysa yalnızca bugünden itibaren günlük toplamlar gider
 checkpaper_senkron = false # CheckPaper'a oturum bloklari (ders/satranc/sosyal/diger) gonderilsin mi; varsayilan KAPALI
+mobil_oturumlari_cek = false # Heatmap Mobil (tablet/telefon) ders oturumlari buluttan cekilsin mi; yalnizca paket adi + zaman, varsayilan KAPALI

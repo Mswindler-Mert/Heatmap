@@ -132,6 +132,9 @@ ALANLAR: list[dict] = [
     {"grup": "Bulut ve güncelleme", "anahtar": "bulut.checkpaper_senkron", "tur": "evet_hayir",
      "etiket": "CheckPaper oturum eşitlemesi",
      "aciklama": "Kapalı başlar. Açarsan oturum blokları (ders / satranç / sosyal / diğer + izinli site adı) CheckPaper'a gönderilir; pencere başlığı, uygulama adı ve proje adı asla gitmez."},
+    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.mobil_oturumlari_cek", "tur": "evet_hayir",
+     "etiket": "Tablet / telefon oturumlarını çek (Heatmap Mobil)",
+     "aciklama": "Kapalı başlar. Açarsan Heatmap Mobil'in buluta bıraktığı ders oturumları (yalnızca uygulama paket adı ve zaman) bilgisayara çekilir ve süreye çift saymadan eklenir. YouTube hiçbir zaman ders sayılmaz."},
 ]
 ALAN = {a["anahtar"]: a for a in ALANLAR}
 
