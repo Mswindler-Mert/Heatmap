@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HeatmapMobil" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/yesil_birincil</item>
+        <item name="android:colorPrimaryDark">@color/arka_plan</item>
+        <item name="android:colorAccent">@color/yesil_acik</item>
+        <item name="android:windowBackground">@color/arka_plan</item>
+        <item name="android:statusBarColor">@color/arka_plan</item>
+        <item name="android:navigationBarColor">@color/arka_plan</item>
+    </style>
+</resources>

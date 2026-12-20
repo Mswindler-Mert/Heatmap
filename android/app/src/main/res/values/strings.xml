@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Heatmap Mobil</string>
+
+    <!-- Giris ekrani -->
+    <string name="giris_baslik">Heatmap Mobil</string>
+    <string name="giris_aciklama">Tablet ve telefonundaki seçili ders uygulamalarında geçen süreyi masaüstü Heatmap bulut hesabınla eşitler.</string>
+    <string name="eposta_etiket">E-posta</string>
+    <string name="eposta_ipucu">ornek@eposta.com</string>
+    <string name="sifre_etiket">Şifre</string>
+    <string name="sifre_ipucu">Bulut hesap şifren</string>
+    <string name="gelismis_dugme">Gelişmiş (Supabase Sunucu Ayarları)</string>
+    <string name="supabase_url_etiket">Supabase Proje URL</string>
+    <string name="supabase_url_ipucu">https://proje-kimligi.supabase.co</string>
+    <string name="supabase_key_etiket">Supabase Anon / Publishable Anahtarı</string>
+    <string name="supabase_key_ipucu">sb_publishable_... veya anon anahtarı</string>
+    <string name="giris_yap_dugme">Giriş Yap</string>
+    <string name="ne_gonderiliyor_dugme">Ne gönderiliyor?</string>
+
+    <!-- Ana ekran -->
+    <string name="izinler_kart_baslik">İzin ve Arka Plan Sağlığı</string>
+    <string name="kullanim_izni_baslik">Kullanım erişimi</string>
+    <string name="ayarlari_ac_dugme">Ayarları aç</string>
+    <string name="pil_kisitlamasi_baslik">Pil kısıtlaması</string>
+    <string name="pil_ayarlari_dugme">Pil ayarları</string>
+
+    <string name="ozet_kart_baslik">Bugün Tablette Ölçülen Ders Süresi</string>
+    <string name="varsayilan_sure">0 dk</string>
+    <string name="simdi_esitle_dugme">Şimdi eşitle</string>
+
+    <string name="ders_uygulamalari_kart_baslik">Seçili Ders Uygulamaları</string>
+    <string name="duzenle_dugme">Düzenle</string>
+
+    <string name="hesap_gizlilik_kart_baslik">Gizlilik ve Hesap Yönetimi</string>
+    <string name="bulut_verisini_sil_dugme">Buluttaki tablet verimi sil</string>
+    <string name="cikis_yap_dugme">Çıkış yap</string>
+
+    <!-- Ders uygulamalari secim ekrani -->
+    <string name="ders_ekran_baslik">Ders Uygulamaları</string>
+    <string name="ders_ekran_aciklama">Yalnızca işaretlediğin uygulamalarda ekran açıkken geçen süre ders olarak ölçülür. Diğer hiçbir uygulama kaydedilmez.</string>
+    <string name="kaydet_don_dugme">Kaydet ve Dön</string>
+    <string name="uygulama_ara_ipucu">Uygulama veya paket adı ara...</string>
+    <string name="tarayici_uyarisi_metin">Uyarı: Mobil tarayıcı seçildiğinde Android hangi sekmenin veya sitenin açık olduğunu paylaşmaz; tarayıcıda geçen tüm süre ders sayılır.</string>
+
+    <!-- Gizlilik (Ne gonderiliyor?) ekrani -->
+    <string name="gizlilik_ekran_baslik">Ne Gönderiliyor?</string>
+    <string name="geri_don_dugme">Geri dön</string>
+    <string name="gizlilik_giden_baslik">Buluta gönderilenler</string>
+    <string name="gizlilik_giden_maddeler">• Yalnızca işaretlediğin ders uygulamalarının paket adı (örnek: com.samsung.android.app.notes)\n• Ders oturumunun başlangıç ve bitiş zamanı (UTC ISO-8601)\n• Kurulumda rastgele üretilen cihaz kimliği, cihaz modeli ve türü (tablet veya telefon)\n• Sabit kategori etiketi (ders)</string>
+    <string name="gizlilik_gitmeyen_baslik">ASLA okunmayan ve gönderilmeyenler</string>
+    <string name="gizlilik_gitmeyen_maddeler">• Ders listesinde olmayan hiçbir uygulamanın adı veya kullanım süresi\n• YouTube ve türevleri (kilitlidir, seçilemez ve çift katmanlı filtrelenir)\n• Not içerikleri, PDF/dosya adları, ekran görüntüsü veya klavye girdileri\n• Tarayıcı geçmişi, sekme başlıkları veya ziyaret edilen web adresleri\n• Bildirimler, konum, kamera, mikrofon veya kişiler</string>
+    <string name="gizlilik_guvenlik_baslik">Şifreleme ve kontrol</string>
+    <string name="gizlilik_guvenlik_maddeler">• Şifren hiçbir zaman kaydedilmez; yenileme anahtarı Android Keystore (AES-256-GCM) ile korunur.\n• Sistem yedeklemesi (allowBackup=false) kapalıdır.\n• İstediğin an \"Buluttaki tablet verimi sil\" düğmesiyle buluttaki tüm mobil kayıtlarını silebilirsin.</string>
+</resources>
