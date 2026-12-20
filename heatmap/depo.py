@@ -687,6 +687,45 @@ class Depo:
         return {s["tarih"]: s["tur"] for s in satirlar}
 
     # ------------------------------------------------------------------
+    #  Mazeret günleri (hasta / tatil — esnek zincir)
+    # ------------------------------------------------------------------
+    MAZERET_TURLERI = ("hasta", "tatil")
+
+    def mazeret_ekle(self, gun: date, tur: str, not_metni: str = "", zaman: float | None = None) -> dict:
+        """Bir günü 'hasta' veya 'tatil' mazeret günü olarak kaydeder (varsa günceller)."""
+        temiz_tur = (tur or "").strip().lower()
+        if temiz_tur not in self.MAZERET_TURLERI:
+            raise ValueError("Mazeret türü 'hasta' veya 'tatil' olmalı.")
+        temiz_not = re.sub(r"\s+", " ", (not_metni or "").strip())[:240]
+        ham_ts = zaman if zaman is not None else self._saat()
+        ts = ham_ts.timestamp() if isinstance(ham_ts, datetime) else float(ham_ts)
+        tarih_str = gun.isoformat()
+        with self._baglan() as vt:
+            vt.execute(
+                "INSERT INTO mazeret_gunleri (tarih, tur, not_metni, olusturma_ts) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT (tarih) DO UPDATE SET"
+                "  tur = excluded.tur, not_metni = excluded.not_metni, olusturma_ts = excluded.olusturma_ts",
+                (tarih_str, temiz_tur, temiz_not, ts),
+            )
+        return {"tarih": tarih_str, "tur": temiz_tur, "not_metni": temiz_not, "olusturma_ts": ts}
+
+    def mazeret_sil(self, gun: date) -> bool:
+        """Bir günün mazeret kaydını siler."""
+        with self._baglan() as vt:
+            imlec = vt.execute("DELETE FROM mazeret_gunleri WHERE tarih = ?", (gun.isoformat(),))
+        return imlec.rowcount > 0
+
+    def mazeret_gunleri_getir(self, ilk_gun: date, son_gun: date) -> dict[str, dict]:
+        """İki tarih arasındaki (dahil) mazeret günleri: {"2026-11-21": {"tarih": ..., "tur": "hasta", ...}}."""
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                "SELECT tarih, tur, not_metni, olusturma_ts FROM mazeret_gunleri"
+                " WHERE tarih BETWEEN ? AND ? ORDER BY tarih ASC",
+                (ilk_gun.isoformat(), son_gun.isoformat()),
+            ).fetchall()
+        return {s["tarih"]: dict(s) for s in satirlar}
+
+    # ------------------------------------------------------------------
     #  Sağlık verisi (adım, egzersiz, uyku)
     # ------------------------------------------------------------------
     SAGLIK_ALANLARI = ("adim", "egzersiz_dk", "uyku_dk")

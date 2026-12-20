@@ -59,7 +59,8 @@ class SemaTesti(unittest.TestCase):
             self.assertTrue({"ad", "olusturma", "haftalik_hedef_dk", "teslim_tarihi"} <= proje_sutunlari)
             tablolar = {s[0] for s in vt.execute("SELECT name FROM sqlite_master")}
         self.assertTrue({"oturumlar", "ogrenilen_kurallar", "saglik_gunluk",
-                         "zincir_halkalari", "proje_etiketleri", "oturumlar_bitis"} <= tablolar)
+                         "zincir_halkalari", "proje_etiketleri", "mazeret_gunleri",
+                         "oturumlar_bitis"} <= tablolar)
 
     def test_yeni_dosya(self):
         self.assertEqual(semayi_guncelle(self.db, self.yedekler), [n for n, _, _ in GOCLER])
@@ -131,7 +132,7 @@ class SemaTesti(unittest.TestCase):
             vt.execute("INSERT INTO proje_etiketleri (ad, olusturma) VALUES ('Algoritmalar', 100.0)")
             vt.commit()
         uygulanan = semayi_guncelle(self.db, self.yedekler)
-        self.assertEqual(uygulanan, [7])
+        self.assertEqual(uygulanan, list(range(7, GUNCEL_SURUM + 1)))
         self.guncel_mi()
         depo = Depo(self.db)
         detaylar = depo.proje_etiket_detaylari()
@@ -139,6 +140,15 @@ class SemaTesti(unittest.TestCase):
         self.assertEqual(detaylar[0]["ad"], "Algoritmalar")
         self.assertIsNone(detaylar[0]["haftalik_hedef_dk"])
         self.assertIsNone(detaylar[0]["teslim_tarihi"])
+
+    def test_v7_den_v8_e_gecis_mazeret_tablosunu_ekler(self):
+        semayi_guncelle(self.db, gocler=GOCLER[:7])
+        uygulanan = semayi_guncelle(self.db, self.yedekler)
+        self.assertEqual(uygulanan, [8])
+        self.guncel_mi()
+        with self.vt() as vt:
+            sutunlar = {s[1] for s in vt.execute("PRAGMA table_info(mazeret_gunleri)")}
+        self.assertTrue({"tarih", "tur", "not_metni", "olusturma_ts"} <= sutunlar)
 
 
 class SupabaseSemaGizlilikTesti(unittest.TestCase):

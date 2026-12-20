@@ -3,13 +3,16 @@
 import os
 import tempfile
 import unittest
+from datetime import date, datetime
 
 from fastapi.testclient import TestClient
 
 from heatmap.depo import Depo
 from heatmap.mini_sayac import mini_gorunum_verisi
-from heatmap.motor import KararMotoru
-from heatmap.odak import OdakZamanlayici
+from heatmap.motor import Durum, KararMotoru
+from heatmap.odak import OdakZamanlayici, gunluk_odak_hesapla
+from heatmap.ozet import Adlandirici
+from heatmap.sinyal import DERS, DERS_DEGIL
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
 
@@ -140,6 +143,88 @@ class OdakApiTesti(unittest.TestCase):
 
         # GET /api/odak aynı durumu döndürür
         self.assertEqual(self.istemci.get("/api/odak").json()["odak_dk"], 40)
+
+
+class GunlukOdakAnalitikTesti(unittest.TestCase):
+    def _oturum(self, bas: float, sure_dk: float, hukum: str = DERS, uygulama: str = "Code.exe",
+                kaynak: str = "pencere", alan_adi: str = "") -> dict:
+        return {
+            "baslangic": bas,
+            "bitis": bas + sure_dk * 60.0,
+            "hukum": hukum,
+            "duzeltme": None,
+            "kaynak": kaynak,
+            "uygulama": uygulama,
+            "baslik": "",
+            "alan_adi": alan_adi,
+        }
+
+    def test_bos_gun_notr_cikti(self):
+        gun = date(2026, 11, 18)
+        sonuc = gunluk_odak_hesapla([], gun, gun_baslangici="04:00")
+        self.assertFalse(sonuc["veri_var"])
+        self.assertEqual(sonuc["puan"], 0)
+        self.assertEqual(sonuc["seviye_kodu"], "bos")
+        self.assertIsNone(sonuc["zirve_saat"])
+        self.assertEqual(sonuc["derin_blok_sayisi"], 0)
+
+    def test_derin_odak_mikro_bosluk_birlestirme_ve_gun_baslangici_04(self):
+        # gun_baslangici="04:00" iken 19 Kasım 01:00 -> 18 Kasım gününe aittir!
+        gun = date(2026, 11, 18)
+        t0 = datetime(2026, 11, 18, 9, 0).timestamp()
+        # 20 dk + 90 sn mikro boşluk + 35 dk = 55 dk tek derin blok!
+        o1 = self._oturum(t0, 20, DERS, "Code.exe")
+        o2 = self._oturum(t0 + 20 * 60 + 90, 35, DERS, "Code.exe")
+        # Gece 01:00'de 30 dk derin çalışma -> 04:00 sınırıyla aynı güne (18 Kasım) girer
+        t_gece = datetime(2026, 11, 19, 1, 0).timestamp()
+        o3 = self._oturum(t_gece, 30, DERS, "Code.exe")
+        # Ertesi sabah 04:10'daki çalışma 19 Kasım'a aittir, 18 Kasım'a dahil olmaz
+        t_sonraki = datetime(2026, 11, 19, 4, 10).timestamp()
+        o4 = self._oturum(t_sonraki, 40, DERS, "Code.exe")
+
+        sonuc = gunluk_odak_hesapla([o1, o2, o3, o4], gun, gun_baslangici="04:00")
+        self.assertTrue(sonuc["veri_var"])
+        self.assertEqual(sonuc["toplam_ders_sn"], 85 * 60)
+        self.assertEqual(sonuc["derin_blok_sayisi"], 2)
+        self.assertEqual(sonuc["derin_calisma_sn"], 85 * 60)
+        self.assertEqual(sonuc["en_uzun_blok_dk"], 55)
+        self.assertEqual(sonuc["zirve_saat"], "09:00-10:00")
+        self.assertGreaterEqual(sonuc["puan"], 85)
+        self.assertEqual(sonuc["seviye"], "Derin Odak")
+
+    def test_parcali_ve_yuksek_baglam_degisimli_gun(self):
+        gun = date(2026, 11, 18)
+        t = datetime(2026, 11, 18, 14, 0).timestamp()
+        oturumlar = []
+        # 6 kez 5 dk ders + 4 dk ders_degil (aradaki boşluk > 2 dk olduğu için derin blok yok, geçiş çok yüksek)
+        for i in range(6):
+            oturumlar.append(self._oturum(t, 5, DERS, "Code.exe" if i % 2 == 0 else "Obsidian.exe"))
+            t += 5 * 60
+            oturumlar.append(self._oturum(t, 4, DERS_DEGIL, "chrome.exe", kaynak="baslik", alan_adi="x.com"))
+            t += 4 * 60
+
+        adlandirici = Adlandirici({"adlar": {"Code.exe": "VS Code", "Obsidian.exe": "Obsidian"}, "kategoriler": {"Kod": ["VS Code"], "Not": ["Obsidian"]}})
+        sonuc = gunluk_odak_hesapla(oturumlar, gun, adlandirici=adlandirici)
+        self.assertEqual(sonuc["derin_blok_sayisi"], 0)
+        self.assertEqual(sonuc["parcalanma_orani"], 1.0)
+        self.assertGreater(sonuc["saatlik_gecis"], 15.0)
+        self.assertLess(sonuc["puan"], 40)
+        self.assertEqual(sonuc["seviye"], "Dağınık")
+
+    def test_depo_ile_calisma_ve_simdi_siniri(self):
+        klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(klasor.cleanup)
+        depo = Depo(os.path.join(klasor.name, "odak_analitik.db"), gun_baslangici="04:00")
+        gun = date(2026, 11, 18)
+        bas = datetime(2026, 11, 18, 10, 0).timestamp()
+        oid = depo.oturum_baslat(Durum(DERS, "Code.exe", "pencere", "", "Code.exe"), bas)
+        depo.oturum_bitisini_guncelle(oid, bas + 60 * 60)
+
+        # simdi = 10:30 verilirse yalnızca 30 dk sayılır
+        sonuc = gunluk_odak_hesapla(depo, gun, simdi=bas + 30 * 60)
+        self.assertEqual(sonuc["toplam_ders_sn"], 30 * 60)
+        self.assertEqual(sonuc["derin_blok_sayisi"], 1)
+        self.assertEqual(sonuc["en_uzun_blok_dk"], 30)
 
 
 if __name__ == "__main__":
