@@ -163,7 +163,9 @@ yerel süreye **çift saymadan** ekler. Tabletten YouTube hiçbir zaman ders say
    `heatmap/mobil.py` (`MobilCekici`: `updated_at` işaretiyle 10 dk örtüşmeli, sayfalı çekme; her satır yeniden
    doğrulanır), `BulutSenkronlayici` günlük özetten ÖNCE çeker, `[bulut] mobil_oturumlari_cek` (varsayılan kapalı).
    `tests/test_mobil.py`. ❓ Şema gerçek Supabase'de henüz çalıştırılmadı.
-3. 🔲 **Arayüz:** Tablet rozeti, zaman şeridinde alt şerit (şeridin kendi toplamı da birleşime geçecek), Ayarlar alanı.
+3. ✅ **Arayüz:** Oturumlar listesinde `Tablet` / `Telefon` rozeti, zaman şeridinde hizalı ince mobil alt şeridi ve
+   birleşik `toplam_sn.ders` hesabı (`ozet.zaman_cizelgesi`), `config.ornek.toml` Android ders uygulaması okunabilir
+   adları/kategorileri, Ayarlar > Bulut kartında son mobil çekim durumu (`#mobil-senkron-kutu`).
 4. 🔲 **Android uygulaması:** `android/`, birim testleri, `android.yml` ile APK.
 5. 🔲 **Cihazda deneme** (kullanıcının katılımıyla).
 

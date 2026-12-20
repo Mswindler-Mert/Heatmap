@@ -202,7 +202,9 @@ class ApiTesti(unittest.TestCase):
             self.assertIn(f'data-tema="{tema}"', html)
         for kimlik in ("seri-mevcut", "seri-en-uzun", "ay-hedef-oran", "manuel-calisma-form", "oturum-ara",
                        "filtre-proje", "filtre-kategori", "guncelleme-cubuk", "bulut-ayar-karti",
-                       "sayfa-geribildirim", "gb-form", "proje-gizlilik-onay", "bekleyen-sirala"):
+                       "sayfa-geribildirim", "gb-form", "proje-gizlilik-onay", "bekleyen-sirala",
+                       "cizelge-mobil", "cizelge-mobil-lejant", "mobil-senkron-kutu",
+                       "mobil-senkron-rozet", "mobil-senkron-bilgi"):
             self.assertIn(f'id="{kimlik}"', html)
         # v0.5.0+ yeni CSS bloklarında ham renk kodu olmamalı (yalnızca CSS değişkenleri)
         yeni_css = css.split("/* ================= Kenar Çubuğu Odak Durumu ================= */", 1)[1]
@@ -410,6 +412,55 @@ class ApiTesti(unittest.TestCase):
         self.assertEqual(esleme["VS Code"], "Kod")
         self.assertEqual(esleme["YouTube"], "Video ve kurs")
         istemci.close()
+
+    def test_mobil_oturumlar_ve_zaman_cizelgesi_api(self):
+        from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
+        ornek = _toml_oku(ORNEK_DOSYA)
+        ayarlar = {**AYARLAR, "adlar": ornek["adlar"], "kategoriler": ornek["kategoriler"]}
+        app = uygulama_olustur(Takipci(ayarlar, self.depo, [], KararMotoru(5, 15)), self.depo, ayarlar)
+        gun_bas, _ = self.depo.gun_araligi(self.bugun)
+
+        # Bilgisayar 14:00–15:00 + Tablet 14:40–15:20 -> birleşim 80 dk (4800 sn)
+        pc_bas = gun_bas + 14 * 3600
+        pc_id = self.depo.oturum_baslat(
+            Durum("ders", "Code.exe", "pencere", "", "Code.exe", f"{GIZLI}.py"), pc_bas,
+        )
+        self.depo.oturum_bitisini_guncelle(pc_id, pc_bas + 3600)
+        self.depo.mobil_oturum_yaz([{
+            "dis_kimlik": "mobil:" + "b" * 64,
+            "kaynak": "tablet",
+            "uygulama": "com.samsung.android.app.notes",
+            "cihaz_adi": "Galaxy Tab S9",
+            "baslangic": gun_bas + 14 * 3600 + 40 * 60,
+            "bitis": gun_bas + 15 * 3600 + 20 * 60,
+        }])
+
+        with TestClient(app, base_url="http://127.0.0.1") as istemci:
+            tarih_str = self.bugun.isoformat()
+            oturumlar = istemci.get(f"/api/oturumlar?tarih={tarih_str}").json()
+            tablet = next(o for o in oturumlar if o["kaynak"] == "tablet")
+            self.assertEqual(tablet["gorunen_ad"], "Samsung Notes")
+            self.assertEqual(tablet["kategori"], "Belge ve not")
+            self.assertEqual(tablet["aciklama"], "Galaxy Tab S9")
+            self.assertIsNone(tablet["baslik"])
+
+            cz_yanit = istemci.get(f"/api/zaman-cizelgesi?tarih={tarih_str}")
+            self.assertEqual(cz_yanit.status_code, 200)
+            self.assertNotIn(GIZLI, cz_yanit.text)
+            cz = cz_yanit.json()
+            self.assertEqual(cz["toplam_sn"]["ders"], 4800)
+            tab_parca = next(p for p in cz["parcalar"] if p["kaynak"] == "tablet")
+            self.assertEqual((tab_parca["ad"], tab_parca["cihaz"]), ("Samsung Notes", "Galaxy Tab S9"))
+
+            # Tablet oturumunu "çalışma değil" diye düzeltince birleşik toplam 60 dk'ya (3600 sn) iner
+            duz = istemci.post(
+                f"/api/oturumlar/{tablet['id']}/duzelt",
+                json={"hukum": "ders_degil", "ogren": False},
+                headers=BASLIK,
+            )
+            self.assertEqual(duz.status_code, 200)
+            cz2 = istemci.get(f"/api/zaman-cizelgesi?tarih={tarih_str}").json()
+            self.assertEqual(cz2["toplam_sn"]["ders"], 3600)
 
 
 class KameraApiTesti(unittest.TestCase):

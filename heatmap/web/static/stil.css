@@ -2265,6 +2265,62 @@ kbd {
   justify-content: flex-end;
 }
 
+/* ================= Heatmap Mobil: Rozet, Alt Şerit ve Senkron Durumu ================= */
+.mobil-rozet {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 700 11px var(--mono);
+  border: 1.5px solid var(--cizgi);
+  white-space: nowrap;
+  background: var(--mavi);
+  color: var(--kart);
+}
+.cizelge-mobil {
+  position: relative;
+  height: 14px;
+  background: var(--kart-ic);
+  border: 1.5px solid var(--cizgi);
+  border-radius: 6px;
+  margin-top: 5px;
+  overflow: hidden;
+}
+.cizelge-mobil[hidden],
+#cizelge-mobil-lejant[hidden],
+.mobil-senkron-kutu[hidden] {
+  display: none;
+}
+.cizelge-mobil .parca {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  cursor: pointer;
+  background: var(--soluk);
+}
+.cizelge-mobil .parca:hover,
+.cizelge-mobil .parca.secili {
+  outline: 2px solid var(--yazi);
+  outline-offset: -2px;
+  z-index: 2;
+}
+.cizelge-mobil .parca.ders { background: var(--mavi); }
+.cizelge-mobil .parca.belirsiz { background: var(--sari); }
+.cizelge-mobil .parca.ders_degil { background: var(--kirmizi); }
+.cz.mobil { background: var(--mavi); }
+
+.mobil-senkron-kutu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1.5px dashed var(--cizgi-ince);
+  background: var(--kart);
+}
+
 /* ================= Duyarlı (Dar ekran) ================= */
 @media (max-width: 980px) {
   .kabuk { grid-template-columns: 1fr; }

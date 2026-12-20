@@ -11,6 +11,7 @@ import re
 from datetime import date, timedelta
 
 from heatmap.dedektorler.baslik import alan_eslesir_mi, son_gecis_yeri
+from heatmap.depo import MOBIL_KAYNAKLARI
 from heatmap.proje import ETIKETSIZ_PROJE
 
 GUN_ADLARI = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
@@ -114,7 +115,7 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
             ad, tur = adlandirici.etiket(o)
         else:
             ad, tur = adlandirici.uygulama_adi(o["uygulama"] or ""), "uygulama"
-        parcalar.append({
+        parca = {
             "id": o["id"],
             "bas_dk": round((bas - gun_bas) / 60, 2),
             "bit_dk": round((bit - gun_bas) / 60, 2),
@@ -122,9 +123,17 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
             "hukum": hukum,
             "ad": ad,
             "tur": tur,
+            "kaynak": o["kaynak"],
             "duzeltildi": bool(o["duzeltme"]),
-        })
-        toplamlar[hukum] = toplamlar.get(hukum, 0.0) + (bit - bas)
+        }
+        # Mobil oturumlarda yalnızca cihaz adı (aciklama) eklenir; masaüstü başlık/açıklama ASLA dönmez.
+        if o["kaynak"] in MOBIL_KAYNAKLARI:
+            parca["cihaz"] = o.get("aciklama") or ""
+        parcalar.append(parca)
+        if hukum != "ders":
+            toplamlar[hukum] = toplamlar.get(hukum, 0.0) + (bit - bas)
+    # Çalışma toplamı birleşik aralık hesabıdır: bilgisayar + tablet çakışan dakikalar iki kez sayılmaz.
+    toplamlar["ders"] = depo.ders_suresi(gun_bas, gun_bit)
     return {
         "tarih": gun.isoformat(),
         # Şeridin 0. dakikası günün başıdır; eksen etiketleri (dk + gun_baslangici_dk) % 1440 ile yazılır.

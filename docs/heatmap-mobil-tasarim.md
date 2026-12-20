@@ -1,6 +1,6 @@
 # Heatmap Mobil: tasarım
 
-Durum: **onaylandı (2026-12-19).** Aşama 1 (birleşik süre) ve Aşama 2 (bulut tablosu + çekici) ✅; sıradaki Aşama 3 (arayüz). Bkz. Bölüm 8.
+Durum: **onaylandı (2026-12-19).** Aşama 1 (birleşik süre), Aşama 2 (bulut tablosu + çekici) ve Aşama 3 (arayüz) ✅; sıradaki Aşama 4 (Android uygulaması). Bkz. Bölüm 8.
 
 Amaç: Samsung tablette (sonra istersen telefonda) ders için kullandığın uygulamalardaki süreyi
 (önce Samsung Notes) otomatik ölçmek ve bilgisayardaki Heatmap süresine **çift saymadan** eklemek.
