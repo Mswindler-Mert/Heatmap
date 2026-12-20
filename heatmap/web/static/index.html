@@ -284,6 +284,64 @@
           <div id="odak-olay" class="odak-olay" role="status" hidden></div>
         </section>
 
+        <!-- Odak Puanı & Derin Çalışma Analitiği (Rize tarzı 0-100) -->
+        <section class="kart odak-analitik-kart" id="odak-analitik-kart">
+          <div class="kart-baslik">
+            <div class="araclar">
+              <h3>Odak Puanı &amp; Derin Çalışma</h3>
+              <span id="odak-puan-seviye" class="rozet">—</span>
+            </div>
+            <div class="odak-puan-rozet">
+              <span id="odak-puan-deger" class="odak-puan-sayi">0</span>
+              <span class="soluk kucuk-yazi">/ 100</span>
+            </div>
+          </div>
+          <p id="odak-puan-mesaj" class="soluk">Bugünkü odak analizi yükleniyor…</p>
+          <div class="odak-analitik-izgara">
+            <div class="odak-metrik">
+              <span class="kpi-etiket">DERİN ÇALIŞMA</span>
+              <strong id="odak-derin-sure">0 dk</strong>
+              <span id="odak-derin-blok" class="soluk kucuk-yazi">0 blok (25+ dk)</span>
+            </div>
+            <div class="odak-metrik">
+              <span class="kpi-etiket">EN UZUN BLOK</span>
+              <strong id="odak-en-uzun-blok">0 dk</strong>
+              <span id="odak-parcalanma" class="soluk kucuk-yazi">Parçalanma: %0</span>
+            </div>
+            <div class="odak-metrik">
+              <span class="kpi-etiket">BAĞLAM DEĞİŞİMİ</span>
+              <strong id="odak-gecis">0 / sa</strong>
+              <span class="soluk kucuk-yazi">Uygulama / kategori geçişi</span>
+            </div>
+            <div class="odak-metrik">
+              <span class="kpi-etiket">ZİRVE SAAT</span>
+              <strong id="odak-zirve-saat">—</strong>
+              <span class="soluk kucuk-yazi">En verimli saat dilimi</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Esnek Zincir & Hasta / Tatil Mazeret Kontrolü -->
+        <section class="kart esnek-zincir-kart" id="esnek-zincir-kart">
+          <div class="kart-baslik">
+            <div class="araclar">
+              <h3>Esnek Zincir &amp; Mazeret Günleri</h3>
+              <span id="esnek-unvan" class="kademe-rozet">Başlangıç</span>
+              <span id="esnek-seri-deger" class="rozet ders">0 gün</span>
+            </div>
+            <div id="esnek-sayaclar" class="esnek-sayaclar soluk kucuk-yazi">Tam: 0 · Bronz: 0 · Kalkan: 0/2</div>
+          </div>
+          <div id="esnek-gunler" class="esnek-gunler"></div>
+          <div class="mazeret-cubuk">
+            <input id="mazeret-tarih" type="date" aria-label="Mazeret tarihi">
+            <input id="mazeret-not" type="text" maxlength="240" placeholder="Kısa not (isteğe bağlı, örn. Grip / Bayram)">
+            <button id="mazeret-hasta-dugme" class="dugme kucuk" type="button">🤒 Hasta</button>
+            <button id="mazeret-tatil-dugme" class="dugme kucuk" type="button">🌴 Tatil</button>
+            <button id="mazeret-sil-dugme" class="dugme kucuk" type="button">Kaldır</button>
+            <span id="mazeret-mesaj" class="soluk kucuk-yazi" role="status"></span>
+          </div>
+        </section>
+
         <!-- 3'lü Karakterli Özet Şeridi -->
         <section class="kpi-izgara">
           <div class="kpi-kart vurgu-mavi">
@@ -907,6 +965,55 @@
           <p class="soluk kucuk-yazi" style="margin-top: 14px;">
             Eski ayar dosyasının yedeği <code>data/yedek/</code> altında saklanır. Port ayarı şimdilik yalnızca dosyadan değiştirilebilir.
           </p>
+        </section>
+
+        <!-- Görsel Kural & Kategori Editörü (config.toml açmadan) -->
+        <section class="kart gorsel-editor-karti" id="gorsel-editor-karti">
+          <div class="kart-baslik">
+            <div>
+              <h3>Görsel Kural &amp; Kategori Editörü</h3>
+              <span class="soluk">config.toml dosyasını açmadan uygulama adı eşle, kategoriye uygulama ata ve çalışma/hariç kuralı ekle.</span>
+            </div>
+            <span id="editor-durum-mesaj" class="soluk kucuk-yazi" role="status"></span>
+          </div>
+          <div class="editor-izgara">
+            <div class="editor-kutu">
+              <div class="kpi-etiket">UYGULAMA ADI EŞLE ([adlar])</div>
+              <div class="editor-satir">
+                <input id="ed-ad-surec" type="text" maxlength="200" placeholder="Süreç (örn. Cursor.exe)">
+                <input id="ed-ad-deger" type="text" maxlength="200" placeholder="Görünen ad (örn. Cursor)">
+                <button id="ed-ad-kaydet" class="dugme kucuk vurgu" type="button">Eşle</button>
+              </div>
+              <div id="ed-ad-liste" class="editor-etiket-liste"></div>
+            </div>
+
+            <div class="editor-kutu">
+              <div class="kpi-etiket">KATEGORİ ATA ([kategoriler])</div>
+              <div class="editor-satir">
+                <input id="ed-kat-ad" type="text" maxlength="200" placeholder="Kategori (örn. Kod)">
+                <input id="ed-kat-uygulama" type="text" maxlength="200" placeholder="Uygulama / site (örn. Cursor)">
+                <button id="ed-kat-ekle" class="dugme kucuk vurgu" type="button">+ Ekle</button>
+              </div>
+              <div id="ed-kat-liste" class="editor-kat-liste"></div>
+            </div>
+
+            <div class="editor-kutu editor-kutu-tam">
+              <div class="kpi-etiket">HIZLI ÇALIŞMA / HARİÇ KURALLARI</div>
+              <div class="editor-satir">
+                <select id="ed-kural-liste-sec" aria-label="Kural listesi">
+                  <option value="ders_surecleri">Çalışma uygulamaları (ders_surecleri)</option>
+                  <option value="ders_degil_surecleri">Çalışma dışı uygulamalar (ders_degil_surecleri)</option>
+                  <option value="ders_kelimeleri">Çalışma başlık kelimeleri (ders_kelimeleri)</option>
+                  <option value="ders_degil_kelimeleri">Çalışma dışı kelimeler (ders_degil_kelimeleri)</option>
+                  <option value="ders_alanlari">Çalışma siteleri (ders_alanlari)</option>
+                  <option value="ders_degil_alanlari">Çalışma dışı siteler (ders_degil_alanlari)</option>
+                </select>
+                <input id="ed-kural-deger" type="text" maxlength="200" placeholder="Süreç, başlık kelimesi veya alan adı">
+                <button id="ed-kural-ekle" class="dugme kucuk vurgu" type="button">+ Kural Ekle</button>
+              </div>
+              <div id="ed-kural-etiketler" class="editor-etiket-liste"></div>
+            </div>
+          </div>
         </section>
 
         <!-- Okunabilir adlar, siteler, kategoriler ve ders/proje kuralları düzenleyicisi -->

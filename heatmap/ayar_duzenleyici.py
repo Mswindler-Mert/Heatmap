@@ -455,3 +455,131 @@ def _yedekle(dosya: Path, yedek_klasoru: Path) -> Path:
 def degisenleri_bul(ayarlar: dict, temiz: dict) -> dict:
     """Yalnızca şu anki değerden FARKLI olanları döndürür (dosyaya gereksiz satır yazılmasın)."""
     return {k: v for k, v in temiz.items() if deger_al(ayarlar, k) != v}
+
+
+# ======================================================================
+#  Görsel Kural & Kategori Editörü yardımcıları (config.toml açmadan)
+# ======================================================================
+EDITOR_KURAL_LISTELERI: dict[str, tuple[str, str]] = {
+    "ders_surecleri": ("pencere.ders_surecleri", "Çalışma uygulamaları"),
+    "ders_degil_surecleri": ("pencere.ders_degil_surecleri", "Çalışma dışı uygulamalar"),
+    "ders_kelimeleri": ("baslik.ders_kelimeleri", "Çalışma başlık kelimeleri"),
+    "ders_degil_kelimeleri": ("baslik.ders_degil_kelimeleri", "Çalışma dışı başlık kelimeleri"),
+    "ders_alanlari": ("baslik.ders_alanlari", "Çalışma siteleri"),
+    "ders_degil_alanlari": ("baslik.ders_degil_alanlari", "Çalışma dışı siteler"),
+}
+
+
+def editor_kurallari_getir(ayarlar: dict) -> dict:
+    """Görsel Kural & Kategori Editörü için güncel adlar, kategoriler ve kural listeleri."""
+    adlar = {k: str(v) for k, v in ayarlar.get("adlar", {}).items()}
+    kategoriler = {k: list(v) for k, v in ayarlar.get("kategoriler", {}).items()}
+    kurallar = {}
+    for kisa, (tam_anahtar, etiket) in EDITOR_KURAL_LISTELERI.items():
+        deger = deger_al(ayarlar, tam_anahtar) or []
+        kurallar[kisa] = {
+            "anahtar": tam_anahtar,
+            "etiket": etiket,
+            "degerler": list(deger),
+        }
+    return {
+        "adlar": adlar,
+        "kategoriler": kategoriler,
+        "kurallar": kurallar,
+    }
+
+
+def editor_ad_degisikligi(ayarlar: dict, surec: str, gorunen_ad: str) -> tuple[dict | None, str | None]:
+    """[adlar] tablosuna yeni süreç -> görünen ad eşlemesi hazırlar ve doğrular."""
+    temiz_surec = (surec or "").strip()
+    temiz_ad = (gorunen_ad or "").strip()
+    if not temiz_surec:
+        return None, "Süreç adı boş olamaz."
+    if not temiz_ad:
+        return None, "Görünen ad boş olamaz."
+    mevcut = dict(ayarlar.get("adlar", {}))
+    # Büyük/küçük harf aynıysa mevcut anahtarın değerini güncelle
+    hedef_anahtar = next((k for k in mevcut if k.lower() == temiz_surec.lower()), temiz_surec)
+    mevcut[hedef_anahtar] = temiz_ad
+    temiz, hatalar = dogrula({"adlar": mevcut})
+    if hatalar:
+        return None, next(iter(hatalar.values()))
+    return temiz, None
+
+
+def editor_kategori_degisikligi(
+    ayarlar: dict,
+    kategori: str,
+    uygulama: str,
+    islem: str = "ekle",
+    ornek: dict | None = None,
+) -> tuple[dict | None, str | None]:
+    """[kategoriler] tablosunda bir kategoriye uygulama/site etiketi ekler veya çıkarır."""
+    temiz_kat = (kategori or "").strip()
+    temiz_uyg = (uygulama or "").strip()
+    if not temiz_kat:
+        return None, "Kategori adı boş olamaz."
+    if not temiz_uyg:
+        return None, "Uygulama veya site adı boş olamaz."
+    if islem not in ("ekle", "cikar"):
+        return None, "İşlem 'ekle' veya 'cikar' olmalı."
+
+    mevcut = {k: list(v) for k, v in ayarlar.get("kategoriler", {}).items()}
+    hedef_kat = next((k for k in mevcut if k.lower() == temiz_kat.lower()), temiz_kat)
+
+    if islem == "ekle":
+        liste = list(mevcut.get(hedef_kat, []))
+        if not any(x.lower() == temiz_uyg.lower() for x in liste):
+            liste.append(temiz_uyg)
+        mevcut[hedef_kat] = liste
+    else:
+        if hedef_kat not in mevcut:
+            return None, f"'{temiz_kat}' kategorisi bulunamadı."
+        yeni_liste = [x for x in mevcut[hedef_kat] if x.lower() != temiz_uyg.lower()]
+        if len(yeni_liste) == len(mevcut[hedef_kat]):
+            return None, f"'{temiz_uyg}' bu kategoride bulunamadı."
+        if yeni_liste:
+            mevcut[hedef_kat] = yeni_liste
+        else:
+            varsayilan_katlar = (ornek if ornek is not None else _ornek_ayarlar()).get("kategoriler", {})
+            if hedef_kat in varsayilan_katlar:
+                return None, f"Varsayılan '{hedef_kat}' kategorisinde en az bir öğe kalmalı."
+            del mevcut[hedef_kat]
+
+    temiz, hatalar = dogrula({"kategoriler": mevcut}, ornek=ornek)
+    if hatalar:
+        return None, next(iter(hatalar.values()))
+    return temiz, None
+
+
+def editor_kural_degisikligi(
+    ayarlar: dict,
+    liste_kodu: str,
+    deger: str,
+    islem: str = "ekle",
+) -> tuple[dict | None, str | None]:
+    """Çalışma / çalışma dışı uygulama, başlık kelimesi veya site listesine öğe ekler/siler."""
+    tanim = EDITOR_KURAL_LISTELERI.get((liste_kodu or "").strip())
+    if tanim is None:
+        return None, "Geçersiz kural listesi."
+    tam_anahtar, _etiket = tanim
+    temiz_deger = (deger or "").strip()
+    if not temiz_deger:
+        return None, "Kural değeri boş olamaz."
+    if islem not in ("ekle", "sil"):
+        return None, "İşlem 'ekle' veya 'sil' olmalı."
+
+    mevcut = list(deger_al(ayarlar, tam_anahtar) or [])
+    if islem == "ekle":
+        if not any(x.lower() == temiz_deger.lower() for x in mevcut):
+            mevcut.append(temiz_deger)
+    else:
+        yeni_liste = [x for x in mevcut if x.lower() != temiz_deger.lower()]
+        if len(yeni_liste) == len(mevcut):
+            return None, f"'{temiz_deger}' bu listede bulunamadı."
+        mevcut = yeni_liste
+
+    temiz, hatalar = dogrula({tam_anahtar: mevcut})
+    if hatalar:
+        return None, next(iter(hatalar.values()))
+    return temiz, None

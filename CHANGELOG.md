@@ -4,6 +4,9 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Odak Puanı & Derin Çalışma Analitiği (`heatmap/odak.py`, `GET /api/odak`, `GET /api/odak/analitik`, `GET /api/ozet`):** Günlük oturumları `gun_baslangici` sınırına uyumlu analiz ederek 25+ dk derin çalışma bloklarını (<=2 dk mikro geçiş toleransıyla), saatlik bağlam değişimini, parçalanma oranını, zirve saat dilimini ve 0–100 bileşik Odak Puanını (seviye etiketi + tek cümle geri bildirim) Özet ekranında gösterir.
+- **Esnek Zincir & Hasta/Tatil Mazeret Günleri (`heatmap/esnek_zincir.py`, şema v8 `mazeret_gunleri`, `GET /api/esnek-zincir`, `POST/DELETE /api/mazeret`):** Tam, Bronz kurtarma, Gümüş Kalkan (her 7 kesintisiz tam günde 1 kalkan, tavan 2) ve zinciri kırmayan/uzatmayan nötr Hasta/Tatil mazeret günlerini tek kartta yönetir.
+- **TOML'suz Görsel Kural & Kategori Editörü (`heatmap/ayar_duzenleyici.py`, `GET /api/editor/kurallar`, `POST /api/editor/ad`, `POST /api/editor/kategori`, `POST/DELETE /api/editor/kural`):** Ayarlar sekmesinde `config.toml` yorumlarını koruyarak uygulama görünen adı eşleme, kategoriye etiket ekleme/çıkarma ve çalışma/hariç kural ekleme/silme imkânı eklendi.
 - **Bulut gizlilik sıkılaştırması (`supabase/schema.sql`, `heatmap/bulut.py`, `heatmap/web/api.py`, `heatmap/ayar_duzenleyici.py`, `uygulama.js`):**
   - **Admin günlük özet erişimi kaldırıldı:** `daily_summaries_okuma` RLS politikasından `admin_mi()` dalı çıkarıldı; günlük özetleri artık yalnızca hesabın sahibi ve kabul edilmiş arkadaşları okuyabilir.
   - **Yarış üzerinden profil okuma kaldırıldı:** `profiles_okuma` politikasından `ortak_yaris_var_mi(id)` dalı çıkarıldı; yarış ekranındaki katılımcı adları yalnızca `yaris_katilimci_adlari` sunucu fonksiyonundan (`competition_id`, `user_id`, `username`, `display_name`) gelir, arkadaş olmayan yarış katılımcıları canlı durum/son görülme/arkadaş kodu alanlarını göremez.
