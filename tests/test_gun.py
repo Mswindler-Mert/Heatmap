@@ -274,9 +274,9 @@ class AyarDuzenleyiciSaatTesti(unittest.TestCase):
                 self.assertIn("hedef.gun_baslangici", hatalar)
                 self.assertEqual(temiz, {})
 
-    def test_ornek_ayar_dosyasinda_varsayilan_sifir_sifir(self):
+    def test_ornek_ayar_dosyasinda_varsayilan_dort_sifir(self):
         with open(ORNEK_DOSYA, "rb") as dosya:
-            self.assertEqual(tomllib.load(dosya)["hedef"]["gun_baslangici"], "00:00")
+            self.assertEqual(tomllib.load(dosya)["hedef"]["gun_baslangici"], "04:00")
 
 
 class ApiGunTesti(unittest.TestCase):

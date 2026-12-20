@@ -230,11 +230,11 @@ video_isaretleri = ["YouTube", "Udemy", "Coursera"]
 # ---------------------------------------------------------------------
 [hedef]
 gunluk_dk = 120
-# Günün başladığı saat (SS:DD, 00:00-12:00). Gece geç saate kadar çalışıyorsan "04:00" yap:
-# 04:00'ten önceki çalışma önceki günün sayılır; seri, zincir, hedef ve ısı haritası buna göre hesaplanır.
-# Geçmiş de yeni sınırla yeniden hesaplanır (oturumlar silinmez). "00:00" = eski davranış.
+# Günün başladığı saat (SS:DD, 00:00-12:00). CheckPaper ile ortak mantıksal gün sınırı varsayılan "04:00":
+# 04:00'ten önceki gece çalışması önceki günün sayılır; seri, zincir, odak puanı, hedef ve ısı haritası
+# buna göre hesaplanır. Geçmiş de yeni sınırla yeniden hesaplanır (oturumlar silinmez). "00:00" = takvim günü.
 # Bulut (arkadaş kıyasları, yarışlar) herkes için takvim gece yarısını kullanır.
-gun_baslangici = "00:00"
+gun_baslangici = "04:00"
 
 # ---------------------------------------------------------------------
 #  Zinciri Kırma: hedefe ulaşınca halka takma ve zinciri koruma ayarları
