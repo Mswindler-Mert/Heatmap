@@ -18,7 +18,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -125,50 +124,52 @@ object CihazBilgisi {
 object YerelSureHesaplayici {
 
     /**
-     * Bugun yerel gece yarisindan (`00:00`) simdiye kadar secili ders uygulamalarinda
-     * gecen toplam sureyi milisaniye cinsinden hesaplar.
+     * Aktif mantiksal gun (`depo.gunBaslangici`, varsayilan `04:00`) icinde secili ders
+     * uygulamalarinda gecen toplam sure, derin calisma bloklari ve paket dokumunu hesaplar.
+     */
+    fun bugunOdakOzeti(context: Context, depo: AyarDeposu, simdiMs: Long): GunlukOdakOzeti {
+        val saatDilimi = ZoneId.systemDefault()
+        val gunBaslangici = depo.gunBaslangici
+        if (!KullanimIzni.verildiMi(context)) {
+            return GunlukOzetHesabi.hesapla(
+                oturumlar = emptyList(),
+                simdiMs = simdiMs,
+                saatDilimi = saatDilimi,
+                gunBaslangici = gunBaslangici
+            )
+        }
+
+        val pencere = GunlukOzetHesabi.mantiksalGunPenceresi(
+            simdiMs = simdiMs,
+            saatDilimi = saatDilimi,
+            gunBaslangici = gunBaslangici
+        )
+
+        // Mantiksal gun sinirindan once baslayip bugune sarkan oturumu yakalamak icin 6 saat oncesinden oku.
+        val okumaBaslangicMs =
+            (pencere.gunBaslangicMs - OturumToplayici.EN_UZUN_OTURUM_MS).coerceAtLeast(0L)
+        val kaynak = UsageOlayKaynagi(context) { depo.dersPaketleri }
+        val olaylar = kaynak.olaylariOku(okumaBaslangicMs, pencere.bitisMs)
+        val oturumlar = OturumToplayici.topla(olaylar, depo.dersPaketleri, pencere.bitisMs)
+
+        return GunlukOzetHesabi.hesapla(
+            oturumlar = oturumlar,
+            simdiMs = pencere.bitisMs,
+            saatDilimi = saatDilimi,
+            gunBaslangici = gunBaslangici
+        )
+    }
+
+    /**
+     * Aktif mantiksal gun icinde secili ders uygulamalarinda gecen toplam sureyi milisaniye
+     * cinsinden hesaplar.
      */
     fun bugunDersSuresiMs(context: Context, depo: AyarDeposu, simdiMs: Long): Long {
-        if (!KullanimIzni.verildiMi(context)) return 0L
-        val saatDilimi = ZoneId.systemDefault()
-        val gunBaslangicMs = LocalDate.now(saatDilimi)
-            .atStartOfDay(saatDilimi)
-            .toInstant()
-            .toEpochMilli()
-        if (simdiMs <= gunBaslangicMs) return 0L
-
-        // Gece yarisindan once baslayip bugune sarkan bir oturumu yakalamak icin 6 saat oncesinden oku.
-        val okumaBaslangicMs = (gunBaslangicMs - OturumToplayici.EN_UZUN_OTURUM_MS).coerceAtLeast(0L)
-        val kaynak = UsageOlayKaynagi(context) { depo.dersPaketleri }
-        val olaylar = kaynak.olaylariOku(okumaBaslangicMs, simdiMs)
-        val oturumlar = OturumToplayici.topla(olaylar, depo.dersPaketleri, simdiMs)
-
-        var toplamMs = 0L
-        for (oturum in oturumlar) {
-            val kesimBas = maxOf(oturum.baslangicMs, gunBaslangicMs)
-            val kesimBit = minOf(oturum.bitisMs, simdiMs)
-            if (kesimBit > kesimBas) {
-                toplamMs += (kesimBit - kesimBas)
-            }
-        }
-        return toplamMs
+        return bugunOdakOzeti(context, depo, simdiMs).toplamMs
     }
 
     /** Milisaniye cinsinden sureyi okunakli Turkce metne (`1 sa 35 dk`, `24 dk`, `0 dk`) cevirir. */
-    fun sureBicimle(sureMs: Long): String {
-        val toplamSn = (sureMs.coerceAtLeast(0L)) / 1000L
-        if (toplamSn in 1L..59L) {
-            return "$toplamSn sn"
-        }
-        val toplamDk = toplamSn / 60L
-        val saat = toplamDk / 60L
-        val dakika = toplamDk % 60L
-        return when {
-            saat > 0L && dakika > 0L -> "$saat sa $dakika dk"
-            saat > 0L -> "$saat sa"
-            else -> "$dakika dk"
-        }
-    }
+    fun sureBicimle(sureMs: Long): String = OzetMetni.sure(sureMs)
 }
 
 /**
@@ -206,7 +207,11 @@ class EsitlemeIscisi(
             saat = Saat { System.currentTimeMillis() }
         )
 
-        when (val sonuc = esitleyici.esitle()) {
+        val sonuc = esitleyici.esitle()
+        // Ana ekran widget'i en son yerel olcumu gostersin (kendi hatasini yakalar).
+        DersSuresiWidget.yenile(applicationContext)
+
+        when (sonuc) {
             is EsitlemeSonucu.Basarili -> Result.success()
             is EsitlemeSonucu.Atlandi -> Result.success()
             is EsitlemeSonucu.Hata -> {

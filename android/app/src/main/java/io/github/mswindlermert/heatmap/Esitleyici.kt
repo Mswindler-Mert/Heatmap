@@ -48,6 +48,14 @@ interface EsitlemeDeposu {
     var sonBasariliMs: Long?
     var sonHata: String
     var sonGonderilenSayisi: Int
+    var bekleyenOturumlarJson: String
+        get() = ""
+        set(_) = Unit
+
+    /** Son esitleme denemelerinin yerel gunlugu (`EsitlemeGunlugu` JSON'u). Varsayilan: kayit tutmaz. */
+    var esitlemeGunluguJson: String
+        get() = ""
+        set(_) = Unit
 
     fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int)
     fun hataKaydet(mesaj: String)
@@ -80,7 +88,43 @@ class Esitleyici(
     private val saat: Saat
 ) {
 
+    /** Esitlemeyi calistirir ve sonucu yerel gunluge yazar (jeton/sifre icermez). */
     fun esitle(): EsitlemeSonucu {
+        val sonuc = esitleIc()
+        try {
+            gunlugeYaz(sonuc)
+        } catch (_: Exception) {
+            // Gunluk yazimi esitleme sonucunu asla bozmaz.
+        }
+        return sonuc
+    }
+
+    private fun gunlugeYaz(sonuc: EsitlemeSonucu) {
+        val kayit = when (sonuc) {
+            is EsitlemeSonucu.Basarili -> GunlukKaydi(
+                zamanMs = saat.simdiMs(),
+                tur = GunlukTuru.BASARILI,
+                mesaj = "",
+                gonderilen = sonuc.gonderilenSayisi
+            )
+            is EsitlemeSonucu.Atlandi -> GunlukKaydi(
+                zamanMs = saat.simdiMs(),
+                tur = GunlukTuru.ATLANDI,
+                mesaj = sonuc.neden
+            )
+            is EsitlemeSonucu.Hata -> GunlukKaydi(
+                zamanMs = saat.simdiMs(),
+                tur = GunlukTuru.HATA,
+                mesaj = if (sonuc.geciciMi) "${sonuc.mesaj} (otomatik yeniden denenecek)" else sonuc.mesaj
+            )
+        }
+        val bekleyen = CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson)
+        val mevcut = EsitlemeGunlugu.oku(depo.esitlemeGunluguJson)
+        depo.esitlemeGunluguJson =
+            EsitlemeGunlugu.yaz(EsitlemeGunlugu.ekle(mevcut, kayit.copy(bekleyen = bekleyen)))
+    }
+
+    private fun esitleIc(): EsitlemeSonucu {
         val kayitliJeton = depo.yenilemeJetoni.trim()
         val kayitliUserId = depo.userId.trim()
         if (kayitliJeton.isEmpty() || kayitliUserId.isEmpty()) {
@@ -103,7 +147,19 @@ class Esitleyici(
                 pencereBitisMs = pencereBitisMs
             )
 
-            // Token yenileme: erisim jetonu yalnizca bu metodun yerel degiskeninde (bellekte) kalir.
+            // 1. Adim: Ag isteginden ONCE toplanan oturumlari kalici cevrimdisi kuyruga al.
+            // Boylece internet yoksa veya UsageStatsManager eski olaylari budasa bile veri kaybolmaz.
+            val mevcutKuyruk = CevrimdisiKuyruk.oku(depo.bekleyenOturumlarJson, simdi)
+            var kuyruk = if (Payload.uuidGecerliMi(kayitliUserId)) {
+                val yerelSatirlar = satirlaraCevir(oturumlar, kayitliUserId)
+                val birlesmis = CevrimdisiKuyruk.birlestir(mevcutKuyruk, yerelSatirlar, simdi)
+                depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(birlesmis)
+                birlesmis
+            } else {
+                mevcutKuyruk
+            }
+
+            // 2. Adim: Token yenileme: erisim jetonu yalnizca bu metodun yerel degiskeninde kalir.
             val yeniOturum = bulutGonderici.tokenYenile(kayitliJeton)
             val donenYenileme = yeniOturum.yenilemeJetoni.trim()
             if (donenYenileme.isNotEmpty() && donenYenileme != kayitliJeton) {
@@ -113,26 +169,26 @@ class Esitleyici(
             val etkinUserId = yeniOturum.userId.trim().ifEmpty { kayitliUserId }
             if (etkinUserId != kayitliUserId && Payload.uuidGecerliMi(etkinUserId)) {
                 depo.userId = etkinUserId
+                val guncelSatirlar = satirlaraCevir(oturumlar, etkinUserId)
+                kuyruk = CevrimdisiKuyruk.birlestir(mevcutKuyruk, guncelSatirlar, simdi)
+                depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(kuyruk)
             }
 
-            val satirlar = oturumlar.mapNotNull { oturum ->
-                Payload.satirOlustur(
-                    userId = etkinUserId,
-                    cihazId = depo.cihazId,
-                    cihazAdi = depo.cihazAdi,
-                    cihazTuru = depo.cihazTuru,
-                    oturum = oturum
-                )
-            }
-
-            val gruplar = satirlar.chunked(PAKET_BOYUTU)
+            // 3. Adim: Kuyruktaki satirlari 100'erlik paketlerle gonder; her basarili paketi dus.
+            val gonderilecekler = kuyruk.filter { it.userId == etkinUserId }
+            val gruplar = gonderilecekler.chunked(PAKET_BOYUTU)
+            var kalanKuyruk = kuyruk
+            var toplamGonderilen = 0
             for (grup in gruplar) {
                 bulutGonderici.oturumlariGonder(yeniOturum.erisimJetoni, grup)
+                toplamGonderilen += grup.size
+                kalanKuyruk = CevrimdisiKuyruk.gonderilenleriCikar(kalanKuyruk, grup)
+                depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(kalanKuyruk)
             }
 
-            depo.basariliEsitlemeKaydet(zamanMs = simdi, gonderilenSayisi = satirlar.size)
+            depo.basariliEsitlemeKaydet(zamanMs = simdi, gonderilenSayisi = toplamGonderilen)
             EsitlemeSonucu.Basarili(
-                gonderilenSayisi = satirlar.size,
+                gonderilenSayisi = toplamGonderilen,
                 istekSayisi = gruplar.size,
                 pencereBaslangicMs = pencereBaslangicMs,
                 pencereBitisMs = pencereBitisMs
@@ -151,6 +207,21 @@ class Esitleyici(
             val genelMesaj = "Eşitleme sırasında beklenmeyen ağ veya okuma hatası oluştu."
             depo.hataKaydet(genelMesaj)
             EsitlemeSonucu.Hata(mesaj = genelMesaj, geciciMi = true)
+        }
+    }
+
+    private fun satirlaraCevir(
+        oturumlar: List<DersOturumu>,
+        hedefUserId: String
+    ): List<BulutOturumSatiri> {
+        return oturumlar.mapNotNull { oturum ->
+            Payload.satirOlustur(
+                userId = hedefUserId,
+                cihazId = depo.cihazId,
+                cihazAdi = depo.cihazAdi,
+                cihazTuru = depo.cihazTuru,
+                oturum = oturum
+            )
         }
     }
 

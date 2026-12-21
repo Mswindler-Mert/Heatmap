@@ -102,6 +102,38 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
             prefs.edit().putInt(ANAHTAR_SON_GONDERILEN, deger.coerceAtLeast(0)).apply()
         }
 
+    override var bekleyenOturumlarJson: String
+        get() = prefs.getString(ANAHTAR_BEKLEYEN_OTURUMLAR, null).orEmpty()
+        set(deger) {
+            val temiz = deger.trim()
+            if (temiz.isEmpty()) {
+                prefs.edit().remove(ANAHTAR_BEKLEYEN_OTURUMLAR).apply()
+            } else {
+                prefs.edit().putString(ANAHTAR_BEKLEYEN_OTURUMLAR, temiz).apply()
+            }
+        }
+
+    override var esitlemeGunluguJson: String
+        get() = prefs.getString(ANAHTAR_ESITLEME_GUNLUGU, null).orEmpty()
+        set(deger) {
+            val temiz = deger.trim()
+            if (temiz.isEmpty()) {
+                prefs.edit().remove(ANAHTAR_ESITLEME_GUNLUGU).apply()
+            } else {
+                prefs.edit().putString(ANAHTAR_ESITLEME_GUNLUGU, temiz).apply()
+            }
+        }
+
+    /** Mantiksal gun baslangic saati (varsayilan `"04:00"`, `"00:00"`..`"12:00"` arasi). */
+    var gunBaslangici: String
+        get() = GunlukOzetHesabi.gunBaslangiciniDogrula(
+            prefs.getString(ANAHTAR_GUN_BASLANGICI, GunlukOzetHesabi.VARSAYILAN_GUN_BASLANGICI)
+        )
+        set(deger) {
+            val temiz = GunlukOzetHesabi.gunBaslangiciniDogrula(deger)
+            prefs.edit().putString(ANAHTAR_GUN_BASLANGICI, temiz).apply()
+        }
+
     /** Kullanicinin Gelismis bolumunden elle girdigi Supabase URL'si (bossa BuildConfig kullanilir). */
     var ozelSupabaseUrl: String
         get() = prefs.getString(ANAHTAR_OZEL_URL, null)?.trim().orEmpty()
@@ -152,12 +184,19 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
         sonHata = ""
     }
 
-    /** Cikis yapildiginda sifreli jetonu ve hesap kimligini siler (cihazId ve ders listesi korunur). */
+    /** Bekleyen cevrimdisi oturum kuyrugunu tamamen sifirlar. */
+    fun bekleyenKuyruguTemizle() {
+        prefs.edit().remove(ANAHTAR_BEKLEYEN_OTURUMLAR).apply()
+    }
+
+    /** Cikis yapildiginda sifreli jetonu, hesap kimligini ve bekleyen kuyrugu siler. */
     fun cikisYap() {
         prefs.edit()
             .remove(ANAHTAR_USER_ID)
             .remove(ANAHTAR_EPOSTA)
             .remove(ANAHTAR_SIFRELI_JETON)
+            .remove(ANAHTAR_BEKLEYEN_OTURUMLAR)
+            .remove(ANAHTAR_ESITLEME_GUNLUGU)
             .putString(ANAHTAR_SON_HATA, "")
             .apply()
     }
@@ -172,6 +211,9 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
         private const val ANAHTAR_SON_BASARILI_MS = "son_basarili_ms"
         private const val ANAHTAR_SON_HATA = "son_hata"
         private const val ANAHTAR_SON_GONDERILEN = "son_gonderilen_sayisi"
+        private const val ANAHTAR_BEKLEYEN_OTURUMLAR = "bekleyen_oturumlar_json"
+        private const val ANAHTAR_ESITLEME_GUNLUGU = "esitleme_gunlugu_json"
+        private const val ANAHTAR_GUN_BASLANGICI = "gun_baslangici"
         private const val ANAHTAR_OZEL_URL = "ozel_supabase_url"
         private const val ANAHTAR_OZEL_ANON_KEY = "ozel_supabase_anon_key"
     }

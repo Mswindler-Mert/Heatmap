@@ -50,6 +50,18 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Yalnizca yerel olcumu gosteren ana ekran widget'i (agdan veri cekmez) -->
+        <receiver
+            android:name=".DersSuresiWidget"
+            android:exported="false"
+            android:label="@string/widget_etiket">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ders_suresi_bilgi" />
+        </receiver>
     </application>
 
 </manifest>

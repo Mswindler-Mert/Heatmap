@@ -33,6 +33,7 @@ class EsitleyiciTest {
         var donenYenilemeJetoni: String = "yeni-refresh-token"
         var donenUserId: String = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
         var firlatilacakHata: Exception? = null
+        var gondermeHatasi: Exception? = null
         val gonderilenGruplar: MutableList<List<BulutOturumSatiri>> = mutableListOf()
 
         override fun tokenYenile(yenilemeJetoni: String): OturumBilgisi {
@@ -48,6 +49,7 @@ class EsitleyiciTest {
 
         override fun oturumlariGonder(erisimJetoni: String, satirlar: List<BulutOturumSatiri>) {
             firlatilacakHata?.let { throw it }
+            gondermeHatasi?.let { throw it }
             gonderilenGruplar.add(satirlar)
         }
     }
@@ -62,6 +64,8 @@ class EsitleyiciTest {
         override var sonBasariliMs: Long? = null
         override var sonHata: String = ""
         override var sonGonderilenSayisi: Int = 0
+        override var bekleyenOturumlarJson: String = ""
+        override var esitlemeGunluguJson: String = ""
 
         override fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int) {
             sonBasariliMs = zamanMs
@@ -199,5 +203,75 @@ class EsitleyiciTest {
         assertEquals(2, gonderilenSatirlar.size)
         assertTrue(gonderilenSatirlar.all { it.uygulama == notlar })
         assertTrue(gonderilenSatirlar.all { it.kategori == "ders" })
+    }
+
+    private fun tekOturumOlaylari(): List<KullanimOlayi> = listOf(
+        KullanimOlayi(simdiSabit - 300_000L, notlar, OlayTuru.ON_PLANA),
+        KullanimOlayi(simdiSabit - 120_000L, notlar, OlayTuru.ARKA_PLANA)
+    )
+
+    @Test
+    fun gondermeBasarisizOlursaOturumlarKuyruktaKalirVeSonrakiDenemedeGider() {
+        val depo = SahteEsitlemeDeposu()
+        val bulut = SahteBulutGonderici().apply {
+            gondermeHatasi = BulutIstemciHatasi("Sunucu kapali", durumKodu = 503)
+        }
+
+        val ilk = Esitleyici(SahteOlayKaynagi(tekOturumOlaylari()), bulut, depo, Saat { simdiSabit }).esitle()
+        assertTrue(ilk is EsitlemeSonucu.Hata)
+        assertNull(depo.sonBasariliMs)
+        assertEquals(1, CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson, simdiSabit))
+
+        // Ag geri geldi; UsageStats bu olaylari artik dondurmese bile kuyruktaki oturum gider.
+        bulut.gondermeHatasi = null
+        val sonraki = Esitleyici(SahteOlayKaynagi(emptyList()), bulut, depo, Saat { simdiSabit + 60_000L }).esitle()
+        assertTrue(sonraki is EsitlemeSonucu.Basarili)
+        assertEquals(1, (sonraki as EsitlemeSonucu.Basarili).gonderilenSayisi)
+        assertEquals(1, bulut.gonderilenGruplar.flatten().size)
+        assertEquals("", depo.bekleyenOturumlarJson)
+    }
+
+    @Test
+    fun ayniOturumKuyruktaCiftlenmezVeBasariliGonderimdenSonraKuyrukBosalir() {
+        val depo = SahteEsitlemeDeposu()
+        val bulut = SahteBulutGonderici().apply {
+            gondermeHatasi = BulutIstemciHatasi("gecici", durumKodu = 500)
+        }
+        repeat(3) {
+            Esitleyici(SahteOlayKaynagi(tekOturumOlaylari()), bulut, depo, Saat { simdiSabit }).esitle()
+        }
+        assertEquals(1, CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson, simdiSabit))
+
+        bulut.gondermeHatasi = null
+        Esitleyici(SahteOlayKaynagi(tekOturumOlaylari()), bulut, depo, Saat { simdiSabit }).esitle()
+        assertEquals(1, bulut.gonderilenGruplar.flatten().size)
+        assertEquals(0, CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson, simdiSabit))
+    }
+
+    @Test
+    fun esitlemeGunluguBasariVeHatayiYazarJetonSizdirmaz() {
+        val depo = SahteEsitlemeDeposu()
+        val bulut = SahteBulutGonderici().apply {
+            gondermeHatasi = BulutIstemciHatasi("Hata Bearer gizliJeton123", durumKodu = 503)
+        }
+        Esitleyici(SahteOlayKaynagi(tekOturumOlaylari()), bulut, depo, Saat { simdiSabit }).esitle()
+        bulut.gondermeHatasi = null
+        Esitleyici(SahteOlayKaynagi(emptyList()), bulut, depo, Saat { simdiSabit + 900_000L }).esitle()
+
+        val kayitlar = EsitlemeGunlugu.oku(depo.esitlemeGunluguJson)
+        assertEquals(2, kayitlar.size)
+        assertEquals(GunlukTuru.BASARILI, kayitlar[0].tur)
+        assertEquals(1, kayitlar[0].gonderilen)
+        assertEquals(0, kayitlar[0].bekleyen)
+        assertEquals(GunlukTuru.HATA, kayitlar[1].tur)
+        assertEquals(1, kayitlar[1].bekleyen)
+        assertFalse(depo.esitlemeGunluguJson.contains("gizliJeton123"))
+    }
+
+    @Test
+    fun girisYokkenAtlandiKaydiGunlugeYazilir() {
+        val depo = SahteEsitlemeDeposu().apply { yenilemeJetoni = "" }
+        Esitleyici(SahteOlayKaynagi(), SahteBulutGonderici(), depo, Saat { simdiSabit }).esitle()
+        assertEquals(GunlukTuru.ATLANDI, EsitlemeGunlugu.oku(depo.esitlemeGunluguJson).single().tur)
     }
 }
