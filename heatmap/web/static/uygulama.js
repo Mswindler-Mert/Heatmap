@@ -3890,7 +3890,6 @@ setInterval(() => hepsiniYenile(false), 15000);  // Listeler 15 saniyede bir
 const ESNEK_IKON = {
   tam: "●",
   bronz: "◐",
-  mazeret: "◎",
   kalkan: "🛡",
   bos: "·",
 };
@@ -3916,34 +3915,23 @@ function esnekZinciriCiz(z) {
   $("esnek-unvan").textContent = km.ad || "Başlangıç";
   $("esnek-seri-deger").textContent = `${z.mevcut_seri || 0} gün`;
   $("esnek-sayaclar").textContent =
-    `Tam: ${z.tam_sayisi || 0} · Bronz: ${z.bronz_sayisi || 0} · Mazeret: ${z.mazeret_sayisi || 0} · Kalkan: ${z.kalkan_hakki || 0}/${z.en_fazla_kalkan || 2}`;
-
-  const tarihGirdi = $("mazeret-tarih");
-  if (tarihGirdi) {
-    tarihGirdi.max = z.bugun || bugunMetni();
-    if (!tarihGirdi.value) tarihGirdi.value = z.bugun || bugunMetni();
-  }
+    `Tam: ${z.tam_sayisi || 0} · Bronz: ${z.bronz_sayisi || 0} · Kalkan: ${z.kalkan_hakki || 0}/${z.en_fazla_kalkan || 2}`;
 
   const kutu = $("esnek-gunler");
   kutu.replaceChildren(...(z.gunler || []).map((g) => {
     const dugme = el("button", `esnek-gun-kutu ${g.tur}${g.bugun ? " bugun" : ""}`);
     dugme.type = "button";
-    const ikon = g.tur === "mazeret"
-      ? (g.mazeret_tur === "hasta" ? "🤒" : "🌴")
-      : (ESNEK_IKON[g.tur] || "·");
+    const ikon = ESNEK_IKON[g.tur] || "·";
     dugme.append(
       el("span", "esnek-gun-etiket", g.gun_adi || ""),
       el("span", "esnek-gun-ikon", ikon),
       el("span", "esnek-gun-etiket", String(g.gun_no || "")),
     );
-    const detay = g.tur === "mazeret"
-      ? `${g.mazeret_tur === "hasta" ? "Hasta" : "Tatil"}${g.mazeret_not ? ` (${g.mazeret_not})` : ""}`
+    const detay = g.tur === "kalkan"
+      ? "Gümüş Kalkan"
       : (g.ders_sn ? sureBicimi(g.ders_sn) : "kayıt yok");
     dugme.title = `${g.tarih}: ${detay}`;
-    dugme.addEventListener("click", () => {
-      if ($("mazeret-tarih")) $("mazeret-tarih").value = g.tarih;
-      if ($("mazeret-not")) $("mazeret-not").value = g.mazeret_not || "";
-    });
+    dugme.addEventListener("click", () => gunuIncele(g.tarih));
     return dugme;
   }));
 }
@@ -3953,36 +3941,6 @@ async function odakAnalitikVeEsnekZincirYenile() {
   odakAnalitiginiCiz(veri.odak);
   esnekZinciriCiz(veri.esnek_zincir);
 }
-
-async function mazeretIslem(tur) {
-  const tarih = $("mazeret-tarih") ? $("mazeret-tarih").value : "";
-  const notMetni = $("mazeret-not") ? $("mazeret-not").value.trim() : "";
-  const mesaj = $("mazeret-mesaj");
-  if (!tarih) {
-    if (mesaj) mesaj.textContent = "Önce bir tarih seç.";
-    return;
-  }
-  try {
-    const yanit = await fetch("/api/mazeret", {
-      method: tur ? "POST" : "DELETE",
-      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
-      body: JSON.stringify(tur ? { tarih, tur, not: notMetni } : { tarih }),
-    });
-    const veri = await yanit.json();
-    if (!yanit.ok) {
-      if (mesaj) mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "İşlem başarısız.";
-      return;
-    }
-    if (veri.esnek_zincir) esnekZinciriCiz(veri.esnek_zincir);
-    if (mesaj) mesaj.textContent = tur ? `${tarih} (${tur}) kaydedildi.` : `${tarih} mazereti kaldırıldı.`;
-  } catch {
-    if (mesaj) mesaj.textContent = "Bağlantı hatası.";
-  }
-}
-
-if ($("mazeret-hasta-dugme")) $("mazeret-hasta-dugme").addEventListener("click", () => mazeretIslem("hasta"));
-if ($("mazeret-tatil-dugme")) $("mazeret-tatil-dugme").addEventListener("click", () => mazeretIslem("tatil"));
-if ($("mazeret-sil-dugme")) $("mazeret-sil-dugme").addEventListener("click", () => mazeretIslem(null));
 
 let sonEditorVerisi = null;
 

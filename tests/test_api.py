@@ -536,7 +536,7 @@ class OdakEsnekZincirVeGorselEditorApiTesti(unittest.TestCase):
         self.addCleanup(self.istemci.close)
         self.bugun = self.depo.bugun()
 
-    def test_odak_ozet_ve_mazeret_uclari(self):
+    def test_odak_ozet_ve_esnek_zincir_uclari(self):
         # Bugüne 40 dk derin çalışma oturumu ekle
         bas = self.depo.gun_araligi(self.bugun)[0] + 9 * 3600
         oid = self.depo.oturum_baslat(Durum("ders", "Code.exe", "pencere", "", "Code.exe"), bas)
@@ -545,6 +545,7 @@ class OdakEsnekZincirVeGorselEditorApiTesti(unittest.TestCase):
         ozet = self.istemci.get("/api/ozet").json()
         self.assertIn("odak", ozet)
         self.assertIn("esnek_zincir", ozet)
+        self.assertNotIn("mazeret_sayisi", ozet["esnek_zincir"])
         self.assertEqual(ozet["odak"]["derin_blok_sayisi"], 1)
         self.assertGreater(ozet["odak"]["puan"], 50)
 
@@ -553,38 +554,16 @@ class OdakEsnekZincirVeGorselEditorApiTesti(unittest.TestCase):
         self.assertIn("odak_dk", odak_yanit)
         self.assertEqual(odak_yanit["analitik"]["derin_blok_sayisi"], 1)
 
+        # Kaldırılan /api/mazeret uçları artık 404 dönmeli
         dun = (self.bugun - timedelta(days=1)).isoformat()
-        # X-Heatmap başlığı olmadan 403
-        self.assertEqual(self.istemci.post("/api/mazeret", json={"tarih": dun, "tur": "hasta"}).status_code, 403)
-        self.assertEqual(self.istemci.request("DELETE", "/api/mazeret", json={"tarih": dun}).status_code, 403)
-
-        # Geçersiz tür 422, gelecek tarih 400
         self.assertEqual(
-            self.istemci.post("/api/mazeret", json={"tarih": dun, "tur": "gecersiz"}, headers=BASLIK).status_code,
-            422,
+            self.istemci.post("/api/mazeret", json={"tarih": dun, "tur": "hasta"}, headers=BASLIK).status_code,
+            404,
         )
-        yarin = (self.bugun + timedelta(days=1)).isoformat()
         self.assertEqual(
-            self.istemci.post("/api/mazeret", json={"tarih": yarin, "tur": "tatil"}, headers=BASLIK).status_code,
-            400,
+            self.istemci.request("DELETE", "/api/mazeret", json={"tarih": dun}, headers=BASLIK).status_code,
+            404,
         )
-
-        # Mazeret ekle ve sil
-        y_ekle = self.istemci.post(
-            "/api/mazeret",
-            json={"tarih": dun, "tur": "hasta", "not": "Grip"},
-            headers=BASLIK,
-        )
-        self.assertEqual(y_ekle.status_code, 200)
-        self.assertEqual(y_ekle.json()["mazeret"]["tur"], "hasta")
-        self.assertEqual(y_ekle.json()["esnek_zincir"]["mazeret_sayisi"], 1)
-
-        y_sil = self.istemci.request("DELETE", "/api/mazeret", json={"tarih": dun}, headers=BASLIK)
-        self.assertEqual(y_sil.status_code, 200)
-        self.assertEqual(y_sil.json()["esnek_zincir"]["mazeret_sayisi"], 0)
-        # Olmayan mazereti silme -> 404
-        y_sil_yok = self.istemci.request("DELETE", "/api/mazeret", json={"tarih": dun}, headers=BASLIK)
-        self.assertEqual(y_sil_yok.status_code, 404)
 
     def test_odak_analitik_gece_yarisi_04_siniri_ve_esnek_zincir_uc_durumlar(self):
         # Saat 18 Kasım 02:30, gün sınırı 04:00 -> mantıksal "bugün" 17 Kasım
@@ -611,24 +590,13 @@ class OdakEsnekZincirVeGorselEditorApiTesti(unittest.TestCase):
             self.assertEqual(analitik["zirve_saat"], "01:00-02:00")
             self.assertGreater(analitik["puan"], 50)
 
-            # 15 Kasım tam gün, 16 Kasım yerine 15-17 arası mazeret kontrolü:
             # 17 Kasım'da 40 dk var (bronz), 16 Kasım 60 dk (tam) -> seri 2
             esnek = istemci_04.get("/api/esnek-zincir").json()
             self.assertEqual(esnek["bugun"], "2026-11-17")
             self.assertEqual(esnek["mevcut_seri"], 2)
             self.assertEqual(esnek["tam_sayisi"], 1)
             self.assertEqual(esnek["bronz_sayisi"], 1)
-
-            # 15 Kasım'a tatil mazereti ekle: nötr gün olduğu için zinciri kırmaz veya uzatmaz
-            y_tatil = istemci_04.post(
-                "/api/mazeret",
-                json={"tarih": "2026-11-15", "tur": "tatil", "not": "Aile ziyareti"},
-                headers=BASLIK,
-            )
-            self.assertEqual(y_tatil.status_code, 200)
-            esnek2 = y_tatil.json()["esnek_zincir"]
-            self.assertEqual(esnek2["mevcut_seri"], 2)
-            self.assertEqual(esnek2["mazeret_sayisi"], 1)
+            self.assertEqual(esnek["kalkan_sayisi"], 0)
 
     def test_gorsel_editor_api_ve_yorum_koruma(self):
         # X-Heatmap olmadan tüm değiştiren uçlar 403

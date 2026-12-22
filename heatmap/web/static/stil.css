@@ -2381,10 +2381,6 @@ kbd {
 .esnek-gun-kutu.bronz {
   border-color: var(--turuncu);
 }
-.esnek-gun-kutu.mazeret {
-  border-style: dashed;
-  border-color: var(--mavi);
-}
 .esnek-gun-kutu.kalkan {
   border-color: var(--mor);
 }
@@ -2395,16 +2391,6 @@ kbd {
 .esnek-gun-ikon {
   font-size: 14px;
   line-height: 1.2;
-}
-.mazeret-cubuk {
-  margin-top: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.mazeret-cubuk input[type="text"] {
-  flex: 1 1 180px;
 }
 
 .editor-izgara {

@@ -1,10 +1,8 @@
-"""Esnek Zincir motoru: Tam / Bronz / Mazeret (Hasta-Tatil) / Gümüş Kalkan.
+"""Esnek Zincir motoru: Tam / Bronz / Gümüş Kalkan.
 
 CheckPaper esnek zincir felsefesiyle uyumlu saf hesap motorudur:
   * tam     : ders_sn >= hedef_sn -> zinciri +1 uzatır, 7'lik tam halka sayacını +1 artırır.
   * bronz   : ders_sn >= kurtarma_sn (varsayılan 30 dk) -> zinciri +1 uzatır, 7'lik tam sayacını sıfırlar.
-  * mazeret : 'hasta' veya 'tatil' işaretlenmiş ve tam/bronz tutmamış gün -> NÖTR:
-              zinciri kırmaz, uzatmaz ve 7'lik tam halka kalkan sayacını SIFIRLAMAZ.
   * kalkan  : elde gümüş kalkan hakkı varken (veya manuel kalkan kaydıyla) kurtarılan boş gün ->
               zinciri korur (kırmaz), 1 kalkan hakkı harcar, 7'lik tam sayacını sıfırlar.
   * bos     : çalışma ve koruma yok -> geçmiş günde zinciri kırar; devam eden bugünde kırmaz.
@@ -20,7 +18,6 @@ from heatmap.ozet import GUN_ADLARI
 KALKAN_ICIN_TAM_GUN = 7
 EN_FAZLA_KALKAN = 2
 VARSAYILAN_KURTARMA_SN = 30 * 60
-MAZERET_TURLERI = ("hasta", "tatil")
 
 KILOMETRE_TASLARI = [
     (60, "efsane", "Efsane", 100),
@@ -47,20 +44,6 @@ def esnek_kilometre_tasi(uzunluk: int) -> dict:
     return {"kod": "zumrut", "ad": "Başlangıç", "sonraki": 7, "kalan": 7}
 
 
-def _mazeret_coz(mazeretler: dict | None, tarih: str) -> tuple[str | None, str]:
-    if not mazeretler or tarih not in mazeretler:
-        return None, ""
-    kayit = mazeretler[tarih]
-    if isinstance(kayit, str):
-        tur = kayit.strip().lower()
-        return (tur, "") if tur in MAZERET_TURLERI else (None, "")
-    if isinstance(kayit, dict):
-        tur = str(kayit.get("tur") or "").strip().lower()
-        not_metni = str(kayit.get("not_metni") or kayit.get("not") or "").strip()
-        return (tur, not_metni) if tur in MAZERET_TURLERI else (None, "")
-    return None, ""
-
-
 def _manuel_kalkan_mi(manuel_kalkanlar: set[str] | dict[str, str] | None, tarih: str) -> bool:
     if not manuel_kalkanlar:
         return False
@@ -74,13 +57,12 @@ def esnek_zincir_hesapla(
     hedef_sn: int,
     bugun_tarih: date,
     kurtarma_sn: int = VARSAYILAN_KURTARMA_SN,
-    mazeretler: dict[str, dict | str] | None = None,
     manuel_kalkanlar: set[str] | dict[str, str] | None = None,
     otomatik_kalkan: bool = True,
     gorunen_gun: int = 14,
     simdi: float | None = None,
 ) -> dict:
-    """Kronolojik gün listesi üzerinden esnek zincir, kalkan ve mazeret durumunu hesaplar.
+    """Kronolojik gün listesi üzerinden esnek zincir ve gümüş kalkan durumunu hesaplar.
 
     Saf işlevdir; saat okumaz (`bugun_tarih` ve isteğe bağlı `simdi` parametre olarak verilir).
     """
@@ -99,7 +81,6 @@ def esnek_zincir_hesapla(
 
     tam_sayisi = 0
     bronz_sayisi = 0
-    mazeret_sayisi = 0
     kalkan_sayisi = 0
 
     durumlar: list[dict] = []
@@ -107,7 +88,6 @@ def esnek_zincir_hesapla(
     for g in sirali:
         tarih = str(g["tarih"])
         sn = max(0, int(round(g.get("ders_sn", 0))))
-        mazeret_tur, mazeret_not = _mazeret_coz(mazeretler, tarih)
         manuel_kalkan = _manuel_kalkan_mi(manuel_kalkanlar, tarih)
         bugun_mu = tarih == bugun_str
 
@@ -123,10 +103,6 @@ def esnek_zincir_hesapla(
             mevcut_seri += 1
             tam_blok = 0
             bronz_sayisi += 1
-        elif mazeret_tur is not None:
-            # Nötr gün: zinciri kırmaz, uzatmaz, 7'lik tam halka kalkan sayacını sıfırlamaz.
-            tur = "mazeret"
-            mazeret_sayisi += 1
         elif manuel_kalkan:
             tur = "kalkan"
             tam_blok = 0
@@ -151,8 +127,6 @@ def esnek_zincir_hesapla(
             "tarih": tarih,
             "ders_sn": sn,
             "tur": tur,
-            "mazeret_tur": mazeret_tur,
-            "mazeret_not": mazeret_not,
             "bugun": bugun_mu,
         })
 
@@ -172,8 +146,6 @@ def esnek_zincir_hesapla(
         "tarih": bugun_str,
         "ders_sn": 0,
         "tur": "bos",
-        "mazeret_tur": None,
-        "mazeret_not": "",
         "bugun": True,
     }
 
@@ -192,7 +164,6 @@ def esnek_zincir_hesapla(
         "tam_blok_sayaci": tam_blok,
         "tam_sayisi": tam_sayisi,
         "bronz_sayisi": bronz_sayisi,
-        "mazeret_sayisi": mazeret_sayisi,
         "kalkan_sayisi": kalkan_sayisi,
         "bugun_durumu": bugun_kaydi,
         "gunler": halkalar,
@@ -211,14 +182,12 @@ def depo_esnek_zincir(
     """Depo üzerinden son 365 gün verisini çekerek esnek zincir durumunu hesaplar."""
     ilk_gun = bugun - timedelta(days=365)
     gunler = depo.gunluk_sureler(ilk_gun, bugun)
-    mazeretler = depo.mazeret_gunleri_getir(ilk_gun, bugun)
     halkalar = depo.zincir_halkalari_getir(ilk_gun, bugun)
     return esnek_zincir_hesapla(
         gunluk_sureler=gunler,
         hedef_sn=hedef_sn,
         bugun_tarih=bugun,
         kurtarma_sn=kurtarma_sn,
-        mazeretler=mazeretler,
         manuel_kalkanlar=halkalar,
         otomatik_kalkan=otomatik_kalkan,
         gorunen_gun=gorunen_gun,

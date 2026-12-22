@@ -1,4 +1,4 @@
-"""Esnek zincir (Tam/Bronz/Hasta-Tatil Mazeret/Gümüş Kalkan) ve mazeret deposu testleri."""
+"""Esnek zincir (Tam / Bronz / Gümüş Kalkan) testleri."""
 
 import tempfile
 import unittest
@@ -30,6 +30,8 @@ class EsnekZincirTesti(unittest.TestCase):
         self.assertEqual(sonuc["mevcut_seri"], 4)
         self.assertEqual(sonuc["tam_sayisi"], 3)
         self.assertEqual(sonuc["bronz_sayisi"], 1)
+        self.assertEqual(sonuc["kalkan_sayisi"], 0)
+        self.assertNotIn("mazeret_sayisi", sonuc)
         self.assertEqual(sonuc["bugun_durumu"]["tur"], "bos")
         self.assertEqual(sonuc["kilometre_tasi"]["ad"], "Başlangıç")
 
@@ -39,41 +41,20 @@ class EsnekZincirTesti(unittest.TestCase):
         self.assertEqual(sonuc2["mevcut_seri"], 5)
         self.assertEqual(sonuc2["bugun_durumu"]["tur"], "tam")
 
-    def test_mazeret_gunu_notr_kalir_ve_kalkan_sayacini_sifirlamaz(self):
-        # 4 tam + 1 hasta + 3 tam = 7 tam -> 1 gümüş kalkan kazanılır, seri 7 olur (8 değil!)
+    def test_bronz_gun_seriyi_uzatir_ama_kalkan_sayacini_sifirlar(self):
+        # 4 tam + 1 bronz + 3 tam = seri 8 ama kesintisiz 7 tam olmadığı için kalkan 0 kalır
         bas = date(2026, 11, 1)
-        bugun = bas + timedelta(days=7)
-        gunler = _gun_listesi(bas, [120, 120, 120, 120, 0, 120, 120, 120])
-        hasta_gun = (bas + timedelta(days=4)).isoformat()
+        sureler = [120, 120, 120, 120, 35, 120, 120, 120]
+        bugun = bas + timedelta(days=len(sureler) - 1)
+        gunler = _gun_listesi(bas, sureler)
 
-        sonuc = esnek_zincir_hesapla(
-            gunler,
-            hedef_sn=7200,
-            bugun_tarih=bugun,
-            kurtarma_sn=1800,
-            mazeretler={hasta_gun: {"tur": "hasta", "not_metni": "Grip"}},
-        )
-        self.assertEqual(sonuc["mevcut_seri"], 7)
-        self.assertEqual(sonuc["kalkan_hakki"], 1)
-        self.assertEqual(sonuc["mazeret_sayisi"], 1)
-        self.assertEqual(sonuc["kilometre_tasi"]["ad"], "Haftalık")
-        hasta_kayit = next(g for g in sonuc["gunler"] if g["tarih"] == hasta_gun)
-        self.assertEqual(hasta_kayit["tur"], "mazeret")
-        self.assertEqual(hasta_kayit["mazeret_tur"], "hasta")
-        self.assertEqual(hasta_kayit["mazeret_not"], "Grip")
-
-    def test_mazeret_gununde_hedef_tutarsa_tam_sayilir(self):
-        bas = date(2026, 11, 1)
-        gunler = _gun_listesi(bas, [120])
-        sonuc = esnek_zincir_hesapla(
-            gunler,
-            hedef_sn=7200,
-            bugun_tarih=bas,
-            mazeretler={bas.isoformat(): "tatil"},
-        )
-        self.assertEqual(sonuc["mevcut_seri"], 1)
-        self.assertEqual(sonuc["bugun_durumu"]["tur"], "tam")
-        self.assertEqual(sonuc["mazeret_sayisi"], 0)
+        sonuc = esnek_zincir_hesapla(gunler, hedef_sn=7200, bugun_tarih=bugun, kurtarma_sn=1800)
+        self.assertEqual(sonuc["mevcut_seri"], 8)
+        self.assertEqual(sonuc["tam_sayisi"], 7)
+        self.assertEqual(sonuc["bronz_sayisi"], 1)
+        self.assertEqual(sonuc["kalkan_hakki"], 0)
+        self.assertEqual(sonuc["tam_blok_sayaci"], 3)
+        self.assertEqual(sonuc["sonraki_kalkana_kalan"], 4)
 
     def test_kalkan_kazanimi_tavan_iki_ve_bos_gunu_kurtarma(self):
         # 21 gün tam -> tavan 2 kalkan; 22. gün boş -> 1 kalkan harcanır (seri 21 korunur, hak 1 kalır)
@@ -87,10 +68,30 @@ class EsnekZincirTesti(unittest.TestCase):
         self.assertEqual(sonuc["mevcut_seri"], 22)
         self.assertEqual(sonuc["kalkan_hakki"], 1)
         self.assertEqual(sonuc["kullanilan_kalkan"], 1)
+        self.assertEqual(sonuc["kalkan_sayisi"], 1)
+        self.assertEqual(sonuc["tam_blok_sayaci"], 1)
         self.assertEqual(sonuc["kilometre_tasi"]["ad"], "Gümüş")
         bos_tarih = (bas + timedelta(days=21)).isoformat()
         kalkan_gun = next(g for g in sonuc["gunler"] if g["tarih"] == bos_tarih)
         self.assertEqual(kalkan_gun["tur"], "kalkan")
+
+    def test_kalkan_bitince_bos_gun_zinciri_kirar(self):
+        # 14 gün tam -> 2 kalkan kazanılır; sonraki 2 boş gün 2 kalkanı tüketir;
+        # 3. boş günde kalkan bittiği için zincir kırılır, son gün tam olunca seri 1'den başlar.
+        bas = date(2026, 10, 1)
+        sureler = [60] * 14 + [0, 0, 0, 60]
+        bugun = bas + timedelta(days=len(sureler) - 1)
+        gunler = _gun_listesi(bas, sureler)
+
+        sonuc = esnek_zincir_hesapla(gunler, hedef_sn=3600, bugun_tarih=bugun, kurtarma_sn=1800)
+        self.assertEqual(sonuc["en_uzun_seri"], 14)
+        self.assertEqual(sonuc["mevcut_seri"], 1)
+        self.assertEqual(sonuc["kalkan_hakki"], 0)
+        self.assertEqual(sonuc["kullanilan_kalkan"], 2)
+        self.assertEqual(sonuc["kalkan_sayisi"], 2)
+        kirilan_tarih = (bas + timedelta(days=16)).isoformat()
+        kirilan_gun = next(g for g in sonuc["gunler"] if g["tarih"] == kirilan_tarih)
+        self.assertEqual(kirilan_gun["tur"], "bos")
 
     def test_kalkan_yokken_bos_gun_zinciri_kirar(self):
         bas = date(2026, 11, 1)
@@ -99,6 +100,23 @@ class EsnekZincirTesti(unittest.TestCase):
         sonuc = esnek_zincir_hesapla(gunler, hedef_sn=3600, bugun_tarih=bugun, kurtarma_sn=1800)
         self.assertEqual(sonuc["mevcut_seri"], 1)
         self.assertEqual(sonuc["en_uzun_seri"], 2)
+
+    def test_manuel_kalkan_bos_gunu_korur(self):
+        bas = date(2026, 11, 1)
+        gunler = _gun_listesi(bas, [60, 0, 60])
+        bugun = bas + timedelta(days=2)
+        orta_tarih = (bas + timedelta(days=1)).isoformat()
+
+        sonuc = esnek_zincir_hesapla(
+            gunler,
+            hedef_sn=3600,
+            bugun_tarih=bugun,
+            kurtarma_sn=1800,
+            manuel_kalkanlar={orta_tarih: "kalkan"},
+        )
+        self.assertEqual(sonuc["mevcut_seri"], 2)
+        self.assertEqual(sonuc["kalkan_sayisi"], 1)
+        self.assertEqual(sonuc["kullanilan_kalkan"], 1)
 
     def test_kilometre_taslari(self):
         self.assertEqual((esnek_kilometre_tasi(0)["ad"], esnek_kilometre_tasi(0)["sonraki"]), ("Başlangıç", 7))
@@ -109,35 +127,37 @@ class EsnekZincirTesti(unittest.TestCase):
         self.assertEqual((esnek_kilometre_tasi(60)["ad"], esnek_kilometre_tasi(60)["sonraki"]), ("Efsane", 100))
         self.assertEqual((esnek_kilometre_tasi(120)["ad"], esnek_kilometre_tasi(120)["sonraki"]), ("Efsane", 365))
 
-    def test_depo_mazeret_ekle_listele_sil_ve_esnek_zincir(self):
+    def test_depo_esnek_zincir_tam_bronz_ve_kalkan(self):
         gecici = tempfile.TemporaryDirectory()
         self.addCleanup(gecici.cleanup)
         bugun = date(2026, 11, 20)
-        depo = Depo(Path(gecici.name) / "mazeret.db", saat=sabit_saat(datetime(2026, 11, 20, 15, 0).timestamp()))
+        depo = Depo(Path(gecici.name) / "esnek.db", saat=sabit_saat(datetime(2026, 11, 20, 15, 0).timestamp()))
 
-        # Dünden önceki gün tam (60 dk), dün tatil, bugün tam (60 dk)
-        for gun in (bugun - timedelta(days=2), bugun):
+        # 7 gün tam (11-11 .. 11-17) -> 1 kalkan kazanılır;
+        # 11-18 boş -> kalkan harcanır (seri 7 korunur);
+        # 11-19 bronz (35 dk) -> seri 8; 11-20 tam (60 dk) -> seri 9.
+        for offset in range(9, 2, -1):
+            gun = bugun - timedelta(days=offset)
             bas = datetime(gun.year, gun.month, gun.day, 10, 0).timestamp()
             oid = depo.oturum_baslat(Durum(DERS, "Code.exe", "pencere", "", "Code.exe"), bas)
             depo.oturum_bitisini_guncelle(oid, bas + 3600)
 
         dun = bugun - timedelta(days=1)
-        kayit = depo.mazeret_ekle(dun, "tatil", "Bayram tatili")
-        self.assertEqual((kayit["tarih"], kayit["tur"], kayit["not_metni"]), (dun.isoformat(), "tatil", "Bayram tatili"))
+        bas_dun = datetime(dun.year, dun.month, dun.day, 10, 0).timestamp()
+        oid_dun = depo.oturum_baslat(Durum(DERS, "Code.exe", "pencere", "", "Code.exe"), bas_dun)
+        depo.oturum_bitisini_guncelle(oid_dun, bas_dun + 35 * 60)
 
-        # Geçersiz tür ValueError verir
-        with self.assertRaises(ValueError):
-            depo.mazeret_ekle(dun, "bilinmeyen")
+        bas_bugun = datetime(bugun.year, bugun.month, bugun.day, 10, 0).timestamp()
+        oid_bugun = depo.oturum_baslat(Durum(DERS, "Code.exe", "pencere", "", "Code.exe"), bas_bugun)
+        depo.oturum_bitisini_guncelle(oid_bugun, bas_bugun + 3600)
 
         durum = depo_esnek_zincir(depo, hedef_sn=3600, bugun=bugun, kurtarma_sn=1800)
-        self.assertEqual(durum["mevcut_seri"], 2)
-        self.assertEqual(durum["mazeret_sayisi"], 1)
-
-        # Mazereti silince dün boş kalır ve zincir 1'e iner
-        self.assertTrue(depo.mazeret_sil(dun))
-        self.assertFalse(depo.mazeret_sil(dun))
-        durum2 = depo_esnek_zincir(depo, hedef_sn=3600, bugun=bugun, kurtarma_sn=1800)
-        self.assertEqual(durum2["mevcut_seri"], 1)
+        self.assertEqual(durum["mevcut_seri"], 9)
+        self.assertEqual(durum["tam_sayisi"], 8)
+        self.assertEqual(durum["bronz_sayisi"], 1)
+        self.assertEqual(durum["kalkan_sayisi"], 1)
+        self.assertEqual(durum["kalkan_hakki"], 0)
+        self.assertEqual(durum["kullanilan_kalkan"], 1)
 
 
 if __name__ == "__main__":

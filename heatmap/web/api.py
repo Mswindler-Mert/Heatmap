@@ -152,20 +152,6 @@ class OdakIstegi(BaseModel):
     proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
 
 
-class MazeretEkleIstegi(BaseModel):
-    """Hasta veya tatil mazeret günü ekleme isteği."""
-    tarih: date
-    tur: Literal["hasta", "tatil"]
-    not_metni: str = Field(default="", max_length=240, alias="not")
-
-    model_config = {"populate_by_name": True}
-
-
-class MazeretSilIstegi(BaseModel):
-    """Mazeret gününü silme isteği."""
-    tarih: date
-
-
 class EditorAdIstegi(BaseModel):
     """Görsel editör: süreç adı -> okunabilir ad eşlemesi."""
     surec: str = Field(min_length=1, max_length=200)
@@ -734,26 +720,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/esnek-zincir")
     def esnek_zincir_ucu():
-        """Esnek Zincir: Tam/Bronz/Hasta-Tatil Mazeret/Gümüş Kalkan durumu ve kilometre taşı."""
+        """Esnek Zincir: Tam / Bronz / Gümüş Kalkan durumu ve kilometre taşı."""
         return _esnek_zincir_ozeti()
-
-    @app.post("/api/mazeret")
-    def mazeret_kaydet(istek: MazeretEkleIstegi):
-        """Seçilen günü 'hasta' veya 'tatil' mazeret günü olarak işaretler (nötr gün)."""
-        if istek.tarih > depo.bugun():
-            raise HTTPException(400, "Gelecekteki bir gün için mazeret eklenemez")
-        try:
-            kayit = depo.mazeret_ekle(istek.tarih, istek.tur, istek.not_metni, zaman=depo.simdi())
-        except ValueError as hata:
-            raise HTTPException(400, str(hata)) from hata
-        return {"tamam": True, "mazeret": kayit, "esnek_zincir": _esnek_zincir_ozeti()}
-
-    @app.delete("/api/mazeret")
-    def mazeret_sil(istek: MazeretSilIstegi):
-        """Seçilen günün hasta/tatil mazeret işaretini kaldırır."""
-        if not depo.mazeret_sil(istek.tarih):
-            raise HTTPException(404, "Bu gün için mazeret kaydı bulunamadı")
-        return {"tamam": True, "esnek_zincir": _esnek_zincir_ozeti()}
 
     @app.post("/api/zincir/halka")
     def zincir_halka_tak(istek: ZincirHalkaIstegi):
