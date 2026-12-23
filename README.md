@@ -365,8 +365,13 @@ Arkadaş kıyaslaması ve odak yarışları için Supabase kullanılır. Erişim
 | Ders/proje adları | Varsayılan **kapalı** | Kabul ettiğin arkadaşlar |
 | "Çalışıyor / Mola" durumu ve son görülme | Varsayılan **kapalı** | Kabul ettiğin arkadaşlar |
 | Yarış skoru | Yarışa katılırsan | Yarıştakiler (yalnızca ad ve skor) |
+| Tablet/telefon ders oturumları (Heatmap Mobil): uygulama paket adı, başlangıç/bitiş, cihaz adı | Yalnızca Heatmap Mobil'i kurarsan | **Yalnızca sen** (admin ve arkadaşlar okuyamaz; arkadaşlar yine yalnızca günlük toplamı görür) |
 
 - Ders/proje adı paylaşımını kapatırken daha önce gönderilmiş adların da silinmesini seçebilirsin.
+- Heatmap Mobil uygulama içeriğini, not metnini, dosya adını veya URL'yi okumaz; erişilebilirlik izni
+  kullanmaz. Yalnızca "hangi ders uygulaması, ne zaman" bilgisini gönderir. Bilgisayar bu oturumları
+  `[bulut] mobil_oturumlari_cek` açıksa çeker (varsayılan kapalı) ve aynı dakikaları iki kez saymaz.
+  Tasarım: [`docs/heatmap-mobil-tasarim.md`](docs/heatmap-mobil-tasarim.md).
 - Dürüst not: Supabase projesinin sahibi veritabanı panelinden buluta giden her şeyi teknik olarak
   görebilir. Bu yüzden buluta yalnızca yukarıdaki en az veri gönderilir.
 

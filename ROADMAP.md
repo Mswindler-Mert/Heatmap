@@ -147,3 +147,25 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
    - Arkadaş profili görünümü: son 12 ay (53 hafta) çalışma ısı haritası, mevcut/en uzun seri, bu haftaki toplam süre ve **Sen vs. Arkadaşın** haftalık yan yana kıyaslama çubukları.
    - Süreli Odak Yarışları (`1 Saat` / `2 Saat` / `Bugün` / `Bu Hafta`): davet kodlu (`ODAK-XXXXX`) düello odaları, yarış aktifken 1–2 dakikada bir canlı skor eşitleme, saniyelik geri sayım ve süre bitiminde kazanan + özet sonuç kartı saklama; güncel `dist/Heatmap.exe` (`v0.9.0`) derlemesi tamamlandı.
 3. ✅ **Gün başlangıcı (`[hedef] gun_baslangici`, yayınlanmamış):** "Gün" tek tanımla (`heatmap/gun.py`, `Depo.gun_araligi/bugun`) istenen saatte (00:00-12:00) başlıyor; bütün hesaplar, arayüzün "bugün"ü ve zaman şeridi buna göre; bulut herkes için takvim gece yarısında kalıyor, geçmiş yüklemesi buluttaki eski dolu günleri sıfırlıyor. Bekçi test elle gün hesabını yasaklıyor; testler sabit saatle çalışıyor. Ayarlar alanı ve zaman şeridi gerçek uygulamada kullanıcı tarafından denendi.
+
+---
+
+## Faz 4: Heatmap Mobil (tablet / telefon)
+
+Tasarım ve ayrıntılar: [docs/heatmap-mobil-tasarim.md](docs/heatmap-mobil-tasarim.md). Ayrı bir Android uygulaması
+(`android/`) ders uygulamalarındaki ön plan süresini (yalnızca paket adı + zaman) buluta bırakır; Heatmap çekip
+yerel süreye **çift saymadan** ekler. Tabletten YouTube hiçbir zaman ders sayılmaz.
+
+1. ✅ **Birleşik süre (PC):** şema v9 (`oturumlar.dis_kimlik`), `depo.ders_parcalari` (süre = aralıkların birleşimi;
+   öncelik bilgisayar > manuel > tablet/telefon), bütün süre fonksiyonları buna geçti, `depo.mobil_oturum_yaz`,
+   CheckPaper ve uzun odak bildirimi tablet oturumlarını saymaz. `tests/test_birlesim.py`.
+2. ✅ **Bulut tablosu + çekici:** `public.cihaz_oturumlari` (yalnızca sahibi; YouTube sunucuda da reddedilir),
+   `heatmap/mobil.py` (`MobilCekici`: `updated_at` işaretiyle 10 dk örtüşmeli, sayfalı çekme; her satır yeniden
+   doğrulanır), `BulutSenkronlayici` günlük özetten ÖNCE çeker, `[bulut] mobil_oturumlari_cek` (varsayılan kapalı).
+   `tests/test_mobil.py`. ❓ Şema gerçek Supabase'de henüz çalıştırılmadı.
+3. ✅ **Arayüz:** Oturumlar listesinde `Tablet` / `Telefon` rozeti, zaman şeridinde hizalı ince mobil alt şeridi ve
+   birleşik `toplam_sn.ders` hesabı (`ozet.zaman_cizelgesi`), `config.ornek.toml` Android ders uygulaması okunabilir
+   adları/kategorileri, Ayarlar > Bulut kartında son mobil çekim durumu (`#mobil-senkron-kutu`).
+4. 🔲 **Android uygulaması:** `android/`, birim testleri, `android.yml` ile APK.
+5. 🔲 **Cihazda deneme** (kullanıcının katılımıyla).
+

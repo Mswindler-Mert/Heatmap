@@ -14,7 +14,9 @@ basit ve güvenli olanı: takip döngüsü ile web sunucusu ayrı thread'lerde
 çalıştığı için ortak bir bağlantıyı paylaşmak sorun çıkarabilirdi.
 """
 
+import bisect
 import copy
+import math
 import re
 import sqlite3
 import threading
@@ -34,6 +36,100 @@ from heatmap.sinyal import BELIRSIZ, DERS
 
 # Geçerli hüküm: düzeltme varsa o, yoksa programın kararı.
 _ETKIN_HUKUM = "COALESCE(duzeltme, hukum)"
+
+
+# Heatmap Mobil'den (tablet / telefon) gelen oturumların `kaynak` değerleri.
+MOBIL_KAYNAKLARI = ("tablet", "telefon")
+EN_UZUN_MOBIL_OTURUM_SN = 6 * 3600   # Tabletteki OturumToplayici da tek oturumu en çok 6 saat sayar
+_MOBIL_SQL = ", ".join(f"'{k}'" for k in MOBIL_KAYNAKLARI)   # SQL içinde: 'tablet', 'telefon'
+
+
+# ======================================================================
+#  Çift saymama: çalışma süresi = zaman aralıklarının BİRLEŞİMİ
+# ======================================================================
+# Bilgisayar oturumları kendi aralarında hiç çakışmaz (takipçi tek bir zaman çizgisi tutar).
+# Ama tablet oturumu bilgisayar oturumuyla, elle girilen kayıt da ikisiyle çakışabilir.
+# Aynı dakika iki cihazda da "çalışma" görünse bile bir kez sayılmalı.
+#
+# Kural: oturumlar ÖNCELİK sırasıyla dolaşılır (1. bilgisayar, 2. manuel, 3. tablet/telefon).
+# Her oturumdan daha önce sayılmış dakikalar kesilir, yalnızca YENİ kalan parça(lar) sayılır.
+# Böylece toplam her zaman birleşime eşittir; çakışan dakikalar da öncelikli kaynağa yazılır.
+#
+#   bilgisayar 14:00-15:00 + tablet 14:40-15:20  →  tablet parçası 15:00-15:20  →  toplam 80 dk
+#   tablet 13:00-16:00 + bilgisayar 14:00-15:00  →  tablet parçaları 13-14 ve 15-16 →  toplam 180 dk
+def _sure_onceligi(kaynak: str | None) -> int:
+    """Küçük sayı önce sayılır."""
+    if kaynak in MOBIL_KAYNAKLARI:
+        return 2
+    if kaynak == "manuel":
+        return 1
+    return 0   # Bilgisayarın kendi tespitleri (pencere, başlık, kamera...)
+
+
+def _aralik_cikar(bas: float, bit: float, bas_listesi: list[float],
+                  bit_listesi: list[float]) -> list[tuple[float, float]]:
+    """[bas, bit] aralığından, sıralı ve ayrık kapsanan aralıkları çıkarır; kalan parçaları döndürür.
+
+    bas_listesi / bit_listesi: kapsanan aralıkların başları ve sonları (ikisi de artan sırada).
+    """
+    parcalar = []
+    imlec = bas
+    # bit'i `bas`tan büyük olan ilk kapsanan aralık (öncekiler tamamen solda kalır).
+    sira = bisect.bisect_right(bit_listesi, bas)
+    while sira < len(bas_listesi) and bas_listesi[sira] < bit:
+        if bas_listesi[sira] > imlec:
+            parcalar.append((imlec, bas_listesi[sira]))
+        imlec = max(imlec, bit_listesi[sira])
+        sira += 1
+    if bit > imlec:
+        parcalar.append((imlec, bit))
+    return parcalar
+
+
+def _araliklari_birlestir(araliklar: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Çakışan ya da uç uca değen aralıkları birleştirir; sıralı ve ayrık liste döndürür."""
+    birlesik: list[tuple[float, float]] = []
+    for bas, bit in sorted(araliklar):
+        if birlesik and bas <= birlesik[-1][1]:
+            birlesik[-1] = (birlesik[-1][0], max(birlesik[-1][1], bit))
+        else:
+            birlesik.append((bas, bit))
+    return birlesik
+
+
+def ders_parcalari(satirlar: list[dict], aralik_bas: float, aralik_bit: float) -> list[tuple[dict, float, float]]:
+    """Çalışma oturumlarını [aralik_bas, aralik_bit]'e kırpıp çakışmasız parçalara böler (saf fonksiyon).
+
+    Dönen her öğe (satır, parça_baş, parça_bit). Bir satır birden çok parçaya bölünebilir ya da
+    tamamen başka oturumların içinde kaldıysa hiç görünmeyebilir. Parçaların toplam uzunluğu,
+    satırların zaman aralıklarının birleşimine eşittir. Sıra: önce öncelik, sonra başlangıç.
+    Satırlarda en az "baslangic", "bitis" ve "kaynak" alanları olmalı.
+    """
+    seviyeler: dict[int, list[dict]] = {}
+    for satir in satirlar:
+        seviyeler.setdefault(_sure_onceligi(satir.get("kaynak")), []).append(satir)
+
+    sonuc: list[tuple[dict, float, float]] = []
+    kapsanan: list[tuple[float, float]] = []          # Daha öncelikli seviyelerin birleşimi
+    for seviye in sorted(seviyeler):
+        bas_listesi = [a[0] for a in kapsanan]
+        bit_listesi = [a[1] for a in kapsanan]
+        yeni: list[tuple[float, float]] = []
+        imlec = aralik_bas                            # Bu seviyede şu ana kadar sayılan en geç an
+        for satir in sorted(seviyeler[seviye], key=lambda s: (s["baslangic"], s.get("id") or 0)):
+            # Aynı seviyede başlangıca göre sıralı gittiğimiz için, öncekilerle çakışan baş kısım
+            # `imlec`e kadar kırpılır (örn. iki tablet aynı anda açıksa).
+            bas = max(satir["baslangic"], aralik_bas, imlec)
+            bit = min(satir["bitis"], aralik_bit)
+            if bit <= bas:
+                continue
+            imlec = bit
+            for parca_bas, parca_bit in _aralik_cikar(bas, bit, bas_listesi, bit_listesi):
+                sonuc.append((satir, parca_bas, parca_bit))
+                yeni.append((parca_bas, parca_bit))
+        if yeni:
+            kapsanan = _araliklari_birlestir(kapsanan + yeni)
+    return sonuc
 
 
 def _bos_aralik_bul(mesgul: list[tuple[float, float]], sinir_bas: float, sinir_bit: float,
@@ -227,6 +323,42 @@ class Depo:
             imlec = vt.execute("DELETE FROM oturumlar WHERE id = ? AND kaynak = 'manuel'", (oturum_id,))
         return imlec.rowcount > 0
 
+    def mobil_oturum_yaz(self, kayitlar: list[dict]) -> int:
+        """Heatmap Mobil'den (tablet / telefon) gelen ders oturumlarını yazar; yazılan satır sayısını döndürür.
+
+        Her kayıt: dis_kimlik (buluttaki benzersiz kimlik), kaynak ("tablet" | "telefon"),
+        uygulama (paket adı), cihaz_adi, baslangic, bitis (epoch saniyesi).
+        Tekrar çalıştırılabilir: aynı `dis_kimlik` yeniden gelirse yeni satır açılmaz, yalnızca bitiş ve
+        cihaz adı güncellenir. Kullanıcının düzeltmesi (duzeltme) ve proje etiketi KORUNUR.
+        Biçim denetimi: sonlu zamanlar, 0 < süre <= 6 saat (Heatmap Mobil'in tek oturum üst sınırı).
+        İçerik doğrulaması (yasaklı paketler, gelecekteki zamanlar vb.) çağıranın işidir.
+        """
+        satirlar = []
+        for kayit in kayitlar:
+            kimlik = str(kayit.get("dis_kimlik") or "").strip()
+            kaynak = kayit.get("kaynak")
+            bas, bit = float(kayit["baslangic"]), float(kayit["bitis"])
+            # isfinite: "inf" bitişli tek bir satır, sonraki her günü 24 saat çalışma gösterirdi.
+            gecerli_zaman = math.isfinite(bas) and math.isfinite(bit) and 0 < bit - bas <= EN_UZUN_MOBIL_OTURUM_SN
+            if not kimlik or kaynak not in MOBIL_KAYNAKLARI or not gecerli_zaman:
+                raise ValueError(f"Geçersiz mobil oturum: {kimlik or '(kimliksiz)'}")
+            cihaz = re.sub(r"\s+", " ", str(kayit.get("cihaz_adi") or "")).strip()[:60]
+            satirlar.append((bas, bit, DERS, kaynak, cihaz, str(kayit.get("uygulama") or ""), kimlik))
+        if not satirlar:
+            return 0
+        with self._baglan() as vt:
+            vt.executemany(
+                "INSERT INTO oturumlar (baslangic, bitis, hukum, kaynak, aciklama, uygulama, dis_kimlik)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT (dis_kimlik) WHERE dis_kimlik IS NOT NULL"
+                # Bitiş yalnızca İLERİ gider: eski bir kopya (ya da aynı toplu istekte iki kez gelen
+                # kimlik) süren oturumu kısaltamaz. Başlangıç da gelenle eşitlenir; böylece süre hep > 0.
+                " DO UPDATE SET baslangic = excluded.baslangic,"
+                " bitis = MAX(oturumlar.bitis, excluded.bitis), aciklama = excluded.aciklama",
+                satirlar,
+            )
+        return len(satirlar)
+
     def oturum_bitisini_guncelle(self, oturum_id: int, bitis: float) -> None:
         """Süren oturumun bitiş anını ileri taşır (ya da geçişte kesin bitişi yazar)."""
         with self._baglan() as vt:
@@ -327,41 +459,44 @@ class Depo:
         toplam, _ = self.aralik_ders_ozeti(baslangic, bitis)
         return toplam
 
-    def aralik_ders_ozeti(self, baslangic: float, bitis: float) -> tuple[float, int]:
-        """Verilen [baslangic, bitis] aralığındaki (toplam_ders_sn, oturum_sayisi) değerini döndürür."""
+    def _ders_parcalarini_getir(self, baslangic: float, bitis: float,
+                                ek_sutunlar: tuple[str, ...] = ()) -> list[tuple[dict, float, float]]:
+        """Aralığa değen çalışma oturumlarını çakışmasız parçalar olarak döndürür (bkz. ders_parcalari).
+
+        Süre toplayan BÜTÜN fonksiyonlar bunu kullanmalı; böylece bilgisayar + tablet aynı dakikayı
+        iki kez saymaz. ek_sutunlar: parçayla birlikte gereken sütunlar (yalnızca sabit adlar ver).
+        """
         if bitis <= baslangic:
-            return 0.0, 0
+            return []
+        sutunlar = ", ".join(("id", "kaynak", "baslangic", "bitis", *ek_sutunlar))
         with self._baglan() as vt:
             satirlar = vt.execute(
-                f"SELECT baslangic, bitis FROM oturumlar"
+                f"SELECT {sutunlar} FROM oturumlar"
                 f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
                 (DERS, baslangic, bitis),
             ).fetchall()
+        return ders_parcalari([dict(s) for s in satirlar], baslangic, bitis)
+
+    def aralik_ders_ozeti(self, baslangic: float, bitis: float) -> tuple[float, int]:
+        """Verilen [baslangic, bitis] aralığındaki (toplam_ders_sn, oturum_sayisi) değerini döndürür.
+
+        Süre, çalışma oturumlarının birleşimidir; oturum sayısı en az bir saniyesi sayılan oturumlardır.
+        """
         toplam = 0.0
-        adet = 0
-        for satir in satirlar:
-            parca = min(satir["bitis"], bitis) - max(satir["baslangic"], baslangic)
-            if parca > 0:
-                toplam += parca
-                adet += 1
-        return toplam, adet
+        sayilan: set = set()
+        for satir, parca_bas, parca_bit in self._ders_parcalarini_getir(baslangic, bitis):
+            toplam += parca_bit - parca_bas
+            sayilan.add(satir["id"])
+        return toplam, len(sayilan)
 
     def gunluk_proje_sureleri(self, ilk_gun: date, son_gun: date) -> dict[str, dict[str, int]]:
         """İki tarih arasındaki her gün için ders/proje süre dağılımını tek sorguda döndürür."""
         aralik_bas, _ = self.gun_araligi(ilk_gun)
         _, aralik_bit = self.gun_araligi(son_gun)
-        with self._baglan() as vt:
-            satirlar = vt.execute(
-                f"SELECT proje, baslangic, bitis FROM oturumlar"
-                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
-                (DERS, aralik_bas, aralik_bit),
-            ).fetchall()
 
         ham: dict[date, dict[str, float]] = {}
-        for satir in satirlar:
+        for satir, bas, bit in self._ders_parcalarini_getir(aralik_bas, aralik_bit, ("proje",)):
             ad = (satir["proje"] or ETIKETSIZ_PROJE)[:80]
-            bas = max(satir["baslangic"], aralik_bas)
-            bit = min(satir["bitis"], aralik_bit)
             for gun, parca_bas, parca_sonu in gun_modulu.gunlere_bol(bas, bit, self._gun_baslangici):
                 gun_sozluk = ham.setdefault(gun, {})
                 gun_sozluk[ad] = gun_sozluk.get(ad, 0.0) + (parca_sonu - parca_bas)
@@ -385,18 +520,15 @@ class Depo:
         if etiketle is None:
             etiketle = lambda oturum: (oturum["uygulama"] or "", "uygulama")  # noqa: E731
 
-        with self._baglan() as vt:
-            satirlar = vt.execute(
-                f"SELECT uygulama, baslik, kaynak, alan_adi, baslangic, bitis FROM oturumlar"
-                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
-                (DERS, baslangic, bitis),
-            ).fetchall()
-
+        # Çakışan dakikalar öncelikli kaynağa (bilgisayardaki uygulamaya) yazılır.
         toplamlar: dict[tuple[str, str], float] = {}
-        for satir in satirlar:
-            anahtar = etiketle(dict(satir))    # (ad, tür): aynı ada sahip oturumlar toplanır
-            sure = min(satir["bitis"], bitis) - max(satir["baslangic"], baslangic)
-            toplamlar[anahtar] = toplamlar.get(anahtar, 0.0) + sure
+        etiketler: dict = {}   # Satır başına etiket bir kez hesaplansın (bölünen satır birden çok parça verir)
+        parcalar = self._ders_parcalarini_getir(baslangic, bitis, ("uygulama", "baslik", "alan_adi"))
+        for satir, parca_bas, parca_bit in parcalar:
+            if satir["id"] not in etiketler:
+                etiketler[satir["id"]] = etiketle(satir)   # (ad, tür): aynı ada sahip oturumlar toplanır
+            anahtar = etiketler[satir["id"]]
+            toplamlar[anahtar] = toplamlar.get(anahtar, 0.0) + (parca_bit - parca_bas)
 
         dokum = [{"ad": ad, "tur": tur, "sure_sn": round(sure)} for (ad, tur), sure in toplamlar.items()]
         dokum.sort(key=lambda kayit: kayit["sure_sn"], reverse=True)
@@ -404,18 +536,10 @@ class Depo:
 
     def proje_dokumu(self, baslangic: float, bitis: float) -> list[dict]:
         """Verilen aralıktaki ders süresinin ders/proje etiketlerine dağılımı, çoktan aza."""
-        with self._baglan() as vt:
-            satirlar = vt.execute(
-                f"SELECT proje, baslangic, bitis FROM oturumlar"
-                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
-                (DERS, baslangic, bitis),
-            ).fetchall()
-
         toplamlar: dict[str, float] = {}
-        for satir in satirlar:
+        for satir, parca_bas, parca_bit in self._ders_parcalarini_getir(baslangic, bitis, ("proje",)):
             ad = satir["proje"] or ETIKETSIZ_PROJE
-            sure = min(satir["bitis"], bitis) - max(satir["baslangic"], baslangic)
-            toplamlar[ad] = toplamlar.get(ad, 0.0) + sure
+            toplamlar[ad] = toplamlar.get(ad, 0.0) + (parca_bit - parca_bas)
 
         dokum = [{"ad": ad, "tur": "proje", "sure_sn": round(sure)} for ad, sure in toplamlar.items()]
         dokum.sort(key=lambda kayit: (kayit["ad"] == ETIKETSIZ_PROJE, -kayit["sure_sn"]))
@@ -521,7 +645,7 @@ class Depo:
     ) -> dict | None:
         """Bugün (gece yarısını geçenler dahil) en son tamamlanan kesintisiz bilgisayar odak bloğu.
 
-        Bildirim kontrolü için kullanılır: `manuel` kaynaklı oturumları kapsamaz ve
+        Bildirim kontrolü için kullanılır: `manuel` ve tablet/telefon kaynaklı oturumları kapsamaz ve
         hâlâ devam eden açık oturum bloğunu tamamlanmış saymaz.
         """
         baslangic, _ = self.gun_araligi(gun - timedelta(days=1))
@@ -529,7 +653,7 @@ class Depo:
         with self._baglan() as vt:
             satirlar = vt.execute(
                 f"SELECT id, baslangic, bitis FROM oturumlar"
-                f" WHERE {_ETKIN_HUKUM} = ? AND COALESCE(kaynak, '') != 'manuel'"
+                f" WHERE {_ETKIN_HUKUM} = ? AND COALESCE(kaynak, '') NOT IN ('manuel', {_MOBIL_SQL})"
                 f" AND bitis > ? AND baslangic < ?"
                 f" ORDER BY baslangic ASC",
                 (DERS, baslangic, bitis),
@@ -572,17 +696,9 @@ class Depo:
         """
         aralik_bas, _ = self.gun_araligi(ilk_gun)
         _, aralik_bit = self.gun_araligi(son_gun)
-        with self._baglan() as vt:
-            satirlar = vt.execute(
-                f"SELECT baslangic, bitis FROM oturumlar"
-                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
-                (DERS, aralik_bas, aralik_bit),
-            ).fetchall()
 
         gunluk: dict[date, float] = {}
-        for satir in satirlar:
-            bas = max(satir["baslangic"], aralik_bas)
-            bit = min(satir["bitis"], aralik_bit)
+        for _satir, bas, bit in self._ders_parcalarini_getir(aralik_bas, aralik_bit):
             for gun, parca_bas, parca_sonu in gun_modulu.gunlere_bol(bas, bit, self._gun_baslangici):
                 gunluk[gun] = gunluk.get(gun, 0.0) + (parca_sonu - parca_bas)
 
@@ -624,17 +740,9 @@ class Depo:
         """
         aralik_bas, _ = self.gun_araligi(ilk_gun)
         _, aralik_bit = self.gun_araligi(son_gun)
-        with self._baglan() as vt:
-            satirlar = vt.execute(
-                f"SELECT baslangic, bitis FROM oturumlar"
-                f" WHERE {_ETKIN_HUKUM} = ? AND bitis > ? AND baslangic < ?",
-                (DERS, aralik_bas, aralik_bit),
-            ).fetchall()
 
         matris = [[0.0] * 24 for _ in range(7)]
-        for satir in satirlar:
-            bas = max(satir["baslangic"], aralik_bas)
-            bit = min(satir["bitis"], aralik_bit)
+        for _satir, bas, bit in self._ders_parcalarini_getir(aralik_bas, aralik_bit):
             while bas < bit:
                 dt = datetime.fromtimestamp(bas)
                 mantiksal_gun = gun_modulu.gun_anahtari(dt, self._gun_baslangici)

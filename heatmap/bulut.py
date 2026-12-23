@@ -1983,6 +1983,7 @@ class BulutSenkronlayici:
         saat: Callable[[], float] = time.time,
         checkpaper_durum_dosyasi: Path | None = None,
         checkpaper_pc_adi: str | None = None,
+        mobil_durum_dosyasi: Path | None = None,
     ):
         self._saat = saat   # Testler sabit bir saat verir
         self.istemci = istemci
@@ -2012,6 +2013,12 @@ class BulutSenkronlayici:
             from heatmap.checkpaper import CheckPaperSenkron   # Dairesel içe aktarmayı önlemek için burada
             self.checkpaper = CheckPaperSenkron(istemci, depo, checkpaper_durum_dosyasi, pc_adi=checkpaper_pc_adi)
 
+        # Heatmap Mobil: tablet/telefon oturumlarını çekme (isteğe bağlı; durum dosyası verilmezse kurulmaz).
+        self.mobil = None
+        if mobil_durum_dosyasi is not None:
+            from heatmap.mobil import MobilCekici   # Dairesel içe aktarmayı önlemek için burada
+            self.mobil = MobilCekici(istemci, depo, mobil_durum_dosyasi)
+
     def checkpaper_etkin_mi(self) -> bool:
         ayarlar = self._ayarlar_al() or {}
         return bool(ayarlar.get("bulut", {}).get("checkpaper_senkron", False))
@@ -2037,6 +2044,30 @@ class BulutSenkronlayici:
             self.checkpaper.esitle(simdi_epoch, acik_id)
         except Exception:
             _gunluk.exception("CheckPaper eşitlemesinde beklenmeyen hata")
+
+    def mobil_etkin_mi(self) -> bool:
+        ayarlar = self._ayarlar_al() or {}
+        return bool(ayarlar.get("bulut", {}).get("mobil_oturumlari_cek", False))
+
+    def mobil_durumu(self) -> dict:
+        """Arayüz için Heatmap Mobil çekme durumu (gizli bilgi içermez)."""
+        temel = {"etkin": self.mobil_etkin_mi(), "son_cekim": None, "son_cekilen": 0, "atlanan": 0, "son_hata": ""}
+        if self.mobil is None:
+            return temel
+        try:
+            return {**temel, **self.mobil.durum()}
+        except Exception:
+            _gunluk.exception("Mobil çekme durumu okunamadı")
+            return temel
+
+    def _mobil_cek(self, simdi_epoch: float) -> None:
+        """Tablet/telefon oturumlarını çeker; hatası genel eşitlemeyi asla bozmaz."""
+        if self.mobil is None or not self.mobil_etkin_mi():
+            return
+        try:
+            self.mobil.cek(simdi_epoch)
+        except Exception:
+            _gunluk.exception("Mobil oturum çekmede beklenmeyen hata")
 
     def aktif_yaris_bildir(self, var_mi: bool = True) -> None:
         """Yeni yarış kurulduğunda veya katılındığında eşitleme sıklığını 1–2 dakikaya düşürür."""
@@ -2104,6 +2135,11 @@ class BulutSenkronlayici:
     def _simdi_esitle_tek(self, canli_durum_temizle: bool = False, tam_gecmis: bool = False) -> dict:
         if not self.istemci.giris_yapildi_mi():
             return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
+
+        # Tablet/telefon oturumları günlük özet hesaplanmadan ÖNCE çekilir: böylece buluta giden
+        # günlük toplam ve yarış skoru tablet süresini bu turda görür. Kapanışta ek istek atılmaz.
+        if not canli_durum_temizle:
+            self._mobil_cek(self._saat())
 
         ayarlar = self._ayarlar_al() or {}
         hedef_sn = int(ayarlar.get("hedef", {}).get("gunluk_dk", 0) * 60)

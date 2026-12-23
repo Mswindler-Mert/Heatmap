@@ -97,6 +97,10 @@ statik dosya klasörü eklersen `paketle.py`'deki `--add-data` listesine de ekle
 - ⚠️ **`.bat` dosyaları CRLF ve ASCII olmalı** (`.gitattributes` bunu sağlar; Türkçe karakter koyma).
 - ⚠️ **Türkçe büyük/küçük harf:** `"seri".upper()` → "SERI" (yanlış). Büyük harfli etiketleri elle
   yaz. Karşılaştırmada `baslik._kucult()` kullan (İ → i).
+- ⚠️ **Süre = aralıkların birleşimi.** Tablet/telefon (`kaynak` "tablet"/"telefon") ve manuel oturumlar
+  bilgisayar oturumlarıyla çakışabilir. Çalışma süresi toplayan yeni kod satırları düz toplamamalı;
+  `Depo._ders_parcalarini_getir()` (saf hâli `depo.ders_parcalari`) kullanmalı. Öncelik: bilgisayar > manuel > mobil.
+  Bkz. `docs/heatmap-mobil-tasarim.md`.
 - ⚠️ **Geçişler geriye dönüktür:** `Gecis.zaman`, kararın verildiği an değil durumun değiştiği andır.
   Oturum sürelerini hesaplayan her yeni kod bunu bozmamalı.
 - ⚠️ Tepsi ikonu ve menüsü hiç gözle denenmedi (yalnızca sürecin açılıp API'ye yanıt verdiği doğrulandı).

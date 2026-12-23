@@ -1,5 +1,6 @@
 """Okunabilir adlar, site ayırma ve seri hesabı testleri."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from heatmap.motor import Durum
 from heatmap.ozet import (
     BILGISAYAR_DISI, DIGER_WEB, Adlandirici, en_uzun_seri, haftalik_kiyaslama,
     isi_haritasi, proje_hedef_ozeti, saat_gun_matrisi, seri_hesapla, seri_ozeti, seviye,
+    zaman_cizelgesi,
 )
 
 AYARLAR = {
@@ -67,6 +69,24 @@ class KategoriTestleri(unittest.TestCase):
         self.assertEqual(a.kategori("claude.ai"), "Yapay zekâ")
         self.assertEqual(a.kategori("Bilinmeyen Uygulama"), "Diğer")
         self.assertEqual(a.kategori(a.uygulama_adi("POWERPNT.EXE")), "Belge ve not")
+
+    def test_ornek_ayardaki_mobil_ders_uygulamalari(self):
+        from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
+        a = Adlandirici(_toml_oku(ORNEK_DOSYA))
+        self.assertEqual(a.uygulama_adi("com.samsung.android.app.notes"), "Samsung Notes")
+        self.assertEqual(a.kategori("Samsung Notes"), "Belge ve not")
+        for paket, beklenen_ad in [
+            ("com.adobe.reader", "Adobe Reader"),
+            ("com.microsoft.office.onenote", "OneNote"),
+            ("md.obsidian", "Obsidian"),
+            ("notion.id", "Notion"),
+            ("com.goodnotes.android.app", "Goodnotes"),
+            ("com.ichi2.anki", "AnkiDroid"),
+            ("com.google.android.apps.docs", "Google Docs"),
+            ("com.google.android.apps.docs.editors.docs", "Google Docs"),
+        ]:
+            self.assertEqual(a.uygulama_adi(paket), beklenen_ad)
+            self.assertEqual(a.kategori(beklenen_ad), "Belge ve not")
 
 
 class SeriTestleri(unittest.TestCase):
@@ -328,6 +348,137 @@ class SeriOzetiVeManuelCalismaTestleri(unittest.TestCase):
         self.assertFalse(self.depo.manuel_oturum_sil(oid))
         self.assertTrue(self.depo.manuel_oturum_sil(m2["id"]))
         self.assertEqual(self.depo.ders_suresi(gun_bas, gun_bit), 120 * 60)
+
+
+class ZamanCizelgesiMobilTestleri(unittest.TestCase):
+    def setUp(self):
+        self.klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(self.klasor.cleanup)
+        self.depo = Depo(os.path.join(self.klasor.name, "test.db"))
+        self.gun = date(2026, 11, 20)
+        self.adl = Adlandirici({
+            "adlar": {
+                "Code.exe": "VS Code",
+                "com.samsung.android.app.notes": "Samsung Notes",
+            },
+        })
+
+    def test_pc_ve_tablet_cakismasinda_birlesik_toplam_ve_alanlar(self):
+        gizli_baslik = "COKGIZLI_DOSYA_ADI.py"
+        # Bilgisayar: 14:00–15:00 (60 dk)
+        pc_bas = datetime(2026, 11, 20, 14, 0).timestamp()
+        pc_id = self.depo.oturum_baslat(
+            Durum("ders", "Code.exe", "pencere", "Gizli masaüstü açıklaması", "Code.exe", gizli_baslik),
+            pc_bas,
+        )
+        self.depo.oturum_bitisini_guncelle(pc_id, pc_bas + 60 * 60)
+
+        # Tablet: 14:40–15:20 (40 dk) -> PC ile 20 dk çakışır, birleşim 80 dk (4800 sn) olmalı
+        tab_bas = datetime(2026, 11, 20, 14, 40).timestamp()
+        tab_bit = datetime(2026, 11, 20, 15, 20).timestamp()
+        self.depo.mobil_oturum_yaz([{
+            "dis_kimlik": "mobil:" + "a" * 64,
+            "kaynak": "tablet",
+            "uygulama": "com.samsung.android.app.notes",
+            "cihaz_adi": "Galaxy Tab S9",
+            "baslangic": tab_bas,
+            "bitis": tab_bit,
+        }])
+
+        c = zaman_cizelgesi(self.depo, self.adl, self.gun)
+        self.assertEqual(c["toplam_sn"]["ders"], 4800)
+        self.assertNotIn(gizli_baslik, json.dumps(c, ensure_ascii=False))
+        self.assertNotIn("Gizli masaüstü açıklaması", json.dumps(c, ensure_ascii=False))
+
+        pc_parca = next(p for p in c["parcalar"] if p["kaynak"] == "pencere")
+        tab_parca = next(p for p in c["parcalar"] if p["kaynak"] == "tablet")
+        self.assertNotIn("cihaz", pc_parca)
+        self.assertEqual(tab_parca["ad"], "Samsung Notes")
+        self.assertEqual(tab_parca["cihaz"], "Galaxy Tab S9")
+        self.assertEqual(tab_parca["hukum"], "ders")
+
+        # Tablet oturumu "çalışma değil" olarak düzeltilirse toplam 60 dk'ya (3600 sn) düşer
+        self.depo.oturum_duzelt(tab_parca["id"], "ders_degil")
+        c2 = zaman_cizelgesi(self.depo, self.adl, self.gun)
+        self.assertEqual(c2["toplam_sn"]["ders"], 3600)
+        self.assertEqual(c2["toplam_sn"]["ders_degil"], 2400)
+        tab_parca2 = next(p for p in c2["parcalar"] if p["kaynak"] == "tablet")
+        self.assertEqual(tab_parca2["hukum"], "ders_degil")
+        self.assertTrue(tab_parca2["duzeltildi"])
+
+    def test_gun_baslangici_0400_ve_gece_gecen_oturumlar(self):
+        depo_04 = Depo(os.path.join(self.klasor.name, "gun04.db"), gun_baslangici="04:00")
+        gun = date(2026, 11, 20)
+        onceki = date(2026, 11, 19)
+
+        # Bilgisayar: 20 Kasım 03:30–04:30 (04:00 gün sınırını keser)
+        pc_bas = datetime(2026, 11, 20, 3, 30).timestamp()
+        pc_id = depo_04.oturum_baslat(
+            Durum("ders", "Code.exe", "pencere", "", "Code.exe", "gizli.py"),
+            pc_bas,
+        )
+        depo_04.oturum_bitisini_guncelle(pc_id, pc_bas + 60 * 60)
+
+        # Tablet: 20 Kasım 04:10–04:40 (PC ile 04:10–04:30 arası 20 dk çakışır)
+        depo_04.mobil_oturum_yaz([{
+            "dis_kimlik": "mobil:" + "c" * 64,
+            "kaynak": "tablet",
+            "uygulama": "com.samsung.android.app.notes",
+            "cihaz_adi": "Galaxy Tab S9",
+            "baslangic": datetime(2026, 11, 20, 4, 10).timestamp(),
+            "bitis": datetime(2026, 11, 20, 4, 40).timestamp(),
+        }])
+
+        # 20 Kasım (04:00–04:00): PC 04:00–04:30 + Tablet 04:10–04:40 -> birleşim 40 dk (2400 sn)
+        c_gun = zaman_cizelgesi(depo_04, self.adl, gun)
+        self.assertEqual(c_gun["gun_baslangici_dk"], 240)
+        self.assertEqual(c_gun["toplam_sn"]["ders"], 2400)
+        pc_parca = next(p for p in c_gun["parcalar"] if p["kaynak"] == "pencere")
+        tab_parca = next(p for p in c_gun["parcalar"] if p["kaynak"] == "tablet")
+        self.assertEqual((pc_parca["bas_dk"], pc_parca["bit_dk"]), (0.0, 30.0))
+        self.assertEqual((tab_parca["bas_dk"], tab_parca["bit_dk"]), (10.0, 40.0))
+        self.assertNotIn("cihaz", pc_parca)
+
+        # 19 Kasım (04:00–04:00): yalnızca PC 03:30–04:00 (30 dk = 1800 sn)
+        c_onceki = zaman_cizelgesi(depo_04, self.adl, onceki)
+        self.assertEqual(c_onceki["toplam_sn"]["ders"], 1800)
+        self.assertEqual(len(c_onceki["parcalar"]), 1)
+        self.assertEqual(c_onceki["parcalar"][0]["kaynak"], "pencere")
+
+    def test_yalnizca_tek_tablet_oturumu_ve_telefon_kaynagi(self):
+        # Yalnızca 1 tane 20 dakikalık tablet oturumu (hiç PC oturumu yok)
+        tab_bas = datetime(2026, 11, 20, 14, 10).timestamp()
+        self.depo.mobil_oturum_yaz([{
+            "dis_kimlik": "mobil:" + "d" * 64,
+            "kaynak": "tablet",
+            "uygulama": "com.samsung.android.app.notes",
+            "cihaz_adi": "Galaxy Tab S9",
+            "baslangic": tab_bas,
+            "bitis": tab_bas + 20 * 60,
+        }])
+
+        c = zaman_cizelgesi(self.depo, self.adl, self.gun)
+        self.assertEqual(len(c["parcalar"]), 1)
+        self.assertEqual(c["toplam_sn"]["ders"], 1200)
+        p = c["parcalar"][0]
+        self.assertEqual(p["kaynak"], "tablet")
+        self.assertEqual(p["cihaz"], "Galaxy Tab S9")
+        self.assertEqual((p["bas_dk"], p["bit_dk"]), (14 * 60 + 10, 14 * 60 + 30))
+
+        # Telefon kaynağı da `cihaz` alanıyla döner ve birleşik toplama katılır
+        tel_bas = datetime(2026, 11, 21, 9, 0).timestamp()
+        self.depo.mobil_oturum_yaz([{
+            "dis_kimlik": "mobil:" + "e" * 64,
+            "kaynak": "telefon",
+            "uygulama": "com.ichi2.anki",
+            "cihaz_adi": "Galaxy S24",
+            "baslangic": tel_bas,
+            "bitis": tel_bas + 15 * 60,
+        }])
+        c_tel = zaman_cizelgesi(self.depo, self.adl, date(2026, 11, 21))
+        self.assertEqual(c_tel["toplam_sn"]["ders"], 900)
+        self.assertEqual(c_tel["parcalar"][0]["kaynak"], "telefon")
+        self.assertEqual(c_tel["parcalar"][0]["cihaz"], "Galaxy S24")
 
 
 if __name__ == "__main__":

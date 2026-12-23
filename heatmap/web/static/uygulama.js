@@ -11,7 +11,7 @@ const HUKUM_ADI = {
   fikrim_yok: "fikri yok",
   devam: "yok sayılıyor",
 };
-const KAYNAK_ADI = { pencere: "Pencere", tarayici: "Tarayıcı", baslik: "Başlık", bosta: "Boşta", kamera: "Kamera", motor: "Motor", manuel: "Manuel" };
+const KAYNAK_ADI = { pencere: "Pencere", tarayici: "Tarayıcı", baslik: "Başlık", bosta: "Boşta", kamera: "Kamera", motor: "Motor", manuel: "Manuel", tablet: "Tablet", telefon: "Telefon" };
 const KURAL_TURU = { surec: "Uygulama", baslik: "Tam başlık", kelime: "Kelime", alan: "Site" };
 const HALKA_CEVRE = 2 * Math.PI * 64;  // SVG r=64 çember çevresi (~402.12)
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1348,10 +1348,12 @@ async function cizelgeyiYenile() {
   const gb = d.gun_baslangici_dk || 0;
   const duvarSaati = (dk) => dakikaSaat(dk + gb);
   const serit = $("cizelge");
+  const mobilSerit = $("cizelge-mobil");
+  const mobilLejant = $("cizelge-mobil-lejant");
   const saatler = $("cizelge-saatler");
   let bas = 0, son = 1440;
   if (d.parcalar.length) {
-    bas = Math.max(0, Math.floor(d.parcalar[0].bas_dk / 60) * 60);
+    bas = Math.max(0, Math.floor(Math.min(...d.parcalar.map((p) => p.bas_dk)) / 60) * 60);
     son = Math.min(1440, Math.ceil(Math.max(...d.parcalar.map((p) => p.bit_dk)) / 60) * 60);
     if (son - bas < 360) {
       const eksik = 360 - (son - bas);
@@ -1362,7 +1364,18 @@ async function cizelgeyiYenile() {
   const genislik = son - bas;
   const konum = (dk) => `${((dk - bas) / genislik) * 100}%`;
 
-  serit.replaceChildren(...d.parcalar.map((p) => {
+  const mobilMi = (p) => p.kaynak === "tablet" || p.kaynak === "telefon";
+  const anaParcalar = d.parcalar.filter((p) => !mobilMi(p));
+  const mobilParcalar = d.parcalar.filter(mobilMi);
+
+  const seciliTemizle = () => {
+    for (const diger of serit.querySelectorAll(".parca.secili")) diger.classList.remove("secili");
+    if (mobilSerit) {
+      for (const diger of mobilSerit.querySelectorAll(".parca.secili")) diger.classList.remove("secili");
+    }
+  };
+
+  serit.replaceChildren(...anaParcalar.map((p) => {
     const parca = el("div", `parca ${p.tur === "bosta" ? "bosta" : p.hukum}`);
     parca.style.left = konum(p.bas_dk);
     parca.style.width = `${((p.bit_dk - p.bas_dk) / genislik) * 100}%`;
@@ -1371,7 +1384,7 @@ async function cizelgeyiYenile() {
       (p.duzeltildi ? " · sen düzelttin" : "");
     parca.title = yazi;
     const sec = () => {
-      for (const diger of serit.querySelectorAll(".parca.secili")) diger.classList.remove("secili");
+      seciliTemizle();
       parca.classList.add("secili");
       $("cizelge-secili").textContent = yazi;
     };
@@ -1379,6 +1392,31 @@ async function cizelgeyiYenile() {
     parca.addEventListener("click", sec);
     return parca;
   }));
+
+  const mobilVar = mobilParcalar.length > 0;
+  if (mobilSerit) {
+    mobilSerit.hidden = !mobilVar;
+    mobilSerit.replaceChildren(...mobilParcalar.map((p) => {
+      const parca = el("div", `parca ${p.hukum}`);
+      parca.style.left = konum(p.bas_dk);
+      parca.style.width = `${((p.bit_dk - p.bas_dk) / genislik) * 100}%`;
+      const kaynakEtiket = p.kaynak === "telefon" ? "Telefon" : "Tablet";
+      const cihazEk = p.cihaz ? `${kaynakEtiket} (${p.cihaz})` : kaynakEtiket;
+      const yazi = `${duvarSaati(p.bas_dk)}–${duvarSaati(p.bit_dk)} · ${cihazEk} · ${p.ad} · ` +
+        `${HUKUM_YAZI[p.hukum] || p.hukum} (${sureBicimi(p.sure_sn)})` +
+        (p.duzeltildi ? " · sen düzelttin" : "");
+      parca.title = yazi;
+      const sec = () => {
+        seciliTemizle();
+        parca.classList.add("secili");
+        $("cizelge-secili").textContent = yazi;
+      };
+      parca.addEventListener("mouseenter", sec);
+      parca.addEventListener("click", sec);
+      return parca;
+    }));
+  }
+  if (mobilLejant) mobilLejant.hidden = !mobilVar;
 
   const adim = genislik <= 480 ? 60 : genislik <= 900 ? 120 : 180;
   const etiketler = [];
@@ -1390,8 +1428,9 @@ async function cizelgeyiYenile() {
     etiketler.push(etiket);
   }
   saatler.replaceChildren(...etiketler);
+  const mobilNot = mobilVar ? " (tablet/telefon dahil, çakışmalar tek sayılır)" : "";
   $("cizelge-secili").textContent = d.parcalar.length
-    ? `Çalışma ${sureBicimi(d.toplam_sn.ders || 0)} · belirsiz ${sureBicimi(d.toplam_sn.belirsiz || 0)} · ` +
+    ? `Çalışma ${sureBicimi(d.toplam_sn.ders || 0)}${mobilNot} · belirsiz ${sureBicimi(d.toplam_sn.belirsiz || 0)} · ` +
       "ayrıntı için bir parçanın üzerine gel."
     : "Bu gün için kayıt yok.";
 }
@@ -1520,6 +1559,11 @@ function oturumSatiri(o) {
   const baslikAd = o.gorunen_ad || o.uygulama || KAYNAK_ADI[o.kaynak] || "";
   ust.append(rozet(o.etkin_hukum), el("span", "ad", baslikAd));
   if (o.kaynak === "manuel") ust.append(el("span", "manuel-rozet", "Manuel"));
+  if (o.kaynak === "tablet" || o.kaynak === "telefon") {
+    const mobilRozet = el("span", "mobil-rozet", o.kaynak === "tablet" ? "Tablet" : "Telefon");
+    mobilRozet.title = o.aciklama || "Heatmap Mobil";
+    ust.append(mobilRozet);
+  }
   if (o.kategori) ust.append(el("span", "kategori-rozet", o.kategori));
   if (o.alan_adi) ust.append(el("span", "soluk", o.alan_adi));
   if (o.proje) ust.append(el("span", "proje-rozet kucuk", o.proje));
@@ -2798,6 +2842,39 @@ function bulutDurumunuCiz(d) {
       $("bulut-senkron-bilgi").textContent = `Son eşitleme: ${d.son_senkron.replace("T", " ")}`;
     } else {
       $("bulut-senkron-bilgi").textContent = "Otomatik özet eşitleme etkin (5 dk ve oturum sonu)";
+    }
+  }
+
+  // Heatmap Mobil (tablet/telefon) son çekim durumu: giriş yapılmışsa gösterilir
+  const mobilKutu = $("mobil-senkron-kutu");
+  const mobilRozet = $("mobil-senkron-rozet");
+  const mobilBilgi = $("mobil-senkron-bilgi");
+  if (mobilKutu && mobilRozet && mobilBilgi) {
+    const girisVar = Boolean(d.giris_yapildi);
+    mobilKutu.hidden = !girisVar;
+    if (girisVar) {
+      const m = d.mobil || {};
+      if (m.etkin) {
+        if (m.son_hata) {
+          mobilRozet.className = "rozet ders_degil";
+          mobilRozet.textContent = "MOBİL · HATA";
+          mobilBilgi.textContent = `Son tablet çekimi uyarısı: ${m.son_hata}`;
+        } else if (m.son_cekim) {
+          mobilRozet.className = "rozet ders";
+          mobilRozet.textContent = "MOBİL · AÇIK";
+          const zamanMetin = String(m.son_cekim).replace("T", " ").replace("+00:00", " UTC");
+          const atlananEk = m.atlanan > 0 ? ` (${m.atlanan} atlandı)` : "";
+          mobilBilgi.textContent = `Son tablet çekimi: ${zamanMetin} · ${m.son_cekilen || 0} oturum${atlananEk}`;
+        } else {
+          mobilRozet.className = "rozet bilgi";
+          mobilRozet.textContent = "MOBİL · AÇIK";
+          mobilBilgi.textContent = "Tablet/telefon çekimi açık · henüz çekim yapılmadı (“Şimdi eşitle” ile hemen çekebilirsin).";
+        }
+      } else {
+        mobilRozet.className = "rozet";
+        mobilRozet.textContent = "MOBİL · KAPALI";
+        mobilBilgi.textContent = "Tablet/telefon oturum çekimi kapalı (aşağıdaki Bulut ve güncelleme bölümünden açabilirsin).";
+      }
     }
   }
 

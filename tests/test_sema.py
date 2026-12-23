@@ -132,7 +132,7 @@ class SemaTesti(unittest.TestCase):
             vt.execute("INSERT INTO proje_etiketleri (ad, olusturma) VALUES ('Algoritmalar', 100.0)")
             vt.commit()
         uygulanan = semayi_guncelle(self.db, self.yedekler)
-        self.assertEqual(uygulanan, list(range(7, GUNCEL_SURUM + 1)))
+        self.assertEqual(uygulanan, list(range(7, GUNCEL_SURUM + 1)))   # 7 ve sonrakiler
         self.guncel_mi()
         depo = Depo(self.db)
         detaylar = depo.proje_etiket_detaylari()
@@ -142,10 +142,10 @@ class SemaTesti(unittest.TestCase):
         self.assertIsNone(detaylar[0]["teslim_tarihi"])
 
     def test_v7_den_v8_e_gecis_ve_eski_mazeret_tablosu_uyumlulugu(self):
-        # 1) v7'den v8'e geçiş hatasız tamamlanır ve kullanılmayan mazeret_gunleri tablosunu açmaz.
+        # 1) v7'den güncel sürüme geçiş hatasız tamamlanır ve kullanılmayan mazeret_gunleri tablosunu açmaz.
         semayi_guncelle(self.db, gocler=GOCLER[:7])
         uygulanan = semayi_guncelle(self.db, self.yedekler)
-        self.assertEqual(uygulanan, [8])
+        self.assertEqual(uygulanan, list(range(8, GUNCEL_SURUM + 1)))
         self.guncel_mi()
         with self.vt() as vt:
             tablolar = {s[0] for s in vt.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -217,6 +217,26 @@ class SupabaseSemaGizlilikTesti(unittest.TestCase):
         self.assertIn("RETURNS TABLE (competition_id uuid, user_id uuid, username text, display_name text)", rpc)
         for gizli_alan in ("current_activity", "last_seen_at", "friend_code"):
             self.assertNotIn(gizli_alan, rpc)
+
+    def test_cihaz_oturumlari_yalnizca_sahibine_acik(self):
+        # Heatmap Mobil: tablet/telefon oturumlarını admin, arkadaş ya da yarış rakibi OKUYAMAZ.
+        kod = self._kod_oku()
+        for ad in ("okuma", "ekleme", "guncelleme", "silme"):
+            self.assertIn(f"DROP POLICY IF EXISTS cihaz_oturumlari_{ad} ON public.cihaz_oturumlari;", kod)
+            politika = self._politika(kod, f"cihaz_oturumlari_{ad}")
+            self.assertIn("user_id = auth.uid()", politika)
+            for yasak in ("admin_mi", "arkadas_mi", "yaris_", " OR "):
+                self.assertNotIn(yasak, politika, f"cihaz_oturumlari_{ad}")
+        self.assertIn("ALTER TABLE public.cihaz_oturumlari ENABLE ROW LEVEL SECURITY;", kod)
+        self.assertIn("REVOKE ALL ON TABLE public.cihaz_oturumlari FROM anon;", kod)
+        # Tekrar çalıştırılabilir: tablo IF NOT EXISTS, tetikleyici önce DROP
+        self.assertIn("CREATE TABLE IF NOT EXISTS public.cihaz_oturumlari", kod)
+        self.assertIn("DROP TRIGGER IF EXISTS trg_cihaz_oturumlari_updated_at ON public.cihaz_oturumlari;", kod)
+        # YouTube sunucuda da reddedilir; tabloda başlık/URL/içerik sütunu yoktur
+        tablo = kod.split("CREATE TABLE IF NOT EXISTS public.cihaz_oturumlari", 1)[1].split(");", 1)[0]
+        self.assertIn("youtube", tablo)
+        for gizli in ("baslik", "title", "url", "icerik"):
+            self.assertNotIn(gizli, tablo.lower())
 
     def test_profil_tetikleyicisi_epostadan_kullanici_adi_uretmez(self):
         kod = self._kod_oku()
