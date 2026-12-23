@@ -41,7 +41,8 @@ object Payload {
         Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
     private val HEX_64_DESENI: Regex = Regex("^[0-9a-f]{64}$")
-    private val KONTROL_KARAKTERLERI: Regex = Regex("[\\u0000-\\u001F\\u007F]+")
+    private val BOSLUK_KARAKTERLERI: Regex = Regex("\\s+")
+    private val KONTROL_KARAKTERLERI: Regex = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]+")
     private val HEX_KARAKTERLER: CharArray = "0123456789abcdef".toCharArray()
 
     /** Verilen metnin standart UUID biciminde olup olmadigini kontrol eder. */
@@ -72,8 +73,9 @@ object Payload {
      */
     fun cihazAdiniTemizle(ham: String?): String {
         if (ham == null) return VARSAYILAN_CIHAZ_ADI
-        val kontrolsuz = KONTROL_KARAKTERLERI.replace(ham, "").trim()
-        val kirpilmis = kontrolsuz.take(EN_UZUN_CIHAZ_ADI).trim()
+        val kontrolsuz = KONTROL_KARAKTERLERI.replace(ham, "")
+        val duzenli = BOSLUK_KARAKTERLERI.replace(kontrolsuz, " ").trim()
+        val kirpilmis = duzenli.take(EN_UZUN_CIHAZ_ADI).trim()
         return kirpilmis.ifEmpty { VARSAYILAN_CIHAZ_ADI }
     }
 
