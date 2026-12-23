@@ -1905,6 +1905,7 @@ async function hepsiniYenile(zorla) {
     await Promise.all([
       durumuYenile(),
       odakYenile(),
+      odakAnalitikVeEsnekZincirYenile(),
       projeDurumuYenile(),
       haftayiYenile(),
       kiyaslamayiYenile(),
@@ -2427,6 +2428,7 @@ async function ayarlariYukle() {
 
   $("ayar-kaydet").disabled = !d.kaydedilebilir;
   if (!d.kaydedilebilir) $("ayar-mesaj").textContent = "Bu çalıştırmada ayarlar arayüzden kaydedilemez.";
+  if (typeof gorselEditoruYenile === "function") gorselEditoruYenile().catch(() => {});
 }
 
 function ayarHatalariniGoster(hatalar) {
@@ -3881,3 +3883,207 @@ setInterval(() => {
   odakYenile();
 }, 1000);                                        // Sayaç ve odak zamanlayıcısı her saniye
 setInterval(() => hepsiniYenile(false), 15000);  // Listeler 15 saniyede bir
+
+// ---------- Odak Puanı Analitiği, Esnek Zincir & Görsel Kural Editörü ----------
+// GÜVENLİK: Tüm dinamik metinler yalnızca textContent ile yazılır (innerHTML ASLA kullanılmaz).
+
+const ESNEK_IKON = {
+  tam: "●",
+  bronz: "◐",
+  kalkan: "🛡",
+  bos: "·",
+};
+
+function odakAnalitiginiCiz(a) {
+  if (!a || !$("odak-puan-deger")) return;
+  $("odak-puan-deger").textContent = String(a.puan ?? 0);
+  const sevEl = $("odak-puan-seviye");
+  sevEl.textContent = a.seviye || "—";
+  sevEl.className = `rozet ${a.seviye_kodu === "derin" ? "ders" : a.seviye_kodu === "daginik" ? "degil" : ""}`.trim();
+  $("odak-puan-mesaj").textContent = a.geri_bildirim || "";
+  $("odak-derin-sure").textContent = a.derin_calisma_sn ? sureBicimi(a.derin_calisma_sn) : "0 dk";
+  $("odak-derin-blok").textContent = `${a.derin_blok_sayisi || 0} blok (25+ dk)`;
+  $("odak-en-uzun-blok").textContent = `${a.en_uzun_blok_dk || 0} dk`;
+  $("odak-parcalanma").textContent = `Parçalanma: %${Math.round((a.parcalanma_orani || 0) * 100)}`;
+  $("odak-gecis").textContent = `${Number(a.saatlik_gecis || 0).toFixed(1)} / sa`;
+  $("odak-zirve-saat").textContent = a.zirve_saat || "—";
+}
+
+function esnekZinciriCiz(z) {
+  if (!z || !$("esnek-gunler")) return;
+  const km = z.kilometre_tasi || {};
+  $("esnek-unvan").textContent = km.ad || "Başlangıç";
+  $("esnek-seri-deger").textContent = `${z.mevcut_seri || 0} gün`;
+  $("esnek-sayaclar").textContent =
+    `Tam: ${z.tam_sayisi || 0} · Bronz: ${z.bronz_sayisi || 0} · Kalkan: ${z.kalkan_hakki || 0}/${z.en_fazla_kalkan || 2}`;
+
+  const kutu = $("esnek-gunler");
+  kutu.replaceChildren(...(z.gunler || []).map((g) => {
+    const dugme = el("button", `esnek-gun-kutu ${g.tur}${g.bugun ? " bugun" : ""}`);
+    dugme.type = "button";
+    const ikon = ESNEK_IKON[g.tur] || "·";
+    dugme.append(
+      el("span", "esnek-gun-etiket", g.gun_adi || ""),
+      el("span", "esnek-gun-ikon", ikon),
+      el("span", "esnek-gun-etiket", String(g.gun_no || "")),
+    );
+    const detay = g.tur === "kalkan"
+      ? "Gümüş Kalkan"
+      : (g.ders_sn ? sureBicimi(g.ders_sn) : "kayıt yok");
+    dugme.title = `${g.tarih}: ${detay}`;
+    dugme.addEventListener("click", () => gunuIncele(g.tarih));
+    return dugme;
+  }));
+}
+
+async function odakAnalitikVeEsnekZincirYenile() {
+  const veri = await api("/api/ozet");
+  odakAnalitiginiCiz(veri.odak);
+  esnekZinciriCiz(veri.esnek_zincir);
+}
+
+let sonEditorVerisi = null;
+
+function gorselEditoruCiz(veri) {
+  sonEditorVerisi = veri;
+  const kaydedilebilir = veri.kaydedilebilir !== false;
+  const adKutu = $("ed-ad-liste");
+  if (adKutu) {
+    const satirlar = Object.entries(veri.adlar || {}).slice(0, 24).map(([surec, ad]) => {
+      const cip = el("span", "editor-cip");
+      cip.append(el("span", "", `${surec} → ${ad}`));
+      return cip;
+    });
+    adKutu.replaceChildren(...(satirlar.length ? satirlar : [el("span", "soluk kucuk-yazi", "Henüz eşleme yok.")]));
+  }
+
+  const katKutu = $("ed-kat-liste");
+  if (katKutu) {
+    const bloklar = Object.entries(veri.kategoriler || {}).map(([kat, ogeler]) => {
+      const satir = el("div", "editor-kat-satir");
+      satir.append(el("strong", "kucuk-yazi", `${kat}:`));
+      for (const uyg of ogeler) {
+        const cip = el("span", "editor-cip");
+        cip.append(el("span", "", uyg));
+        const sil = el("button", "editor-cip-sil", "×");
+        sil.type = "button";
+        sil.disabled = !kaydedilebilir;
+        sil.title = `${uyg} öğesini ${kat} kategorisinden çıkar`;
+        sil.addEventListener("click", () => editorKategoriGonder(kat, uyg, "cikar"));
+        cip.append(sil);
+        satir.append(cip);
+      }
+      return satir;
+    });
+    katKutu.replaceChildren(...(bloklar.length ? bloklar : [el("span", "soluk kucuk-yazi", "Kategori yok.")]));
+  }
+
+  gorselEditorKurallariCiz();
+}
+
+function gorselEditorKurallariCiz() {
+  const kutu = $("ed-kural-etiketler");
+  const secim = $("ed-kural-liste-sec");
+  if (!kutu || !secim || !sonEditorVerisi) return;
+  const kod = secim.value;
+  const grup = (sonEditorVerisi.kurallar || {})[kod];
+  const degerler = (grup && grup.degerler) || [];
+  const kaydedilebilir = sonEditorVerisi.kaydedilebilir !== false;
+  if (!degerler.length) {
+    kutu.replaceChildren(el("span", "soluk kucuk-yazi", "Bu listede kayıt yok."));
+    return;
+  }
+  kutu.replaceChildren(...degerler.map((deger) => {
+    const cip = el("span", "editor-cip");
+    cip.append(el("span", "", deger));
+    const sil = el("button", "editor-cip-sil", "×");
+    sil.type = "button";
+    sil.disabled = !kaydedilebilir;
+    sil.title = `${deger} kuralını sil`;
+    sil.addEventListener("click", () => editorKuralGonder("DELETE", kod, deger));
+    cip.append(sil);
+    return cip;
+  }));
+}
+
+async function gorselEditoruYenile() {
+  if (!$("gorsel-editor-karti")) return;
+  const veri = await api("/api/editor/kurallar");
+  gorselEditoruCiz(veri);
+}
+
+async function editorIstek(yol, yontem, govde, basariMetni) {
+  const mesaj = $("editor-durum-mesaj");
+  try {
+    const yanit = await fetch(yol, {
+      method: yontem,
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify(govde),
+    });
+    const veri = await yanit.json();
+    if (!yanit.ok) {
+      if (mesaj) mesaj.textContent = typeof veri.detail === "string" ? veri.detail : "Kaydedilemedi.";
+      return false;
+    }
+    if (veri.editor) gorselEditoruCiz({ ...veri.editor, kaydedilebilir: true });
+    if (mesaj) mesaj.textContent = basariMetni;
+    await hepsiniYenile(false);
+    return true;
+  } catch {
+    if (mesaj) mesaj.textContent = "Bağlantı hatası.";
+    return false;
+  }
+}
+
+async function editorKategoriGonder(kategori, uygulama, islem) {
+  return editorIstek(
+    "/api/editor/kategori",
+    "POST",
+    { kategori, uygulama, islem },
+    islem === "ekle" ? `${uygulama} → ${kategori} eklendi.` : `${uygulama} çıkarıldı.`,
+  );
+}
+
+async function editorKuralGonder(yontem, liste, deger) {
+  return editorIstek(
+    "/api/editor/kural",
+    yontem,
+    { liste, deger },
+    yontem === "POST" ? `'${deger}' kuralı eklendi.` : `'${deger}' kuralı silindi.`,
+  );
+}
+
+if ($("ed-ad-kaydet")) {
+  $("ed-ad-kaydet").addEventListener("click", async () => {
+    const surec = $("ed-ad-surec").value.trim();
+    const ad = $("ed-ad-deger").value.trim();
+    if (!surec || !ad) return;
+    if (await editorIstek("/api/editor/ad", "POST", { surec, ad }, `${surec} → ${ad} kaydedildi.`)) {
+      $("ed-ad-surec").value = "";
+      $("ed-ad-deger").value = "";
+    }
+  });
+}
+if ($("ed-kat-ekle")) {
+  $("ed-kat-ekle").addEventListener("click", async () => {
+    const kategori = $("ed-kat-ad").value.trim();
+    const uygulama = $("ed-kat-uygulama").value.trim();
+    if (!kategori || !uygulama) return;
+    if (await editorKategoriGonder(kategori, uygulama, "ekle")) {
+      $("ed-kat-uygulama").value = "";
+    }
+  });
+}
+if ($("ed-kural-liste-sec")) {
+  $("ed-kural-liste-sec").addEventListener("change", gorselEditorKurallariCiz);
+}
+if ($("ed-kural-ekle")) {
+  $("ed-kural-ekle").addEventListener("click", async () => {
+    const liste = $("ed-kural-liste-sec").value;
+    const deger = $("ed-kural-deger").value.trim();
+    if (!deger) return;
+    if (await editorKuralGonder("POST", liste, deger)) {
+      $("ed-kural-deger").value = "";
+    }
+  });
+}

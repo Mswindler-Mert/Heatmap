@@ -501,5 +501,234 @@ class BulutProjeTemizlemeApiTesti(unittest.TestCase):
         self.assertEqual(patchler[0]["govde"], {"project_breakdown_json": {}})
 
 
+class OdakEsnekZincirVeGorselEditorApiTesti(unittest.TestCase):
+    def setUp(self):
+        self.klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(self.klasor.cleanup)
+        self.kok = Path(self.klasor.name)
+        self.ayar_dosyasi = self.kok / "config.toml"
+        # Yorumlu örnek config (gerçek config/config.toml'a ASLA dokunulmaz)
+        self.ayar_dosyasi.write_text(
+            '# Kisisel yorum korunmali\n'
+            '[hedef]\n'
+            'gunluk_dk = 60\n\n'
+            '[pencere]\n'
+            'ders_surecleri = [\n'
+            '    "Code.exe",  # VS Code yorumu\n'
+            ']\n\n'
+            '[adlar]\n'
+            '"Code.exe" = "VS Code"\n',
+            encoding="utf-8",
+        )
+        from heatmap.ayarlar import ORNEK_DOSYA, ayarlari_yukle
+        ayarlar = ayarlari_yukle(ORNEK_DOSYA, self.ayar_dosyasi)
+        self.yedek_klasoru = self.kok / "yedek"
+        self.depo = Depo(self.kok / "editor.db", saat=sabit_saat())
+        takipci = Takipci(ayarlar, self.depo, [], KararMotoru(5, 15))
+        app = uygulama_olustur(
+            takipci,
+            self.depo,
+            ayarlar,
+            ayar_dosyasi=self.ayar_dosyasi,
+            yedek_klasoru=self.yedek_klasoru,
+        )
+        self.istemci = TestClient(app, base_url="http://127.0.0.1")
+        self.addCleanup(self.istemci.close)
+        self.bugun = self.depo.bugun()
+
+    def test_odak_ozet_ve_esnek_zincir_uclari(self):
+        # Bugüne 40 dk derin çalışma oturumu ekle
+        bas = self.depo.gun_araligi(self.bugun)[0] + 9 * 3600
+        oid = self.depo.oturum_baslat(Durum("ders", "Code.exe", "pencere", "", "Code.exe"), bas)
+        self.depo.oturum_bitisini_guncelle(oid, bas + 40 * 60)
+
+        ozet = self.istemci.get("/api/ozet").json()
+        self.assertIn("odak", ozet)
+        self.assertIn("esnek_zincir", ozet)
+        self.assertNotIn("mazeret_sayisi", ozet["esnek_zincir"])
+        self.assertEqual(ozet["odak"]["derin_blok_sayisi"], 1)
+        self.assertGreater(ozet["odak"]["puan"], 50)
+
+        # GET /api/odak hem mevcut zamanlayıcı alanlarını hem analitik verisini döner
+        odak_yanit = self.istemci.get(f"/api/odak?tarih={self.bugun.isoformat()}").json()
+        self.assertIn("odak_dk", odak_yanit)
+        self.assertEqual(odak_yanit["analitik"]["derin_blok_sayisi"], 1)
+
+        # Kaldırılan /api/mazeret uçları artık 404 dönmeli
+        dun = (self.bugun - timedelta(days=1)).isoformat()
+        self.assertEqual(
+            self.istemci.post("/api/mazeret", json={"tarih": dun, "tur": "hasta"}, headers=BASLIK).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.istemci.request("DELETE", "/api/mazeret", json={"tarih": dun}, headers=BASLIK).status_code,
+            404,
+        )
+
+    def test_odak_analitik_gece_yarisi_04_siniri_ve_esnek_zincir_uc_durumlar(self):
+        # Saat 18 Kasım 02:30, gün sınırı 04:00 -> mantıksal "bugün" 17 Kasım
+        gece_saat = datetime(2026, 11, 18, 2, 30).timestamp()
+        depo_04 = Depo(self.kok / "gece04.db", gun_baslangici="04:00", saat=sabit_saat(gece_saat))
+        from heatmap.ayarlar import ORNEK_DOSYA, ayarlari_yukle
+        ayarlar_04 = ayarlari_yukle(ORNEK_DOSYA, self.ayar_dosyasi)
+        takipci_04 = Takipci(ayarlar_04, depo_04, [], KararMotoru(5, 15))
+        app_04 = uygulama_olustur(takipci_04, depo_04, ayarlar_04)
+        with TestClient(app_04, base_url="http://127.0.0.1") as istemci_04:
+            # 16 Kasım'da 60 dk tam gün, 17 Kasım gece 01:00-01:40 (18 Kasım takvimi!) 40 dk derin oturum
+            d16_bas = datetime(2026, 11, 16, 10, 0).timestamp()
+            o16 = depo_04.oturum_baslat(Durum("ders", "Code.exe", "pencere", "", "Code.exe"), d16_bas)
+            depo_04.oturum_bitisini_guncelle(o16, d16_bas + 60 * 60)
+
+            gece_bas = datetime(2026, 11, 18, 1, 0).timestamp()
+            o_gece = depo_04.oturum_baslat(Durum("ders", "Code.exe", "pencere", "", "Code.exe"), gece_bas)
+            depo_04.oturum_bitisini_guncelle(o_gece, gece_bas + 40 * 60)
+
+            analitik = istemci_04.get("/api/odak/analitik").json()
+            self.assertEqual(analitik["tarih"], "2026-11-17")
+            self.assertTrue(analitik["veri_var"])
+            self.assertEqual(analitik["derin_blok_sayisi"], 1)
+            self.assertEqual(analitik["zirve_saat"], "01:00-02:00")
+            self.assertGreater(analitik["puan"], 50)
+
+            # 17 Kasım'da 40 dk var (bronz), 16 Kasım 60 dk (tam) -> seri 2
+            esnek = istemci_04.get("/api/esnek-zincir").json()
+            self.assertEqual(esnek["bugun"], "2026-11-17")
+            self.assertEqual(esnek["mevcut_seri"], 2)
+            self.assertEqual(esnek["tam_sayisi"], 1)
+            self.assertEqual(esnek["bronz_sayisi"], 1)
+            self.assertEqual(esnek["kalkan_sayisi"], 0)
+
+    def test_gorsel_editor_api_ve_yorum_koruma(self):
+        # X-Heatmap olmadan tüm değiştiren uçlar 403
+        self.assertEqual(self.istemci.post("/api/editor/ad", json={"surec": "Cursor.exe", "ad": "Cursor"}).status_code, 403)
+        self.assertEqual(
+            self.istemci.post("/api/editor/kategori", json={"kategori": "Kod", "uygulama": "Cursor"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.istemci.post("/api/editor/kural", json={"liste": "ders_surecleri", "deger": "Cursor.exe"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.istemci.request("DELETE", "/api/editor/kural", json={"liste": "ders_surecleri", "deger": "Cursor.exe"}).status_code,
+            403,
+        )
+
+        # Geçersiz girişler 400 / 422 döner (boşluk, bilinmeyen liste, geçersiz işlem, geçersiz saat)
+        self.assertEqual(
+            self.istemci.post("/api/editor/ad", json={"surec": "   ", "ad": "Cursor"}, headers=BASLIK).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.istemci.post("/api/editor/ad", json={"surec": "", "ad": "Cursor"}, headers=BASLIK).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.istemci.post(
+                "/api/editor/kategori",
+                json={"kategori": "Kod", "uygulama": "Cursor", "islem": "gecersiz"},
+                headers=BASLIK,
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.istemci.post(
+                "/api/editor/kategori",
+                json={"kategori": "Kod", "uygulama": "OlmayanUyg", "islem": "cikar"},
+                headers=BASLIK,
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.istemci.post(
+                "/api/editor/kural",
+                json={"liste": "bilinmeyen_liste", "deger": "x"},
+                headers=BASLIK,
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.istemci.post(
+                "/api/editor/kural",
+                json={"liste": "ders_surecleri", "deger": "   "},
+                headers=BASLIK,
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.istemci.request(
+                "DELETE",
+                "/api/editor/kural",
+                json={"liste": "ders_surecleri", "deger": "Olmayan.exe"},
+                headers=BASLIK,
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.istemci.post(
+                "/api/ayarlar",
+                json={"degisiklikler": {"hedef.gun_baslangici": "19:00"}},
+                headers=BASLIK,
+            ).status_code,
+            400,
+        )
+
+        # GET /api/editor/kurallar
+        ilk = self.istemci.get("/api/editor/kurallar")
+        self.assertEqual(ilk.status_code, 200)
+        self.assertTrue(ilk.json()["kaydedilebilir"])
+
+        # [adlar], [kategoriler], [pencere.ders_surecleri] ekle & sil
+        y_ad = self.istemci.post("/api/editor/ad", json={"surec": "Cursor.exe", "ad": "Cursor"}, headers=BASLIK)
+        self.assertEqual(y_ad.status_code, 200)
+        self.assertEqual(y_ad.json()["editor"]["adlar"]["Cursor.exe"], "Cursor")
+
+        y_kat = self.istemci.post(
+            "/api/editor/kategori",
+            json={"kategori": "Kod", "uygulama": "Cursor", "islem": "ekle"},
+            headers=BASLIK,
+        )
+        self.assertEqual(y_kat.status_code, 200)
+        self.assertIn("Cursor", y_kat.json()["editor"]["kategoriler"]["Kod"])
+
+        y_kat_cikar = self.istemci.post(
+            "/api/editor/kategori",
+            json={"kategori": "Kod", "uygulama": "Cursor", "islem": "cikar"},
+            headers=BASLIK,
+        )
+        self.assertEqual(y_kat_cikar.status_code, 200)
+        self.assertNotIn("Cursor", y_kat_cikar.json()["editor"]["kategoriler"]["Kod"])
+
+        y_kural = self.istemci.post(
+            "/api/editor/kural",
+            json={"liste": "ders_surecleri", "deger": "Cursor.exe"},
+            headers=BASLIK,
+        )
+        self.assertEqual(y_kural.status_code, 200)
+        self.assertIn("Cursor.exe", y_kural.json()["editor"]["kurallar"]["ders_surecleri"]["degerler"])
+
+        y_kural_sil = self.istemci.request(
+            "DELETE",
+            "/api/editor/kural",
+            json={"liste": "ders_surecleri", "deger": "Cursor.exe"},
+            headers=BASLIK,
+        )
+        self.assertEqual(y_kural_sil.status_code, 200)
+        self.assertNotIn("Cursor.exe", y_kural_sil.json()["editor"]["kurallar"]["ders_surecleri"]["degerler"])
+
+        # tomlkit yorumları korudu mu ve geçici yedek klasöründe yedek oluştu mu?
+        metin = self.ayar_dosyasi.read_text(encoding="utf-8")
+        self.assertIn("# Kisisel yorum korunmali", metin)
+        self.assertIn("# VS Code yorumu", metin)
+        self.assertGreaterEqual(len(list(self.yedek_klasoru.glob("config-*.toml"))), 1)
+
+    def test_uygulama_js_innerhtml_kullanmaz(self):
+        js_yolu = Path(__file__).resolve().parent.parent / "heatmap" / "web" / "static" / "uygulama.js"
+        kod = "\n".join(
+            satir.split("//", 1)[0] for satir in js_yolu.read_text(encoding="utf-8").splitlines()
+        )
+        self.assertNotIn("innerHTML", kod, "uygulama.js XSS koruması için innerHTML kullanmamalı")
+
+
 if __name__ == "__main__":
     unittest.main()

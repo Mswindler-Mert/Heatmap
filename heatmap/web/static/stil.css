@@ -2314,3 +2314,152 @@ kbd {
   .tablo-ekle, .tablo-satir { grid-template-columns: 1fr; }
   .isi { --hucre: 11px; --aralik: 2.5px; }
 }
+
+/* ================= Odak Puanı, Esnek Zincir & Görsel Editör ================= */
+.odak-puan-rozet {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--kart-ic);
+  border: 2px solid var(--cizgi);
+  font-family: var(--mono);
+}
+.odak-puan-sayi {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--yesil);
+}
+.odak-analitik-izgara {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.odak-metrik {
+  background: var(--kart-ic);
+  border: 1.5px solid var(--cizgi-ince);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.odak-metrik strong {
+  font: 800 18px/1.15 var(--mono);
+  color: var(--yazi);
+}
+
+.esnek-gunler {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(46px, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.esnek-gun-kutu {
+  background: var(--kart-ic);
+  border: 1.5px solid var(--cizgi-ince);
+  border-radius: 8px;
+  padding: 6px 4px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  color: var(--yazi);
+  font-family: inherit;
+}
+.esnek-gun-kutu.bugun {
+  border-color: var(--turuncu);
+}
+.esnek-gun-kutu.tam {
+  border-color: var(--yesil);
+  box-shadow: inset 0 0 0 1px var(--yesil);
+}
+.esnek-gun-kutu.bronz {
+  border-color: var(--turuncu);
+}
+.esnek-gun-kutu.kalkan {
+  border-color: var(--mor);
+}
+.esnek-gun-etiket {
+  font: 700 10px/1 var(--mono);
+  color: var(--soluk);
+}
+.esnek-gun-ikon {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.editor-izgara {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.editor-kutu {
+  background: var(--kart-ic);
+  border: 1.5px solid var(--cizgi-ince);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.editor-kutu-tam {
+  grid-column: 1 / -1;
+}
+.editor-satir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.editor-satir input,
+.editor-satir select {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.editor-etiket-liste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+.editor-kat-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+.editor-kat-satir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.editor-cip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--kart);
+  border: 1px solid var(--cizgi-ince);
+  font-size: 12px;
+}
+.editor-cip-sil {
+  border: none;
+  background: transparent;
+  color: var(--soluk);
+  cursor: pointer;
+  padding: 0 2px;
+  font-weight: 700;
+}
+.editor-cip-sil:hover {
+  color: var(--kirmizi);
+}

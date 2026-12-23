@@ -7,6 +7,7 @@ from pathlib import Path
 
 from heatmap.ayar_duzenleyici import (
     ALANLAR, TABLOLAR, AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz,
+    editor_ad_degisikligi, editor_kategori_degisikligi, editor_kural_degisikligi, editor_kurallari_getir,
     tablolar_ve_degerler,
 )
 from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
@@ -186,6 +187,80 @@ class DosyayaYazmaTesti(unittest.TestCase):
         dosyaya_yaz(self.dosya, {"proje_kurallari": {"Bitirme": ["tez", "bitirme"]}}, self.yedek, ornek=ornek)
         veri2 = tomllib.loads(self.oku())
         self.assertEqual(veri2["proje_kurallari"], {"Bitirme": ["tez", "bitirme"]})
+
+
+class GorselEditorYardimciTesti(unittest.TestCase):
+    """Görsel Kural & Kategori Editörü yardımcıları: doğrulama, boş girdi koruması, yorum koruma ve yedekleme."""
+
+    def setUp(self):
+        gecici = tempfile.TemporaryDirectory()
+        self.addCleanup(gecici.cleanup)
+        self.klasor = Path(gecici.name)
+        self.dosya = self.klasor / "config.toml"
+        self.yedek = self.klasor / "yedek"
+        self.dosya.write_text(KISISEL, encoding="utf-8")
+        self.ornek = _toml_oku(ORNEK_DOSYA)
+
+    def test_editor_ad_bos_anahtar_deger_ve_buyuk_kucuk_harf_guncelleme(self):
+        temiz, hata = editor_ad_degisikligi(self.ornek, "   ", "Gorunen")
+        self.assertIsNone(temiz)
+        self.assertIn("boş", hata.lower())
+
+        temiz2, hata2 = editor_ad_degisikligi(self.ornek, "Cursor.exe", "   ")
+        self.assertIsNone(temiz2)
+        self.assertIn("boş", hata2.lower())
+
+        # Mevcut anahtar büyük/küçük harf duyarsız olarak güncellenir (ikinci satır açmaz)
+        temiz3, hata3 = editor_ad_degisikligi(self.ornek, "code.exe", "Visual Studio Code")
+        self.assertIsNone(hata3)
+        self.assertEqual(temiz3["adlar"]["Code.exe"], "Visual Studio Code")
+        self.assertNotIn("code.exe", temiz3["adlar"])
+
+    def test_editor_kategori_ekle_cikar_ve_varsayilan_koruma(self):
+        # Boş girişler ve geçersiz işlem reddedilir
+        self.assertIsNotNone(editor_kategori_degisikligi(self.ornek, "", "Cursor", "ekle", self.ornek)[1])
+        self.assertIsNotNone(editor_kategori_degisikligi(self.ornek, "Kod", "   ", "ekle", self.ornek)[1])
+        self.assertIsNotNone(editor_kategori_degisikligi(self.ornek, "Kod", "Cursor", "sil", self.ornek)[1])
+
+        # Olmayan kategori veya öğe çıkarma reddedilir
+        self.assertIsNotNone(editor_kategori_degisikligi(self.ornek, "OlmayanKat", "X", "cikar", self.ornek)[1])
+        self.assertIsNotNone(editor_kategori_degisikligi(self.ornek, "Kod", "OlmayanUyg", "cikar", self.ornek)[1])
+
+        # Yeni özel kategori ekle, sonra son öğesini çıkarınca kategori temizce silinir
+        temiz_ekle, hata_ekle = editor_kategori_degisikligi(self.ornek, "Tasarım", "Figma", "ekle", self.ornek)
+        self.assertIsNone(hata_ekle)
+        self.assertEqual(temiz_ekle["kategoriler"]["Tasarım"], ["Figma"])
+
+        ayar_guncel = {**self.ornek, "kategoriler": temiz_ekle["kategoriler"]}
+        temiz_cikar, hata_cikar = editor_kategori_degisikligi(ayar_guncel, "Tasarım", "Figma", "cikar", self.ornek)
+        self.assertIsNone(hata_cikar)
+        self.assertNotIn("Tasarım", temiz_cikar["kategoriler"])
+
+        # Varsayılan kategoride tek öğe kalmışsa çıkarılamaz
+        tek_ogeli = {**self.ornek, "kategoriler": {**self.ornek["kategoriler"], "İletişim": ["Teams"]}}
+        temiz_red, hata_red = editor_kategori_degisikligi(tek_ogeli, "İletişim", "Teams", "cikar", self.ornek)
+        self.assertIsNone(temiz_red)
+        self.assertIn("en az bir", hata_red.lower())
+
+    def test_editor_kural_gecersiz_liste_bos_deger_ve_yorum_yedek_koruma(self):
+        self.assertIsNotNone(editor_kural_degisikligi(self.ornek, "gecersiz_liste", "x", "ekle")[1])
+        self.assertIsNotNone(editor_kural_degisikligi(self.ornek, "ders_surecleri", "   ", "ekle")[1])
+        self.assertIsNotNone(editor_kural_degisikligi(self.ornek, "ders_surecleri", "Olmayan.exe", "sil")[1])
+
+        temiz, hata = editor_kural_degisikligi(self.ornek, "ders_surecleri", "Cursor.exe", "ekle")
+        self.assertIsNone(hata)
+        dosyaya_yaz(self.dosya, temiz, self.yedek, ornek=self.ornek)
+
+        metin = self.dosya.read_text(encoding="utf-8")
+        self.assertIn("#  KİŞİSEL ayar dosyam", metin)
+        self.assertIn('"Code.exe",                # VS Code', metin)
+        self.assertIn('"Cursor.exe"', metin)
+        self.assertEqual(len(list(self.yedek.glob("config-*.toml"))), 1)
+
+        ozet = editor_kurallari_getir(self.ornek)
+        self.assertIn("ders_surecleri", ozet["kurallar"])
+        self.assertIn("adlar", ozet)
+        self.assertIn("kategoriler", ozet)
 
 
 if __name__ == "__main__":

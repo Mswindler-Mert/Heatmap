@@ -21,7 +21,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from heatmap import __version__, otomatik_baslatma
 from heatmap.ayar_duzenleyici import (
-    AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz, tablolar_ve_degerler,
+    AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz,
+    editor_ad_degisikligi, editor_kategori_degisikligi, editor_kural_degisikligi,
+    editor_kurallari_getir, tablolar_ve_degerler,
 )
 from heatmap.ayarlar import ORNEK_DOSYA, PAKETLI, UYARILAR, ayarlari_yukle
 from heatmap.bulut import (
@@ -32,10 +34,11 @@ from heatmap.dedektorler.kamera import KameraDedektoru
 from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
+from heatmap.esnek_zincir import depo_esnek_zincir
 from heatmap.gun import ayardan_oku as gun_ayardan_oku
 from heatmap.guncelleyici import Guncelleyici
 from heatmap.kart import kart_ciz, kart_verisi
-from heatmap.odak import OdakZamanlayici
+from heatmap.odak import OdakZamanlayici, gunluk_odak_hesapla
 from heatmap.ozet import (
     BILGISAYAR_DISI, GUN_ADLARI, Adlandirici, haftalik_kiyaslama, isi_haritasi, proje_hedef_ozeti,
     saat_gun_matrisi, seri_ozeti, verimli_saatler, zaman_cizelgesi,
@@ -147,6 +150,32 @@ class OdakIstegi(BaseModel):
     odak_dk: int | None = Field(default=None, ge=1, le=240)
     mola_dk: int | None = Field(default=None, ge=0, le=120)
     proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
+
+
+class EditorAdIstegi(BaseModel):
+    """Görsel editör: süreç adı -> okunabilir ad eşlemesi."""
+    surec: str = Field(min_length=1, max_length=200)
+    ad: str = Field(min_length=1, max_length=200)
+
+
+class EditorKategoriIstegi(BaseModel):
+    """Görsel editör: kategoriye uygulama/site etiketi ekleme veya çıkarma."""
+    kategori: str = Field(min_length=1, max_length=200)
+    uygulama: str = Field(min_length=1, max_length=200)
+    islem: Literal["ekle", "cikar"] = "ekle"
+
+
+class EditorKuralIstegi(BaseModel):
+    """Görsel editör: çalışma / hariç kural listesine öğe ekleme veya silme."""
+    liste: Literal[
+        "ders_surecleri",
+        "ders_degil_surecleri",
+        "ders_kelimeleri",
+        "ders_degil_kelimeleri",
+        "ders_alanlari",
+        "ders_degil_alanlari",
+    ]
+    deger: str = Field(min_length=1, max_length=200)
 
 
 class BulutKayitIstegi(BaseModel):
@@ -378,18 +407,9 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             "uyarilar": ortam.ayarlar.get(UYARILAR, []),
         }
 
-    @app.post("/api/ayarlar")
-    def ayarlari_kaydet(istek: AyarDegisikligi):
-        """Ayarları doğrular, config.toml'a yorumları koruyarak yazar ve YENİDEN BAŞLATMADAN uygular.
-
-        Hatalı değer varsa hiçbir şey yazılmaz: 400 {"detail": {"hatalar": {anahtar: mesaj}}}.
-        """
+    def _ayar_degisikligini_kaydet_ve_uygula(degisen: dict) -> dict:
         if ayar_dosyasi is None:
             raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
-        temiz, hatalar = dogrula(istek.degisiklikler)
-        if hatalar:
-            raise HTTPException(400, {"hatalar": hatalar})
-        degisen = degisenleri_bul(ortam.ayarlar, temiz)
         if not degisen:
             return {"tamam": True, "degisen": [], "uyarilar": ortam.ayarlar.get(UYARILAR, [])}
         try:
@@ -411,6 +431,97 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             )
         ortam.guncelle(yeni, yeni_tarayici, yeni_kamera)
         return {"tamam": True, "degisen": sorted(degisen), "uyarilar": yeni.get(UYARILAR, [])}
+
+    @app.post("/api/ayarlar")
+    def ayarlari_kaydet(istek: AyarDegisikligi):
+        """Ayarları doğrular, config.toml'a yorumları koruyarak yazar ve YENİDEN BAŞLATMADAN uygular.
+
+        Hatalı değer varsa hiçbir şey yazılmaz: 400 {"detail": {"hatalar": {anahtar: mesaj}}}.
+        """
+        if ayar_dosyasi is None:
+            raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
+        temiz, hatalar = dogrula(istek.degisiklikler)
+        if hatalar:
+            raise HTTPException(400, {"hatalar": hatalar})
+        degisen = degisenleri_bul(ortam.ayarlar, temiz)
+        return _ayar_degisikligini_kaydet_ve_uygula(degisen)
+
+    @app.get("/api/editor/kurallar")
+    def editor_kurallari():
+        """Görsel Kural & Kategori Editörü için güncel adlar, kategoriler ve kural listeleri."""
+        return {
+            **editor_kurallari_getir(ortam.ayarlar),
+            "kaydedilebilir": ayar_dosyasi is not None,
+        }
+
+    @app.post("/api/editor/ad")
+    def editor_ad_kaydet(istek: EditorAdIstegi):
+        """[adlar] tablosuna süreç -> okunabilir ad eşlemesi ekler/günceller."""
+        if ayar_dosyasi is None:
+            raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
+        temiz, hata = editor_ad_degisikligi(ortam.ayarlar, istek.surec, istek.ad)
+        if hata or temiz is None:
+            raise HTTPException(400, hata or "Geçersiz uygulama adı eşlemesi")
+        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+
+    @app.post("/api/editor/kategori")
+    def editor_kategori_guncelle(istek: EditorKategoriIstegi):
+        """[kategoriler] tablosunda bir kategoriye uygulama/site etiketi ekler veya çıkarır."""
+        if ayar_dosyasi is None:
+            raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
+        temiz, hata = editor_kategori_degisikligi(ortam.ayarlar, istek.kategori, istek.uygulama, istek.islem)
+        if hata or temiz is None:
+            raise HTTPException(400, hata or "Geçersiz kategori güncellemesi")
+        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+
+    @app.post("/api/editor/kural")
+    def editor_kural_ekle(istek: EditorKuralIstegi):
+        """Çalışma veya çalışma dışı süreç/kelime/site kuralı ekler."""
+        if ayar_dosyasi is None:
+            raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
+        temiz, hata = editor_kural_degisikligi(ortam.ayarlar, istek.liste, istek.deger, islem="ekle")
+        if hata or temiz is None:
+            raise HTTPException(400, hata or "Geçersiz kural")
+        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+
+    @app.delete("/api/editor/kural")
+    def editor_kural_sil(istek: EditorKuralIstegi):
+        """Çalışma veya çalışma dışı süreç/kelime/site kuralını siler."""
+        if ayar_dosyasi is None:
+            raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
+        temiz, hata = editor_kural_degisikligi(ortam.ayarlar, istek.liste, istek.deger, islem="sil")
+        if hata or temiz is None:
+            raise HTTPException(400, hata or "Kural silinemedi")
+        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+
+    def _odak_analitigi(secili_gun: date) -> dict:
+        simdi = depo.simdi()
+        return gunluk_odak_hesapla(depo, secili_gun, adlandirici=ortam.adlandirici, simdi=simdi)
+
+    def _esnek_zincir_ozeti() -> dict:
+        kurtarma_sn, _otomatik_tak = _zincir_ayarlari()
+        return depo_esnek_zincir(
+            depo,
+            hedef_sn=ortam.hedef_sn,
+            bugun=depo.bugun(),
+            kurtarma_sn=kurtarma_sn,
+            simdi=depo.simdi(),
+        )
+
+    @app.get("/api/ozet")
+    def ozet_genel(tarih: date | None = None):
+        """Günün toplam süresiyle birlikte Odak Puanı analitiği ve Esnek Zincir özeti."""
+        secili = tarih or depo.bugun()
+        gun_kaydi = depo.gunluk_sureler(secili, secili)[0]
+        return {
+            **gun_kaydi,
+            "odak": _odak_analitigi(secili),
+            "esnek_zincir": _esnek_zincir_ozeti(),
+        }
 
     @app.get("/api/ozet/bugun")
     def ozet_bugun():
@@ -606,6 +717,11 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """Zinciri Kırma: son 14 günün halkaları, bekleyen halka, kalkan hakkı ve kilometre taşı."""
         kurtarma_sn, otomatik_tak = _zincir_ayarlari()
         return zincir_durumu(depo, ortam.hedef_sn, kurtarma_sn, otomatik_tak, depo.bugun())
+
+    @app.get("/api/esnek-zincir")
+    def esnek_zincir_ucu():
+        """Esnek Zincir: Tam / Bronz / Gümüş Kalkan durumu ve kilometre taşı."""
+        return _esnek_zincir_ozeti()
 
     @app.post("/api/zincir/halka")
     def zincir_halka_tak(istek: ZincirHalkaIstegi):
@@ -963,12 +1079,18 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         return _proje_ozeti()
 
     @app.get("/api/odak")
-    def odak_durumu():
-        """Ortak odak zamanlayıcısının (Pomodoro / Derin Çalışma) güncel durumu."""
+    def odak_durumu(tarih: date | None = None):
+        """Ortak odak zamanlayıcısı durumu + seçilen günün Rize tarzı Odak Puanı analitiği."""
         sonuc = odak.durum()
         if not sonuc["proje"] and sonuc["durum"] == "hazir":
             sonuc["proje"] = takipci.aktif_proje() or takipci.durum().get("proje") or ""
+        sonuc["analitik"] = _odak_analitigi(tarih or depo.bugun())
         return sonuc
+
+    @app.get("/api/odak/analitik")
+    def odak_analitik_ucu(tarih: date | None = None):
+        """Seçilen günün Rize tarzı Odak Puanı (0–100) ve Derin Çalışma analitiği."""
+        return _odak_analitigi(tarih or depo.bugun())
 
     @app.post("/api/odak")
     def odak_kontrol(istek: OdakIstegi):

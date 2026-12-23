@@ -59,7 +59,8 @@ class SemaTesti(unittest.TestCase):
             self.assertTrue({"ad", "olusturma", "haftalik_hedef_dk", "teslim_tarihi"} <= proje_sutunlari)
             tablolar = {s[0] for s in vt.execute("SELECT name FROM sqlite_master")}
         self.assertTrue({"oturumlar", "ogrenilen_kurallar", "saglik_gunluk",
-                         "zincir_halkalari", "proje_etiketleri", "oturumlar_bitis"} <= tablolar)
+                         "zincir_halkalari", "proje_etiketleri",
+                         "oturumlar_bitis"} <= tablolar)
 
     def test_yeni_dosya(self):
         self.assertEqual(semayi_guncelle(self.db, self.yedekler), [n for n, _, _ in GOCLER])
@@ -131,7 +132,7 @@ class SemaTesti(unittest.TestCase):
             vt.execute("INSERT INTO proje_etiketleri (ad, olusturma) VALUES ('Algoritmalar', 100.0)")
             vt.commit()
         uygulanan = semayi_guncelle(self.db, self.yedekler)
-        self.assertEqual(uygulanan, [7])
+        self.assertEqual(uygulanan, list(range(7, GUNCEL_SURUM + 1)))
         self.guncel_mi()
         depo = Depo(self.db)
         detaylar = depo.proje_etiket_detaylari()
@@ -139,6 +140,39 @@ class SemaTesti(unittest.TestCase):
         self.assertEqual(detaylar[0]["ad"], "Algoritmalar")
         self.assertIsNone(detaylar[0]["haftalik_hedef_dk"])
         self.assertIsNone(detaylar[0]["teslim_tarihi"])
+
+    def test_v7_den_v8_e_gecis_ve_eski_mazeret_tablosu_uyumlulugu(self):
+        # 1) v7'den v8'e geçiş hatasız tamamlanır ve kullanılmayan mazeret_gunleri tablosunu açmaz.
+        semayi_guncelle(self.db, gocler=GOCLER[:7])
+        uygulanan = semayi_guncelle(self.db, self.yedekler)
+        self.assertEqual(uygulanan, [8])
+        self.guncel_mi()
+        with self.vt() as vt:
+            tablolar = {s[0] for s in vt.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        self.assertNotIn("mazeret_gunleri", tablolar)
+
+        # 2) Daha önce v8'de mazeret_gunleri tablosu ve kullanıcı verisi oluşmuş yerel DB hatasız açılır,
+        # hiçbir mevcut veri silinmez.
+        with self.vt() as vt:
+            vt.execute(
+                "INSERT INTO oturumlar (baslangic, bitis, hukum, kaynak, uygulama, baslik)"
+                " VALUES (1000, 4600, 'ders', 'pencere', 'Code.exe', 'test.py')"
+            )
+            vt.execute("""
+                CREATE TABLE mazeret_gunleri (
+                    tarih TEXT PRIMARY KEY, tur TEXT NOT NULL,
+                    not_metni TEXT NOT NULL DEFAULT '', olusturma_ts REAL NOT NULL
+                )""")
+            vt.execute(
+                "INSERT INTO mazeret_gunleri VALUES ('2026-11-15', 'hasta', 'Grip', 1000.0)"
+            )
+            vt.commit()
+
+        depo = Depo(self.db)
+        self.assertEqual(depo.oturum_getir(1)["uygulama"], "Code.exe")
+        with self.vt() as vt:
+            self.assertEqual(surumu_oku(vt), GUNCEL_SURUM)
+            self.assertEqual(vt.execute("SELECT COUNT(*) FROM mazeret_gunleri").fetchone()[0], 1)
 
 
 class SupabaseSemaGizlilikTesti(unittest.TestCase):

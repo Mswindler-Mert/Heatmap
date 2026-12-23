@@ -10,6 +10,7 @@ Program açılınca bu numaraya bakılır ve eksik taşımalar SIRAYLA uygulanı
     sürüm 4  ->  5 : zincir_halkalari tablosu (Zinciri Kırma halkaları ve kalkanları)
     sürüm 5  ->  6 : oturumlar.proje sütunu ve proje_etiketleri tablosu (Ders / Proje takibi)
     sürüm 6  ->  7 : proje_etiketleri haftalık hedef (dk) ve sınav/teslim tarihi sütunları
+    sürüm 7  ->  8 : geriye dönük uyumluluk adımı (eski v8 veritabanları hata vermeden açılır)
 
 Kurallar:
   * Var olan bir taşıma ASLA değiştirilmez; şema değişecekse listenin sonuna YENİ bir
@@ -107,6 +108,13 @@ def _g7_proje_hedefleri(vt) -> None:
         vt.execute("ALTER TABLE proje_etiketleri ADD COLUMN teslim_tarihi TEXT")
 
 
+def _g8_uyumluluk(vt) -> None:
+    # Önceki geliştirme sürümünde v8'e geçmiş veritabanları PRAGMA user_version = 8 taşır.
+    # Bu adım bilerek işlem yapmaz: yeni kurulumda kullanılmayan tablo açmaz, mevcut v8
+    # veritabanlarında ise hiçbir tabloyu/veriyi silmeden hatasız açılışı garanti eder.
+    _ = vt
+
+
 GOCLER: list[tuple[int, str, Callable]] = [
     (1, "İlk tablolar: oturumlar, öğrenilen kurallar", _g1_ilk_tablolar),
     (2, "oturumlar.alan_adi sütunu (tarayıcı eklentisi)", _g2_alan_adi),
@@ -115,6 +123,7 @@ GOCLER: list[tuple[int, str, Callable]] = [
     (5, "zincir_halkalari tablosu (Zinciri Kırma)", _g5_zincir_halkalari),
     (6, "oturumlar.proje sütunu ve proje_etiketleri tablosu", _g6_proje_etiketi),
     (7, "proje_etiketleri haftalık hedef ve teslim tarihi sütunları", _g7_proje_hedefleri),
+    (8, "v8 geriye dönük uyumluluk adımı", _g8_uyumluluk),
 ]
 GUNCEL_SURUM = GOCLER[-1][0]
 
