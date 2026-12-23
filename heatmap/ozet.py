@@ -102,6 +102,9 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
     GİZLİLİK: pencere/sekme başlığı DÖNMEZ; yalnızca uygulama/site adı.
     """
     gun_bas, gun_bit = depo.gun_araligi(gun)
+    # Dakikalar saat sınırından sayılır: gece taşan günün şeridi 24 saati aşar (en çok 27), ertesi
+    # günün şeridi ise boş başlar.
+    serit_bas, serit_bit = depo.saat_araligi(gun)
     parcalar = []
     toplamlar = {"ders": 0.0, "ders_degil": 0.0, "belirsiz": 0.0}
     for o in reversed(depo.oturumlari_getir(gun_bas, gun_bit)):  # eskiden yeniye
@@ -117,8 +120,8 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
             ad, tur = adlandirici.uygulama_adi(o["uygulama"] or ""), "uygulama"
         parca = {
             "id": o["id"],
-            "bas_dk": round((bas - gun_bas) / 60, 2),
-            "bit_dk": round((bit - gun_bas) / 60, 2),
+            "bas_dk": round((bas - serit_bas) / 60, 2),
+            "bit_dk": round((bit - serit_bas) / 60, 2),
             "sure_sn": round(bit - bas),
             "hukum": hukum,
             "ad": ad,
@@ -138,6 +141,7 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
         "tarih": gun.isoformat(),
         # Şeridin 0. dakikası günün başıdır; eksen etiketleri (dk + gun_baslangici_dk) % 1440 ile yazılır.
         "gun_baslangici_dk": depo.gun_baslangici_dk,
+        "uzunluk_dk": round(max(gun_bit, serit_bit) / 60 - serit_bas / 60, 2),
         "parcalar": parcalar,
         "toplam_sn": {k: round(v) for k, v in toplamlar.items()},
     }

@@ -246,6 +246,10 @@ gunluk_dk = 120
 # buna göre hesaplanır. Geçmiş de yeni sınırla yeniden hesaplanır (oturumlar silinmez). "00:00" = takvim günü.
 # Bulut (arkadaş kıyasları, yarışlar) herkes için takvim gece yarısını kullanır.
 gun_baslangici = "04:00"
+# Gece taşması: bu günden (YYYY-AA-GG) itibaren, gün başlangıcını kesintisiz geçen çalışma başladığı güne yazılır.
+# Dersler arasında en çok 45 dk boşluk bloğu koparmaz; en geç 07:00'de yeni güne geçilir. Daha eski günler değişmez.
+# Boş = kapalı. CheckPaper'daki "Gece taşması başlangıcı" ile aynı olmalı. Bulut (arkadaşlar, yarışlar) etkilenmez.
+gece_tasmasi_baslangic = ""
 
 # ---------------------------------------------------------------------
 #  Zinciri Kırma: hedefe ulaşınca halka takma ve zinciri koruma ayarları

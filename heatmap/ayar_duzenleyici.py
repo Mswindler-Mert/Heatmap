@@ -15,11 +15,12 @@ from datetime import datetime
 from pathlib import Path
 
 from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
-from heatmap.gun import GUN_BASLANGICI_EN_GEC, gun_baslangici_coz, gun_baslangici_metni
+from heatmap.gun import GUN_BASLANGICI_EN_GEC, gun_baslangici_coz, gun_baslangici_metni, tasma_tarihi_coz
 
 # Grup adı -> o gruptaki alanlar. Her alan:
 #   anahtar  : "bolum.ayar" (config.toml'daki yeri)
 #   tur      : tamsayi | metin | liste | secim | evet_hayir | saat ("SS:DD")
+#              | tarih ("YYYY-AA-GG" ya da boş)
 #   etiket   : arayüzde görünen ad;  aciklama: kısa yardım metni
 #   en_az / en_cok (tamsayi), en_uzun (metin), secenekler (secim: [(değer, görünen ad), ...])
 ALANLAR: list[dict] = [
@@ -30,6 +31,10 @@ ALANLAR: list[dict] = [
      "etiket": "Günün başladığı saat", "en_az": "00:00", "en_cok": gun_baslangici_metni(GUN_BASLANGICI_EN_GEC),
      "aciklama": "Gece geç saate kadar çalışıyorsan 04:00 yap: 04:00'ten önceki çalışma önceki günün sayılır. "
                  "Geçmiş günler de yeni sınırla yeniden hesaplanır; oturumların silinmez."},
+    {"grup": "Hedef ve süreler", "anahtar": "hedef.gece_tasmasi_baslangic", "tur": "tarih",
+     "etiket": "Gece taşması başlangıcı",
+     "aciklama": "Bu günden sonra, günün başladığı saati kesintisiz (en çok 45 dk arayla) geçen çalışma en geç "
+                 "07:00'ye kadar başladığı güne yazılır. Boş = kapalı. CheckPaper'daki tarihle aynı olmalı."},
     {"grup": "Hedef ve süreler", "anahtar": "zincir.otomatik_tak", "tur": "evet_hayir",
      "etiket": "Zincir halkasını otomatik tak",
      "aciklama": "Kapalıyken hedefe ulaşınca halkayı sen sürükleyip (veya tıklayıp) zincire takarsın."},
@@ -263,6 +268,14 @@ def _tek_degeri_dogrula(alan: dict, deger):
             return gun_baslangici_metni(gun_baslangici_coz(deger)), None   # "4:00" -> "04:00"
         except ValueError as hata:
             return None, str(hata)
+    if tur == "tarih":
+        if not isinstance(deger, str):
+            return None, "YYYY-AA-GG biçiminde tarih olmalı (boş = kapalı)."
+        try:
+            tarih = tasma_tarihi_coz(deger)
+        except ValueError as hata:
+            return None, str(hata)
+        return (tarih.isoformat() if tarih else ""), None
     if tur == "liste":
         if not isinstance(deger, list) or not all(isinstance(o, str) for o in deger):
             return None, "Metin listesi olmalı."

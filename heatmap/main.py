@@ -28,7 +28,7 @@ from heatmap.dedektorler.pencere import PencereDedektoru
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.guncelleyici import Guncelleyici
-from heatmap.gun import ayardan_oku as gun_ayardan_oku
+from heatmap.gun import ayardan_oku as gun_ayardan_oku, ayardan_tasma_oku
 from heatmap.mini_sayac import MiniSayac
 from heatmap.motor import KararMotoru
 from heatmap.odak import OdakZamanlayici
@@ -190,7 +190,7 @@ def main() -> None:
 
     # --- Parçaları kur ---
     depo = Depo(VERI_KLASORU / VERITABANI_ADI, yedek_klasoru=VERI_KLASORU / "yedek",
-                gun_baslangici=gun_ayardan_oku(ayarlar))
+                gun_baslangici=gun_ayardan_oku(ayarlar), tasma_baslangic=ayardan_tasma_oku(ayarlar))
     if depo.uygulanan_gocler:
         print(f"Veritabanı şeması güncellendi (taşımalar: {depo.uygulanan_gocler}); "
               f"öncesinin yedeği data/yedek/ içinde.", flush=True)
@@ -324,6 +324,7 @@ def main() -> None:
             yeni_bulut.get("supabase_anon_key", ""),
         )
         depo.gun_baslangicini_ayarla(gun_ayardan_oku(yeni))  # Gün sınırı da yeniden başlatmadan değişir
+        depo.gece_tasmasini_ayarla(ayardan_tasma_oku(yeni))
         calisan["ayarlar"] = yeni
         print("Ayarlar arayüzden değişti ve uygulandı.", flush=True)
         for uyari in yeni.get(UYARILAR, []):
