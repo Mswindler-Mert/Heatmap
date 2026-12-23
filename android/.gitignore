@@ -1,0 +1,16 @@
+# Gradle ve derleme ciktilari
+.gradle/
+build/
+app/build/
+
+# Yerel makine ve IDE dosyalari
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Imza anahtarlari (asla depoya girmez)
+*.keystore
+*.jks

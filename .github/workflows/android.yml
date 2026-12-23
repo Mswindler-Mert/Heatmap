@@ -1,0 +1,78 @@
+# Heatmap Mobil (Android / Tablet) birim testlerini, Android Lint taramasini ve
+# Debug APK derlemesini calistirir. Yalnizca android/ veya bu is akisi degistiginde
+# ya da Actions sekmesinden elle tetiklendiginde calisir.
+name: Android (APK)
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    env:
+      HEATMAP_SUPABASE_URL: ${{ vars.HEATMAP_SUPABASE_URL }}
+      HEATMAP_SUPABASE_ANON_KEY: ${{ vars.HEATMAP_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle 8.12.1 kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.12.1"
+
+      - name: Android SDK lisanslarini dogrula
+        working-directory: .
+        run: |
+          SDK_KOK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK_KOK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: JVM birim testleri
+        run: gradle testDebugUnitTest
+
+      - name: Android Lint kontrolu
+        run: gradle lintDebug
+
+      - name: Debug APK derle
+        run: gradle assembleDebug
+
+      - name: Test ve Lint raporlarini sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeatmapMobil-raporlar
+          path: |
+            android/app/build/reports/tests/testDebugUnitTest/**
+            android/app/build/reports/lint-results-debug.*
+            android/app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+
+      - name: Debug APK ciktisini sakla
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeatmapMobil-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

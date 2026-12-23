@@ -1,0 +1,1086 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/arka_plan"
+    android:fitsSystemWindows="true">
+
+    <!-- ================================================================
+         1. EKRAN: GIRIS + KATLANABILIR GELISMIS SUPABASE AYARLARI
+         ================================================================ -->
+    <ScrollView
+        android:id="@+id/gorunum_giris"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/icerik_giris"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
+            android:paddingVertical="@dimen/ekran_dikey_bosluk">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/giris_baslik"
+                    android:textColor="@color/yesil_acik"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/giris_aciklama"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/eposta_etiket"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/girdi_eposta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:autofillHints="emailAddress"
+                    android:background="@drawable/bg_girdi"
+                    android:hint="@string/eposta_ipucu"
+                    android:inputType="textEmailAddress"
+                    android:padding="12dp"
+                    android:textColor="@color/metin_ana"
+                    android:textColorHint="@color/metin_ikincil"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/sifre_etiket"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/girdi_sifre"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:autofillHints="password"
+                    android:background="@drawable/bg_girdi"
+                    android:hint="@string/sifre_ipucu"
+                    android:inputType="textPassword"
+                    android:padding="12dp"
+                    android:textColor="@color/metin_ana"
+                    android:textColorHint="@color/metin_ikincil"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/dugme_gelismis_ac"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="10dp"
+                    android:text="@string/gelismis_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/kutu_gelismis"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/metin_gelismis_ipucu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/metin_ikincil"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/supabase_url_etiket"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="13sp" />
+
+                    <EditText
+                        android:id="@+id/girdi_supabase_url"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_girdi"
+                        android:hint="@string/supabase_url_ipucu"
+                        android:importantForAutofill="no"
+                        android:inputType="textUri"
+                        android:padding="12dp"
+                        android:textColor="@color/metin_ana"
+                        android:textColorHint="@color/metin_ikincil"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/supabase_key_etiket"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="13sp" />
+
+                    <EditText
+                        android:id="@+id/girdi_supabase_key"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_girdi"
+                        android:hint="@string/supabase_key_ipucu"
+                        android:importantForAutofill="no"
+                        android:inputType="textNoSuggestions"
+                        android:padding="12dp"
+                        android:textColor="@color/metin_ana"
+                        android:textColorHint="@color/metin_ikincil"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/metin_giris_hata"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:textColor="@color/hata_kirmizi"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/dugme_giris_yap"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:background="@drawable/bg_birincil_dugme"
+                    android:padding="12dp"
+                    android:text="@string/giris_yap_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/dugme_giris_gizlilik"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="10dp"
+                    android:text="@string/ne_gonderiliyor_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ================================================================
+         2. EKRAN: ANA DURUM, IZINLER, BUGUN SURESI VE ESITLEME
+         ================================================================ -->
+    <ScrollView
+        android:id="@+id/gorunum_ana"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/icerik_ana"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
+            android:paddingVertical="@dimen/ekran_dikey_bosluk">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/app_name"
+                android:textColor="@color/yesil_acik"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/metin_hesap_ozeti"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/metin_ikincil"
+                android:textSize="13sp" />
+
+            <!-- Bugun yerel ders suresi ve esitleme karti -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/ozet_kart_baslik"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/metin_bugun_sure"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/varsayilan_sure"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="32sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/metin_odak_detay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/varsayilan_odak_detay"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/metin_bekleyen_kuyruk"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/uyari_turuncu"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/metin_son_esitleme"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/metin_son_hata"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/hata_kirmizi"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/dugme_simdi_esitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_birincil_dugme"
+                    android:padding="12dp"
+                    android:text="@string/simdi_esitle_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Izinler ve pil kisitlamasi karti -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/kart_aralik"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/izinler_kart_baslik"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <!-- Kullanim erisimi satiri -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/kullanim_izni_baslik"
+                            android:textColor="@color/metin_ana"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/metin_kullanim_izni_durum"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="@color/metin_ikincil"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/dugme_kullanim_izni_ac"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:background="@drawable/bg_ikincil_dugme"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/ayarlari_ac_dugme"
+                        android:textAllCaps="false"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Pil kisitlamasi satiri -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/pil_kisitlamasi_baslik"
+                            android:textColor="@color/metin_ana"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/metin_pil_durum"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="@color/metin_ikincil"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/dugme_pil_ayarlari_ac"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:background="@drawable/bg_ikincil_dugme"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/pil_ayarlari_dugme"
+                        android:textAllCaps="false"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Mantiksal gun baslangici satiri -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/gun_baslangici_baslik"
+                            android:textColor="@color/metin_ana"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/metin_gun_baslangici_durum"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:textColor="@color/metin_ikincil"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/dugme_gun_baslangici_degistir"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:background="@drawable/bg_ikincil_dugme"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/gun_baslangici_degistir_dugme"
+                        android:textAllCaps="false"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Secili ders uygulamalari karti -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/kart_aralik"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/ders_uygulamalari_kart_baslik"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/dugme_uygulamalari_duzenle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_ikincil_dugme"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/duzenle_dugme"
+                        android:textAllCaps="false"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/metin_secili_uygulamalar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Gizlilik ve hesap yonetimi karti -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/kart_aralik"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/hesap_gizlilik_kart_baslik"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/dugme_ne_gonderiliyor"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="11dp"
+                    android:text="@string/ne_gonderiliyor_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/dugme_yerel_filtre"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="11dp"
+                    android:text="@string/yerel_filtre_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/dugme_esitleme_gunlugu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="11dp"
+                    android:text="@string/esitleme_gunlugu_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/dugme_bulut_verisini_sil"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_tehlike_dugme"
+                    android:padding="11dp"
+                    android:text="@string/bulut_verisini_sil_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hata_kirmizi"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/dugme_cikis_yap"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="11dp"
+                    android:text="@string/cikis_yap_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ================================================================
+         3. EKRAN: DERS UYGULAMALARI SECICI
+         ================================================================ -->
+    <LinearLayout
+        android:id="@+id/gorunum_ders_uygulamalari"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="@dimen/ders_ekran_bosluk"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/ders_ekran_baslik"
+                android:textColor="@color/metin_ana"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/dugme_ders_geri"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_birincil_dugme"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp"
+                android:text="@string/kaydet_don_dugme"
+                android:textAllCaps="false"
+                android:textColor="@color/metin_ana"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/ders_ekran_aciklama"
+            android:textColor="@color/metin_ikincil"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/metin_ders_sayac"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/yesil_acik"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/girdi_uygulama_ara"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_girdi"
+            android:hint="@string/uygulama_ara_ipucu"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:padding="11dp"
+            android:textColor="@color/metin_ana"
+            android:textColorHint="@color/metin_ikincil"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/metin_tarayici_uyarisi"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_kart"
+            android:padding="12dp"
+            android:text="@string/tarayici_uyarisi_metin"
+            android:textColor="@color/uyari_turuncu"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_kart">
+
+            <LinearLayout
+                android:id="@+id/liste_kurulu_uygulamalar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp" />
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- ================================================================
+         4. EKRAN: NE GONDERILIYOR? (ACIK TURKCE GIZLILIK METNI)
+         ================================================================ -->
+    <ScrollView
+        android:id="@+id/gorunum_gizlilik"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/icerik_gizlilik"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
+            android:paddingVertical="@dimen/ekran_dikey_bosluk">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/gizlilik_ekran_baslik"
+                    android:textColor="@color/yesil_acik"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/dugme_gizlilik_geri"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
+                    android:text="@string/geri_don_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/gizlilik_giden_baslik"
+                    android:textColor="@color/yesil_acik"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="4dp"
+                    android:text="@string/gizlilik_giden_maddeler"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/kart_aralik"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/gizlilik_gitmeyen_baslik"
+                    android:textColor="@color/uyari_turuncu"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="4dp"
+                    android:text="@string/gizlilik_gitmeyen_maddeler"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/kart_aralik"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/gizlilik_guvenlik_baslik"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="4dp"
+                    android:text="@string/gizlilik_guvenlik_maddeler"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+
+    <!-- ================================================================
+         5. EKRAN: YEREL GIZLILIK VE UYGULAMA FILTRESI (yalnizca cihazda)
+         ================================================================ -->
+    <ScrollView
+        android:id="@+id/gorunum_filtre"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/icerik_filtre"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
+            android:paddingVertical="@dimen/ekran_dikey_bosluk">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/filtre_ekran_baslik"
+                    android:textColor="@color/yesil_acik"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/dugme_filtre_geri"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
+                    android:text="@string/geri_don_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/filtre_bugun_baslik"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/filtre_bugun_aciklama"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/liste_filtre_satirlari"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/metin_filtre_bos"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/kart_aralik"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/filtre_kurallar_baslik"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/filtre_kurallar_maddeler"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp"
+                    android:lineSpacingExtra="4dp" />
+            </LinearLayout>
+
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/kart_aralik"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/filtre_kuyruk_baslik"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/metin_filtre_kuyruk"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/dugme_kuyrugu_temizle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_tehlike_dugme"
+                    android:padding="11dp"
+                    android:text="@string/kuyrugu_temizle_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hata_kirmizi"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/dugme_filtre_uygulamalari_duzenle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="11dp"
+                    android:text="@string/filtre_uygulamalari_duzenle_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ================================================================
+         6. EKRAN: SON ESITLEME GUNLUGU (yalnizca cihazda)
+         ================================================================ -->
+    <ScrollView
+        android:id="@+id/gorunum_gunluk"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/icerik_gunluk"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
+            android:paddingVertical="@dimen/ekran_dikey_bosluk">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/gunluk_ekran_baslik"
+                    android:textColor="@color/yesil_acik"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/dugme_gunluk_geri"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
+                    android:text="@string/geri_don_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ana"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_kart"
+                android:orientation="vertical"
+                android:padding="@dimen/kart_ic_bosluk">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/gunluk_aciklama"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/liste_gunluk_satirlari"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/metin_gunluk_bos"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp"
+                    android:text="@string/gunluk_bos"  />
+
+                <Button
+                    android:id="@+id/dugme_gunluk_temizle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_ikincil_dugme"
+                    android:padding="11dp"
+                    android:text="@string/gunluk_temizle_dugme"
+                    android:textAllCaps="false"
+                    android:textColor="@color/metin_ikincil"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+</FrameLayout>

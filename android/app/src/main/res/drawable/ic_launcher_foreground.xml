@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Heatmap 3x3 yesil kare izgarasi (adaptive icon guvenli alani 30..78 icinde) -->
+    <path
+        android:fillColor="#196C2E"
+        android:pathData="M30,30h13v13h-13z" />
+    <path
+        android:fillColor="#2EA043"
+        android:pathData="M47.5,30h13v13h-13z" />
+    <path
+        android:fillColor="#39D353"
+        android:pathData="M65,30h13v13h-13z" />
+
+    <path
+        android:fillColor="#2EA043"
+        android:pathData="M30,47.5h13v13h-13z" />
+    <path
+        android:fillColor="#39D353"
+        android:pathData="M47.5,47.5h13v13h-13z" />
+    <path
+        android:fillColor="#56D364"
+        android:pathData="M65,47.5h13v13h-13z" />
+
+    <path
+        android:fillColor="#0E4429"
+        android:pathData="M30,65h13v13h-13z" />
+    <path
+        android:fillColor="#2EA043"
+        android:pathData="M47.5,65h13v13h-13z" />
+    <path
+        android:fillColor="#39D353"
+        android:pathData="M65,65h13v13h-13z" />
+</vector>

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Heatmap Mobil</string>
+
+    <!-- Giris ekrani -->
+    <string name="giris_baslik">Heatmap Mobil</string>
+    <string name="giris_aciklama">Tablet ve telefonundaki seçili ders uygulamalarında geçen süreyi masaüstü Heatmap bulut hesabınla eşitler.</string>
+    <string name="eposta_etiket">E-posta</string>
+    <string name="eposta_ipucu">ornek@eposta.com</string>
+    <string name="sifre_etiket">Şifre</string>
+    <string name="sifre_ipucu">Bulut hesap şifren</string>
+    <string name="gelismis_dugme">Gelişmiş (Supabase Sunucu Ayarları)</string>
+    <string name="supabase_url_etiket">Supabase Proje URL</string>
+    <string name="supabase_url_ipucu">https://proje-kimligi.supabase.co</string>
+    <string name="supabase_key_etiket">Supabase Anon / Publishable Anahtarı</string>
+    <string name="supabase_key_ipucu">sb_publishable_... veya anon anahtarı</string>
+    <string name="giris_yap_dugme">Giriş Yap</string>
+    <string name="ne_gonderiliyor_dugme">Ne gönderiliyor?</string>
+
+    <!-- Ana ekran -->
+    <string name="izinler_kart_baslik">İzin ve Arka Plan Sağlığı</string>
+    <string name="kullanim_izni_baslik">Kullanım erişimi</string>
+    <string name="ayarlari_ac_dugme">Ayarları aç</string>
+    <string name="pil_kisitlamasi_baslik">Pil kısıtlaması</string>
+    <string name="pil_ayarlari_dugme">Pil ayarları</string>
+    <string name="gun_baslangici_baslik">Mantıksal gün başlangıcı</string>
+    <string name="gun_baslangici_degistir_dugme">Değiştir</string>
+
+    <string name="ozet_kart_baslik">Bugün Tablette Ölçülen Ders Süresi</string>
+    <string name="varsayilan_sure">0 dk</string>
+    <string name="varsayilan_odak_detay">Derin odak (≥25 dk): 0 blok · Gün başlangıcı: 04:00</string>
+    <string name="simdi_esitle_dugme">Şimdi eşitle</string>
+
+    <string name="ders_uygulamalari_kart_baslik">Seçili Ders Uygulamaları</string>
+    <string name="duzenle_dugme">Düzenle</string>
+
+    <string name="hesap_gizlilik_kart_baslik">Gizlilik ve Hesap Yönetimi</string>
+    <string name="bulut_verisini_sil_dugme">Buluttaki tablet verimi sil</string>
+    <string name="cikis_yap_dugme">Çıkış yap</string>
+
+    <!-- Ders uygulamalari secim ekrani -->
+    <string name="ders_ekran_baslik">Ders Uygulamaları</string>
+    <string name="ders_ekran_aciklama">Yalnızca işaretlediğin uygulamalarda ekran açıkken geçen süre ders olarak ölçülür. Diğer hiçbir uygulama kaydedilmez.</string>
+    <string name="kaydet_don_dugme">Kaydet ve Dön</string>
+    <string name="uygulama_ara_ipucu">Uygulama veya paket adı ara...</string>
+    <string name="tarayici_uyarisi_metin">Uyarı: Mobil tarayıcı seçildiğinde Android hangi sekmenin veya sitenin açık olduğunu paylaşmaz; tarayıcıda geçen tüm süre ders sayılır.</string>
+
+    <!-- Gizlilik (Ne gonderiliyor?) ekrani -->
+    <string name="gizlilik_ekran_baslik">Ne Gönderiliyor?</string>
+    <string name="geri_don_dugme">Geri dön</string>
+    <string name="gizlilik_giden_baslik">Buluta gönderilenler</string>
+    <string name="gizlilik_giden_maddeler">• Yalnızca işaretlediğin ders uygulamalarının paket adı (örnek: com.samsung.android.app.notes)\n• Ders oturumunun başlangıç ve bitiş zamanı (UTC ISO-8601)\n• Kurulumda rastgele üretilen cihaz kimliği, cihaz modeli ve türü (tablet veya telefon)\n• Sabit kategori etiketi (ders)</string>
+    <string name="gizlilik_gitmeyen_baslik">ASLA okunmayan ve gönderilmeyenler</string>
+    <string name="gizlilik_gitmeyen_maddeler">• Ders listesinde olmayan hiçbir uygulamanın adı veya kullanım süresi\n• YouTube ve türevleri (kilitlidir, seçilemez ve çift katmanlı filtrelenir)\n• Not içerikleri, PDF/dosya adları, ekran görüntüsü veya klavye girdileri\n• Tarayıcı geçmişi, sekme başlıkları veya ziyaret edilen web adresleri\n• Bildirimler, konum, kamera, mikrofon veya kişiler</string>
+    <string name="gizlilik_guvenlik_baslik">Şifreleme ve kontrol</string>
+    <string name="gizlilik_guvenlik_maddeler">• Şifren hiçbir zaman kaydedilmez; yenileme anahtarı Android Keystore (AES-256-GCM) ile korunur.\n• Sistem yedeklemesi (allowBackup=false) kapalıdır.\n• İstediğin an \"Buluttaki tablet verimi sil\" düğmesiyle buluttaki tüm mobil kayıtlarını silebilirsin.</string>
+
+    <!-- Widget -->
+    <string name="widget_etiket">Bugünkü ders süresi</string>
+    <string name="widget_baslik">Bugün ders (yerel ölçüm)</string>
+    <string name="widget_aciklama">Seçili ders uygulamalarında bugün geçen süreyi cihazda hesaplayıp gösterir.</string>
+
+    <!-- Ana ekran: yeni kartlar -->
+    <string name="yerel_filtre_dugme">Yerel gizlilik ve uygulama filtresi</string>
+    <string name="esitleme_gunlugu_dugme">Son eşitleme günlüğü</string>
+
+    <!-- Yerel filtre ekrani -->
+    <string name="filtre_ekran_baslik">Yerel Filtre</string>
+    <string name="filtre_bugun_baslik">Bugün ölçülen uygulamalar</string>
+    <string name="filtre_bugun_aciklama">Yalnızca işaretlediğin ders uygulamaları ölçülür. Bu döküm cihazda hesaplanır ve buluta gönderilmez.</string>
+    <string name="filtre_kurallar_baslik">Filtre kuralları</string>
+    <string name="filtre_kurallar_maddeler">• Listede olmayan uygulamaların adı ve süresi hiç okunmaz.\n• YouTube ve türevleri kilitlidir; seçilemez.\n• Web tarayıcısı seçersen sekme ve adres paylaşılmaz, ama tarayıcıda geçen tüm süre ders sayılır.\n• Oturumlar yalnızca paket adı ile başlangıç/bitiş zamanından oluşur.</string>
+    <string name="filtre_kuyruk_baslik">Bekleyen oturumlar (çevrimdışı kuyruk)</string>
+    <string name="kuyrugu_temizle_dugme">Bekleyen kuyruğu temizle</string>
+    <string name="filtre_uygulamalari_duzenle_dugme">Ders uygulamalarını düzenle</string>
+
+    <!-- Esitleme gunlugu ekrani -->
+    <string name="gunluk_ekran_baslik">Eşitleme Günlüğü</string>
+    <string name="gunluk_aciklama">Son 30 eşitleme denemesi (en yeni üstte). Günlük yalnızca bu cihazda durur; jeton veya şifre içermez.</string>
+    <string name="gunluk_bos">Henüz kayıtlı eşitleme denemesi yok.</string>
+    <string name="gunluk_temizle_dugme">Günlüğü temizle</string>
+</resources>

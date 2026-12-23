@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="arka_plan">#0D1117</color>
+    <color name="kart_arka_plan">#161B22</color>
+    <color name="kart_kenarlik">#30363D</color>
+    <color name="girdi_arka_plan">#0D1117</color>
+    <color name="metin_ana">#E6EDF3</color>
+    <color name="metin_ikincil">#8B949E</color>
+    <color name="yesil_birincil">#238636</color>
+    <color name="yesil_acik">#3FB950</color>
+    <color name="uyari_turuncu">#D29922</color>
+    <color name="hata_kirmizi">#F85149</color>
+    <color name="tehlike_arka_plan">#2D1519</color>
+    <color name="ikincil_dugme_arka_plan">#21262D</color>
+</resources>

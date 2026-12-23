@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="ekran_yatay_bosluk">20dp</dimen>
+    <dimen name="ekran_dikey_bosluk">20dp</dimen>
+    <dimen name="ders_ekran_bosluk">18dp</dimen>
+    <dimen name="kart_ic_bosluk">18dp</dimen>
+    <dimen name="kart_aralik">14dp</dimen>
+    <dimen name="kart_azami_genislik">0dp</dimen>
+</resources>
