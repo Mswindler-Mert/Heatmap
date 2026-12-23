@@ -1351,14 +1351,16 @@ async function cizelgeyiYenile() {
   const mobilSerit = $("cizelge-mobil");
   const mobilLejant = $("cizelge-mobil-lejant");
   const saatler = $("cizelge-saatler");
+  // Gece taşan günde şerit 24 saati aşar (en çok 07:00'ye kadar); sunucu uzunluğu bildirir.
+  const enSon = Math.max(1440, Math.ceil((d.uzunluk_dk || 1440) / 60) * 60);
   let bas = 0, son = 1440;
   if (d.parcalar.length) {
     bas = Math.max(0, Math.floor(Math.min(...d.parcalar.map((p) => p.bas_dk)) / 60) * 60);
-    son = Math.min(1440, Math.ceil(Math.max(...d.parcalar.map((p) => p.bit_dk)) / 60) * 60);
+    son = Math.min(enSon, Math.ceil(Math.max(...d.parcalar.map((p) => p.bit_dk)) / 60) * 60);
     if (son - bas < 360) {
       const eksik = 360 - (son - bas);
       bas = Math.max(0, bas - Math.floor(eksik / 120) * 60);
-      son = Math.min(1440, bas + 360);
+      son = Math.min(enSon, bas + 360);
     }
   }
   const genislik = son - bas;
@@ -2410,6 +2412,11 @@ function ayarAlani(alan) {
     girdi.type = "time";
     girdi.min = alan.en_az;
     girdi.max = alan.en_cok;
+    girdi.value = alan.deger || "";
+    ayarOkuyucular[alan.anahtar] = () => girdi.value;
+  } else if (alan.tur === "tarih") {
+    girdi = el("input");
+    girdi.type = "date";
     girdi.value = alan.deger || "";
     ayarOkuyucular[alan.anahtar] = () => girdi.value;
   } else if (alan.tur === "tamsayi") {

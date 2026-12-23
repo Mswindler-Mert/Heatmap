@@ -78,7 +78,8 @@ statik dosya klasörü eklersen `paketle.py`'deki `--add-data` listesine de ekle
   hesabı için `depo.bugun()` ve `depo.gun_araligi(gun)` kullan; `date.today()`, `datetime.now().date()` ya da
   "00:00'da böl" yazma (`tests/test_gun.py` bekçi testi bunu yakalar). Bulut BİLEREK takvim gece yarısını kullanır
   (`bulut.takvim_depo` / `gun.takvim_gunu`): arkadaşların ayarı farklı olabilir. Arayüz "bugün"ü `/api/durum` →
-  `bugun` alanından alır, tarayıcı saatinden değil. Testlerde `Depo(saat=sabit_saat())` kullan (`tests/yardimci.py`).
+  `bugun` alanından alır, tarayıcı saatinden değil. Gece taşması açıksa `gun_araligi` ve `bugun()` o gecenin
+  kaymış sınırını verir; yalnızca saate göre sınır gerekiyorsa (şerit başlangıcı, elle kayıt) `depo.saat_araligi`. Testlerde `Depo(saat=sabit_saat())` kullan (`tests/yardimci.py`).
 - ⚠️ **Çalışan kopya eski kodu tutar.** Kullanıcı uygulamayı `baslat.bat` ile açık bırakıyor
   (port 8765). Kod/ayar değişince yeniden başlatması gerekir; bunu her seferinde söyle. Doğrulama
   için kullanıcının verisine dokunmadan, geçici veritabanıyla başka bir portta (8766) çalıştır.

@@ -4,6 +4,10 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Gece taşması (`[hedef] gece_tasmasi_baslangic`, `heatmap/gun.py`):** Varsayılan kapalı. Ayarlar > Hedef ve süreler > "Gece taşması başlangıcı" alanına bir tarih yazılınca, o günden sonra 04:00'ü kesintisiz geçen çalışma bloğu başladığı güne yazılır. Çalışmalar arasında en çok 45 dk boşluk bloğu koparmaz; en geç 07:00'de yeni güne geçilir. Blok sürerken "bugün" dün olarak kalır, bu yüzden zincir ve kalkan erken işlenmez. Kural CheckPaper ile aynıdır (ortak vaka dosyası `tests/tasma_vakalari.json`).
+  - **Neler değişmez:** Seçilen tarihten önceki günler, ham oturumlar ve buluta giden özetler (arkadaş kıyası, yarışlar, `daily_summaries`; hep takvim gece yarısı). Satranç siteleri ve elle eklenen kayıtlar bloğu uzatmaz.
+  - **Zaman şeridi:** Taşan günün şeridi 24 saati aşıp 07:00'ye kadar uzayabilir.
+  - **CheckPaper'a gece gönderimi:** Eşitleme ve kural açıkken 03:45-07:15 arasında süren çalışma bloğu kapanması beklenmeden, en geç 5 dakikada bir geçici bitişle gönderilir; blok kapanınca kesin bitiş aynı kaydın üzerine yazılır.
 - **Odak Puanı & Derin Çalışma Analitiği (`heatmap/odak.py`, `GET /api/odak`, `GET /api/odak/analitik`, `GET /api/ozet`):** Günlük oturumları `gun_baslangici` sınırına uyumlu analiz ederek 25+ dk derin çalışma bloklarını (<=2 dk mikro geçiş toleransıyla), saatlik bağlam değişimini, parçalanma oranını, zirve saat dilimini ve 0–100 bileşik Odak Puanını (seviye etiketi + tek cümle geri bildirim) Özet ekranında gösterir.
 - **Esnek Zincir (`heatmap/esnek_zincir.py`, `GET /api/esnek-zincir`):** Tam Gün, Bronz kurtarma günü ve Gümüş Kalkan (her 7 kesintisiz tam günde 1 kalkan, tavan 2) durumunu tek kartta yönetir.
 - **TOML'suz Görsel Kural & Kategori Editörü (`heatmap/ayar_duzenleyici.py`, `GET /api/editor/kurallar`, `POST /api/editor/ad`, `POST /api/editor/kategori`, `POST/DELETE /api/editor/kural`):** Ayarlar sekmesinde `config.toml` yorumlarını koruyarak uygulama görünen adı eşleme, kategoriye etiket ekleme/çıkarma ve çalışma/hariç kural ekleme/silme imkânı eklendi.

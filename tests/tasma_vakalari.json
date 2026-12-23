@@ -1,0 +1,177 @@
+{
+  "surum": 1,
+  "aciklama": "Gece tasmasi ortak vakalari. CheckPaper (core + Android) ve Heatmap ayni dosyayi okur; ekosistem-doctor esitligi denetler. Zamanlar Europe/Istanbul duvar saatidir, beklenenler elle yazilmistir. sinir: gunun calisma baslangici. dakikalar: kategori -> gun -> dakika. aktifGun: an -> ekranin gosterdigi gun.",
+  "araSiniriDk": 45,
+  "tavan": "07:00",
+  "saatDilimi": "Europe/Istanbul",
+  "vakalar": [
+    {
+      "ad": "03:59-04:01 tek oturum baslayan gune yazilir",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [["ders", "2026-12-23T03:59:00", "2026-12-23T04:01:00"]],
+      "sinir": { "2026-12-23": "2026-12-23T04:01:00" },
+      "dakikalar": { "ders": { "2026-12-22": 2, "2026-12-23": 0 } },
+      "aktifGun": { "2026-12-23T04:46:00": "2026-12-22", "2026-12-23T04:46:01": "2026-12-23" }
+    },
+    {
+      "ad": "23:00-05:15 kesintisiz blok",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [["ders", "2026-12-22T23:00:00", "2026-12-23T05:15:00"]],
+      "sinir": { "2026-12-22": "2026-12-22T04:00:00", "2026-12-23": "2026-12-23T05:15:00" },
+      "dakikalar": { "ders": { "2026-12-22": 375, "2026-12-23": 0 } },
+      "aktifGun": {
+        "2026-12-23T03:59:00": "2026-12-22",
+        "2026-12-23T04:10:00": "2026-12-22",
+        "2026-12-23T06:00:00": "2026-12-22",
+        "2026-12-23T06:00:01": "2026-12-23"
+      }
+    },
+    {
+      "ad": "kisa arali gece: 23:00-02:00, 02:30-05:15",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [
+        ["ders", "2026-12-22T23:00:00", "2026-12-23T02:00:00"],
+        ["ders", "2026-12-23T02:30:00", "2026-12-23T05:15:00"]
+      ],
+      "sinir": { "2026-12-23": "2026-12-23T05:15:00" },
+      "dakikalar": { "ders": { "2026-12-22": 345, "2026-12-23": 0 } },
+      "aktifGun": {}
+    },
+    {
+      "ad": "04:05 taze baslangic yeni gundur",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [["ders", "2026-12-23T04:05:00", "2026-12-23T05:00:00"]],
+      "sinir": { "2026-12-23": "2026-12-23T04:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 0, "2026-12-23": 55 } },
+      "aktifGun": { "2026-12-23T04:10:00": "2026-12-23" }
+    },
+    {
+      "ad": "tam 04:00 baslangic yeni gundur",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [["ders", "2026-12-23T04:00:00", "2026-12-23T05:00:00"]],
+      "sinir": { "2026-12-23": "2026-12-23T04:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 0, "2026-12-23": 60 } },
+      "aktifGun": { "2026-12-23T04:30:00": "2026-12-23" }
+    },
+    {
+      "ad": "45 dk ara blogu koparmaz",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [
+        ["ders", "2026-12-23T02:00:00", "2026-12-23T03:20:00"],
+        ["ders", "2026-12-23T04:05:00", "2026-12-23T05:00:00"]
+      ],
+      "sinir": { "2026-12-23": "2026-12-23T05:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 135, "2026-12-23": 0 } },
+      "aktifGun": { "2026-12-23T04:04:00": "2026-12-22" }
+    },
+    {
+      "ad": "46 dk ara blogu koparir",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [
+        ["ders", "2026-12-23T02:00:00", "2026-12-23T03:20:00"],
+        ["ders", "2026-12-23T04:06:00", "2026-12-23T05:00:00"]
+      ],
+      "sinir": { "2026-12-23": "2026-12-23T04:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 80, "2026-12-23": 54 } },
+      "aktifGun": { "2026-12-23T04:05:00": "2026-12-22", "2026-12-23T04:07:00": "2026-12-23" }
+    },
+    {
+      "ad": "tasma sirasinda 46 dk ara: kalan yeni gune",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [
+        ["ders", "2026-12-23T03:00:00", "2026-12-23T04:30:00"],
+        ["ders", "2026-12-23T05:16:00", "2026-12-23T06:00:00"]
+      ],
+      "sinir": { "2026-12-23": "2026-12-23T04:30:00" },
+      "dakikalar": { "ders": { "2026-12-22": 90, "2026-12-23": 44 } },
+      "aktifGun": { "2026-12-23T05:15:00": "2026-12-22", "2026-12-23T05:20:00": "2026-12-23" }
+    },
+    {
+      "ad": "06:50-07:20 tavanda sert bolunur",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [
+        ["ders", "2026-12-23T03:00:00", "2026-12-23T06:40:00"],
+        ["ders", "2026-12-23T06:50:00", "2026-12-23T07:20:00"]
+      ],
+      "sinir": { "2026-12-23": "2026-12-23T07:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 230, "2026-12-23": 20 } },
+      "aktifGun": { "2026-12-23T06:59:59": "2026-12-22", "2026-12-23T07:00:00": "2026-12-23" }
+    },
+    {
+      "ad": "satranc blogu tek basina uzatamaz",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [["satranc", "2026-12-23T03:00:00", "2026-12-23T05:00:00"]],
+      "sinir": { "2026-12-23": "2026-12-23T04:00:00" },
+      "dakikalar": { "satranc": { "2026-12-22": 60, "2026-12-23": 60 } },
+      "aktifGun": { "2026-12-23T04:10:00": "2026-12-23" }
+    },
+    {
+      "ad": "uzayan ders blogundaki satranc dune, sosyal yeni gune",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [
+        ["ders", "2026-12-23T03:00:00", "2026-12-23T04:20:00"],
+        ["satranc", "2026-12-23T04:20:00", "2026-12-23T04:40:00"],
+        ["sosyal", "2026-12-23T04:40:00", "2026-12-23T04:50:00"],
+        ["ders", "2026-12-23T04:50:00", "2026-12-23T05:30:00"],
+        ["satranc", "2026-12-23T05:30:00", "2026-12-23T06:00:00"]
+      ],
+      "sinir": { "2026-12-23": "2026-12-23T05:30:00" },
+      "dakikalar": {
+        "ders": { "2026-12-22": 120, "2026-12-23": 0 },
+        "satranc": { "2026-12-22": 20, "2026-12-23": 30 },
+        "sosyal": { "2026-12-22": 0, "2026-12-23": 10 }
+      },
+      "aktifGun": { "2026-12-23T06:10:00": "2026-12-22", "2026-12-23T06:16:00": "2026-12-23" }
+    },
+    {
+      "ad": "kural kapaliyken (tarih yok) 04:00'te bolunur",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": null,
+      "oturumlar": [["ders", "2026-12-22T23:00:00", "2026-12-23T05:15:00"]],
+      "sinir": { "2026-12-23": "2026-12-23T04:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 300, "2026-12-23": 75 } },
+      "aktifGun": { "2026-12-23T04:10:00": "2026-12-23" }
+    },
+    {
+      "ad": "baslangic tarihinden onceki gece degismez, o gunun gecesi tasar",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-23",
+      "oturumlar": [
+        ["ders", "2026-12-23T03:00:00", "2026-12-23T05:00:00"],
+        ["ders", "2026-12-24T03:00:00", "2026-12-24T05:00:00"]
+      ],
+      "sinir": { "2026-12-23": "2026-12-23T04:00:00", "2026-12-24": "2026-12-24T05:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 60, "2026-12-23": 180, "2026-12-24": 0 } },
+      "aktifGun": { "2026-12-23T04:10:00": "2026-12-23", "2026-12-24T04:10:00": "2026-12-23" }
+    },
+    {
+      "ad": "00:00 sinirinda (takvim gunu) tasma yoktur",
+      "gunBaslangici": "00:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [["ders", "2026-12-22T23:00:00", "2026-12-23T05:15:00"]],
+      "sinir": { "2026-12-23": "2026-12-23T00:00:00" },
+      "dakikalar": { "ders": { "2026-12-22": 60, "2026-12-23": 315 } },
+      "aktifGun": { "2026-12-23T00:10:00": "2026-12-23" }
+    },
+    {
+      "ad": "pazar gecesi tasmasi onceki haftada kalir",
+      "gunBaslangici": "04:00",
+      "tasmaBaslangic": "2026-12-01",
+      "oturumlar": [["ders", "2026-12-28T01:00:00", "2026-12-28T05:00:00"]],
+      "sinir": { "2026-12-28": "2026-12-28T05:00:00" },
+      "dakikalar": { "ders": { "2026-12-27": 240, "2026-12-28": 0 } },
+      "aktifGun": { "2026-12-28T04:30:00": "2026-12-27" }
+    }
+  ]
+}

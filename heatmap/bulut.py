@@ -53,6 +53,7 @@ EN_SIK_OTURUM_SENKRON_SN = 20.0
 YARIS_AKTIF_SENKRON_SN = 75.0
 YARIS_SONUCLANDIRMA_TOLERANS_SN = 180.0   # Bitiş sonrası son skorların gelmesi için 3 dk pay (O2)
 CANLI_GORULME_TAZELIK_SN = 600.0
+GECE_SENKRON_SN = 300.0                   # Gece taşması penceresinde en uzun eşitleme aralığı
 GECMIS_GUN_SAYISI = 371                   # Arkadaş ısı haritası okuma aralığı (53 hafta)
 GECMIS_YUKLEME_GUN_SAYISI = 30            # [bulut] gecmis_yukle = true iken buluta yüklenen pencere (30 gün)
 
@@ -2088,6 +2089,20 @@ class BulutSenkronlayici:
                 return min(normal, YARIS_AKTIF_SENKRON_SN)
         return normal
 
+    def _bekleme_sn(self) -> float:
+        """Sıradaki eşitlemeye kadar beklenecek süre.
+
+        Gece taşması açıkken CheckPaper'ın süren bloğu 04:00'ten önce görmesi gerekir: pencerenin
+        başında mutlaka uyanılır ve pencere boyunca en geç 5 dakikada bir eşitlenir.
+        """
+        normal = self._aralik_sn()
+        if self.checkpaper is None or not self.checkpaper_etkin_mi():
+            return normal
+        kalan = self.depo.gece_penceresine_kalan_sn(self._saat())
+        if kalan is None:
+            return normal
+        return min(normal, kalan if kalan > 0 else GECE_SENKRON_SN)
+
     def _canli_paylas_tercihi(self) -> bool:
         durum = self.istemci.durum()
         profil = durum.get("profil")
@@ -2255,7 +2270,7 @@ class BulutSenkronlayici:
 
     def _dongu(self) -> None:
         while not self._dur:
-            self._uyandir.wait(timeout=self._aralik_sn())
+            self._uyandir.wait(timeout=self._bekleme_sn())
             self._uyandir.clear()
             if self._dur:
                 break

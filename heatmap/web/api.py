@@ -35,7 +35,7 @@ from heatmap.disa_aktar import gunluk_csv, oturumlar_csv, ozet_markdown
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.esnek_zincir import depo_esnek_zincir
-from heatmap.gun import ayardan_oku as gun_ayardan_oku
+from heatmap.gun import ayardan_oku as gun_ayardan_oku, ayardan_tasma_oku
 from heatmap.guncelleyici import Guncelleyici
 from heatmap.kart import kart_ciz, kart_verisi
 from heatmap.odak import OdakZamanlayici, gunluk_odak_hesapla
@@ -423,6 +423,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             yeni = ayarlari_yukle(ORNEK_DOSYA, ayar_dosyasi)
             yeni_tarayici, yeni_kamera = ortam.tarayici, ortam.kamera
             depo.gun_baslangicini_ayarla(gun_ayardan_oku(yeni))
+            depo.gece_tasmasini_ayarla(ayardan_tasma_oku(yeni))
             takipci.ayarlari_uygula(yeni, takipci.dedektorler)
             yeni_bulut = yeni.get("bulut", {})
             bulut.ayarlari_guncelle(

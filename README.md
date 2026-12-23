@@ -289,7 +289,7 @@ dosyayı elle düzenle (tepsi menüsünde "Ayar dosyasını aç") ve Heatmap'i y
 | `[siteler]` | Site adı → sekme başlığında aranan kelimeler ve alan adları; tanınmayanlar "Diğer web" olur |
 | `[tarayici]` | Tarayıcı eklentisi modülü |
 | `[kategoriler]` | Kategori adı → içindeki uygulama/site adları (dökümde gruplama için) |
-| `[hedef]` | Günlük hedef (dakika; seri hesabında kullanılır) ve `gun_baslangici`: günün başladığı saat (`"00:00"`-`"12:00"`, varsayılan `"00:00"`). Gece geç çalışıyorsan `"04:00"` yap: 04:00'ten önceki çalışma önceki günün sayılır. Bulut (arkadaş kıyası, yarışlar) herkes için takvim gece yarısını kullanır |
+| `[hedef]` | Günlük hedef (dakika; seri hesabında kullanılır) ve `gun_baslangici`: günün başladığı saat (`"00:00"`-`"12:00"`, varsayılan `"00:00"`). Gece geç çalışıyorsan `"04:00"` yap: 04:00'ten önceki çalışma önceki günün sayılır. Bulut (arkadaş kıyası, yarışlar) herkes için takvim gece yarısını kullanır. `gece_tasmasi_baslangic` (`"YYYY-AA-GG"`, boş = kapalı): bu günden sonra gün başlangıcını en çok 45 dk aralarla kesintisiz geçen çalışma, en geç 07:00'ye kadar başladığı güne yazılır |
 | `[zincir]` | Zinciri Kırma: `otomatik_tak` (hedefe ulaşınca halkayı kendiliğinden tak) ve `kurtarma_dk` (bronz kurtarma halkası için en az dakika; `0` = kapalı) |
 | `[tahmin]` | Öğrenen tahmin: öneriler, otomatik karar (varsayılan kapalı), güven eşiği |
 | `[kart]` | Paylaşım kartının sol üstündeki yazı (`ust_metin`) |
