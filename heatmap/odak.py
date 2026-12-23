@@ -15,6 +15,7 @@ import time
 from datetime import date, datetime, time as dt_time
 
 from heatmap import gun as gun_modulu
+from heatmap.depo import ders_parcalari
 from heatmap.ozet import Adlandirici
 from heatmap.proje import proje_temizle
 from heatmap.sinyal import DERS
@@ -316,7 +317,13 @@ def gunluk_odak_hesapla(
         })
     kirpilmis.sort(key=lambda x: (x["_bas"], x["_bit"]))
 
-    ders_oturumlari = [o for o in kirpilmis if o["_hukum"] == DERS]
+    # Süre = aralıkların BİRLEŞİMİ: tablet ya da elle eklenen kayıt bilgisayar oturumuyla çakışıyorsa
+    # o dakikalar bir kez sayılır (bkz. depo.ders_parcalari; öncelik bilgisayar > manuel > tablet).
+    ders_oturumlari = sorted(
+        ({**o, "_bas": bas, "_bit": bit, "_sure": bit - bas}
+         for o, bas, bit in ders_parcalari([o for o in kirpilmis if o["_hukum"] == DERS], gun_bas, ust_sinir)),
+        key=lambda x: (x["_bas"], x["_bit"]),
+    )
     toplam_ders_sn = round(sum(o["_sure"] for o in ders_oturumlari))
 
     if toplam_ders_sn <= 0:
@@ -365,8 +372,11 @@ def gunluk_odak_hesapla(
     # 2) Bağlam değiştirme hızı (ilk DERS ile son DERS arasındaki bosta dışı oturumlarda)
     ilk_ders_bas = ders_oturumlari[0]["_bas"]
     son_ders_bit = ders_oturumlari[-1]["_bit"]
+    # Çalışma satırları burada da çakışmasız parçalardır: bilgisayarın altında kalan tablet geçiş sayılmaz.
+    zaman_cizgisi = sorted(ders_oturumlari + [o for o in kirpilmis if o["_hukum"] != DERS],
+                           key=lambda x: (x["_bas"], x["_bit"]))
     aktif_oturumlar = [
-        o for o in kirpilmis
+        o for o in zaman_cizgisi
         if (o.get("kaynak") or "") != "bosta"
         and o["_bit"] > ilk_ders_bas
         and o["_bas"] < son_ders_bit

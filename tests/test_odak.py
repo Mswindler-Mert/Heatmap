@@ -226,6 +226,23 @@ class GunlukOdakAnalitikTesti(unittest.TestCase):
         self.assertEqual(sonuc["derin_blok_sayisi"], 1)
         self.assertEqual(sonuc["en_uzun_blok_dk"], 30)
 
+    def test_tablet_ve_manuel_cakismasi_iki_kez_sayilmaz(self):
+        """Aynı 60 dk hem bilgisayarda hem tablette/elle kayıtlıysa puan, yalnız bilgisayardakiyle aynıdır."""
+        gun = date(2026, 11, 18)
+        t = datetime(2026, 11, 18, 10, 0).timestamp()
+        pc = self._oturum(t, 60)
+        yalniz_pc = gunluk_odak_hesapla([pc], gun)
+        self.assertEqual((yalniz_pc["puan"], yalniz_pc["toplam_ders_sn"]), (100, 3600))
+        for kaynak in ("tablet", "telefon", "manuel"):
+            with self.subTest(kaynak=kaynak):
+                ayni = self._oturum(t, 60, uygulama="com.notes", kaynak=kaynak)
+                self.assertEqual(gunluk_odak_hesapla([pc, ayni], gun), yalniz_pc)
+
+        # Kısmi çakışma: 10:00-11:00 bilgisayar + 10:40-11:20 tablet = 80 dk (100 değil)
+        kismi = gunluk_odak_hesapla([pc, self._oturum(t + 2400, 40, uygulama="com.notes", kaynak="tablet")], gun)
+        self.assertEqual((kismi["toplam_ders_sn"], kismi["en_uzun_blok_sn"]), (4800, 4800))
+        self.assertEqual(kismi["derin_calisma_orani"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
