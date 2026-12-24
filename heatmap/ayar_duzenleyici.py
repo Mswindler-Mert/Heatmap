@@ -107,6 +107,13 @@ ALANLAR: list[dict] = [
     {"grup": "Diğer", "anahtar": "bildirim.uzun_odak_dk", "tur": "tamsayi",
      "etiket": "Uzun odak eşiği", "birim": "dk", "en_az": 15, "en_cok": 360,
      "aciklama": "Bu kadar dakika kesintisiz odak bloğu bitince bildirim gönderilir."},
+    {"grup": "Diğer", "anahtar": "odak.distraction_bildirim", "tur": "evet_hayir",
+     "etiket": "Odak oturumunda dağılma bildirimi",
+     "aciklama": "Odak oturumu sürerken dikkat dağıtan bir uygulama veya sitede kalırsan masaüstü bildirimi göster "
+                 "(en çok 10 dakikada bir)."},
+    {"grup": "Diğer", "anahtar": "odak.distraction_bildirim_dk", "tur": "tamsayi",
+     "etiket": "Dağılma bildirimi eşiği", "birim": "dk", "en_az": 1, "en_cok": 60,
+     "aciklama": "Kesintisiz bu kadar dakika dağılınca bildirim gönderilir."},
     {"grup": "Diğer", "anahtar": "tarayici.etkin", "tur": "evet_hayir", "etiket": "Tarayıcı eklentisi modülü",
      "aciklama": "Eklentiden gelen site adını ve ses bilgisini kullan."},
     {"grup": "Diğer", "anahtar": "kamera.etkin", "tur": "evet_hayir", "etiket": "Kamera modülü",

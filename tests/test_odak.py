@@ -9,7 +9,7 @@ from datetime import date, datetime
 from fastapi.testclient import TestClient
 
 from heatmap.depo import Depo
-from heatmap.mini_sayac import mini_gorunum_verisi
+from heatmap.mini_sayac import RENK_KIRMIZI, RENK_MAVI, RENK_YESIL, mini_gorunum_verisi
 from heatmap.motor import Durum, KararMotoru
 from heatmap.odak import gunluk_odak_hesapla
 from heatmap.odak_oturumu import OdakOturumuYoneticisi
@@ -23,21 +23,24 @@ GIZLI = "GIZLI BASLIK 4711"
 
 
 class MiniSayacOdakGorunumuTesti(unittest.TestCase):
-    def test_mini_sayac_odak_ve_mola_gorunumu(self):
-        temel = {"calisiyor": True, "duraklatildi": False, "bugun_ders_sn": 1800}
-        v_odak = mini_gorunum_verisi(
-            temel,
-            hedef_sn=7200,
-            odak_durum={"durum": "calisiyor", "asama": "odak", "kalan_sn": 1455, "proje": "Algoritmalar"},
-        )
-        self.assertEqual(v_odak["alt_sol"], "Odak 24:15 · Algoritmal…")
+    TEMEL = {"calisiyor": True, "duraklatildi": False, "bugun_ders_sn": 1800}
 
-        v_durak = mini_gorunum_verisi(
-            temel,
-            hedef_sn=7200,
-            odak_durum={"durum": "duraklatildi", "asama": "mola", "kalan_sn": 120, "proje": ""},
-        )
-        self.assertEqual(v_durak["alt_sol"], "⏸ Mola 02:00")
+    def gorunum(self, durum="aktif", net=5040, distraction=0, sapma=None, mola=None, proje=""):
+        v = mini_gorunum_verisi(self.TEMEL, hedef_sn=7200, odak_oturumu={
+            "durum": durum, "proje": proje, "mola": mola, "suren_sapma": sapma,
+            "karne": {"net_odak_sn": net, "distraction_sn": distraction}})
+        return v["alt_sol"], v["odak_renk"]
+
+    def test_mini_sayac_oturum_satiri(self):
+        self.assertEqual(self.gorunum(), ("Odak 1:24", RENK_MAVI))
+        self.assertEqual(self.gorunum(proje="Algoritmalar"), ("Odak 1:24 · Algoritmal…", RENK_MAVI))
+        self.assertEqual(self.gorunum(distraction=360, proje="X"), ("Odak 1:24 · dağılma 6 dk", RENK_MAVI))
+        self.assertEqual(self.gorunum(distraction=30, sapma={"sure_sn": 30, "ad": "YouTube"}),
+                         ("Odak 1:24 · dağılma 30 sn", RENK_KIRMIZI))
+        self.assertEqual(self.gorunum("mola", mola={"sure_sn": 130, "kalan_sn": None}), ("Mola 02:10", RENK_YESIL))
+        self.assertEqual(self.gorunum("mola", mola={"sure_sn": 130, "kalan_sn": 170}), ("Mola 02:50", RENK_YESIL))
+        bos = mini_gorunum_verisi(self.TEMEL, hedef_sn=7200, odak_oturumu={"durum": "bosta"})
+        self.assertEqual((bos["alt_sol"], bos["odak_durum"]), ("Çalışma sayılıyor", "bosta"))
 
 
 class OdakApiTesti(unittest.TestCase):
@@ -88,6 +91,11 @@ class OdakApiTesti(unittest.TestCase):
         self.assertEqual(self.takipci.aktif_proje(), "Algoritma")   # Reddedilen istek projeyi değiştirmez
         self.ilerle(30)
         self.ilerle(10, DERS_DEGIL, "Oyun.exe")
+        panel = self.istemci.get("/api/dashboard")
+        self.assertEqual(panel.json()["odak"]["oturum"], {
+            "durum": "aktif", "net_odak_sn": 1800, "distraction_sn": 600, "hedef_sn": 3600, "hedef_orani": 0.5,
+            "mola_sn": 0, "suren_sapma": {"sure_sn": 600, "ad": "Oyun"}})
+        self.assertNotIn(GIZLI, panel.text)
         self.assertEqual(self.gonder(islem="mola")["durum"], "mola")
         self.ilerle(5, DERS_DEGIL, "Oyun.exe")
         self.assertEqual(self.gonder(islem="devam")["durum"], "aktif")

@@ -321,6 +321,8 @@ Sunucu yalnızca `127.0.0.1` üzerinde dinler. Etkileşimli dokümantasyon:
 | `GET /api/otomatik-baslatma` · `POST` (`{"acik": true}`) | Windows açılışında başlatma durumu |
 | `GET /api/kart?tur=gunluk&tarih=2026-11-21&liste=kategori&tema=kagit` | Paylaşım kartı (PNG); `tur`: `gunluk`, `haftalik`, `aylik`, `yillik`; `liste`: `uygulama`, `kategori`, `proje`, `yok`; `tema`: `gece`, `kagit`, `orman`, `karbon`, `gruvbox`; `indir=true` dosya olarak indirir |
 | `GET /api/zaman-cizelgesi?tarih=2026-11-16` | Günün şeridi: parçalar (günün başından dakika), hüküm, okunabilir ad; başlık içermez |
+| `GET /api/odak-oturumu` · `POST` (`{"islem": "baslat", "tur": "hedefli", "hedef_dk": 50, "ritim": null}`; ayrıca `mola`, `devam`, `bitir`) | Odak Oturumu: canlı karne ve komutlar |
+| `GET /api/odak-oturumlari` · `DELETE /api/odak-oturumlari/{id}` | Son 30 günün oturum karneleri; silmek takip kayıtlarına dokunmaz |
 | `GET /api/karar-bekleyenler` · `POST` (`{"tur": "baslik", "deger": "...", "hukum": "ders"}`) | Bütün günlerdeki belirsizler ve toplu karar |
 | `GET /api/tahmin` | Öğrenen modelin durumu (örnek sayısı, doğruluk, kapsam) |
 | `GET /api/oturumlar?tarih=2026-11-16` | Bir günün oturumları |

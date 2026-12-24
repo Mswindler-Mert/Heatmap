@@ -32,7 +32,6 @@ from heatmap.gun import ayardan_oku as gun_ayardan_oku, ayardan_tasma_oku
 from heatmap.mini_sayac import MiniSayac
 from heatmap.motor import KararMotoru
 from heatmap.odak_oturumu import OdakOturumuYoneticisi
-from heatmap.odak_uyum import OdakZamanlayiciUyumu
 from heatmap.tahmin import Tahminci
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
@@ -265,11 +264,8 @@ def main() -> None:
     def gunluk_hedef_sn() -> int:
         return int(calisan["ayarlar"].get("hedef", {}).get("gunluk_dk", 0) * 60)
 
-    odak_zamanlayici = OdakZamanlayiciUyumu(odak_oturumu)
-
     def mini_proje_sec(ad: str | None) -> None:
-        secilen = takipci.aktif_projeyi_ayarla(ad, time.time())
-        odak_zamanlayici.proje_bagla(secilen)
+        takipci.aktif_projeyi_ayarla(ad, time.time())
 
     # Kayan mini masaüstü sayacı (kullanıcı istediği zaman tepsiden/arayüzden açar)
     mini_sayac = MiniSayac(
@@ -278,7 +274,7 @@ def main() -> None:
         adres,
         proje_secici=mini_proje_sec,
         etiket_kaynagi=depo.proje_etiketleri,
-        odak_zamanlayici=odak_zamanlayici,
+        odak_oturumu=odak_oturumu,
     )
     bildirimci = BildirimYoneticisi()
     son_gunluk_bildirim_kontrol = {"zaman": 0.0}

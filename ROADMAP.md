@@ -131,7 +131,8 @@ dashboard, kart, ayarlar, takip döngüsü çalıştı. ❓ Sürüm iş akışı
 9. ✅ **Odak, Hedef ve Kıyaslama Paketi (`v0.5.0`):** Ders/proje haftalık saat hedefleri ve sınav/teslim geri sayımı (şema v7), web + Mini Sayaç ortak odak zamanlayıcısı (25/5, 50/10, özel süre, Windows bildirimi) ve geçen hafta vs. bu hafta kıyaslama özeti kartı eklendi.
 10. ✅ **Verimlilik Matrisi, Proje Kuralları, Dashboard & Dışa Aktarma (`v0.6.0`):** Özet sekmesine Saat × Gün (2'şer saatlik) verimlilik ısı haritası ve en verimli çalışma aralığı özeti, Ayarlar sekmesine `[proje_kurallari]` otomatik anahtar kelime → ders/proje eşleştirme kuralları, `/dashboard` paneline aktif Odak Zamanlayıcısı geri sayımı ve günlük/haftalık/ders hedefi ilerleme çubukları, Ayarlar ve Oturumlar sekmelerine tarih aralıklı tek tıkla CSV / Markdown özet indirme ve güncel `Heatmap.exe` derlemesi eklendi.
 11. ✅ **Seri, Uzun Odak Bildirimi, Manuel Çalışma & Hızlı Filtre (`v0.7.0`):** Kesintisiz uzun odak bloğu bitiminde tek seferlik Windows bildirimi (Ayarlar'dan yönetilebilir), Özet sekmesinde mevcut seri / en uzun seri / bu ay hedef oranı kartları, Oturumlar sekmesinde bilgisayar dışı çalışmalar için çakışmasız **Manuel Çalışma Ekle** formu ve ders/proje, kategori veya uygulama adına göre anlık arama & filtreleme eklendi.
-12. 🔲 **İleride:** Health Connect dışa aktarım içe aktarıcısı (gerçek dosya gelince) ve tahmin modeline ses/alan adı ağırlığı ekleme.
+12. ✅ **Odak Oturumu ve Distraction Karnesi (Faz B.2, yayınlanmamış):** Hedefli / açık uçlu oturum, canlı net odak ve dağılma süresi, bitince karne (süre dağılımı, dikkat dağıtanlar, oturum puanı), 30 günlük geçmiş, uyku/çökme kurtarması, dağılma bildirimi (`heatmap/odak_oturumu.py`, şema v10). Eski Odak Zamanlayıcısının yerini aldı.
+13. 🔲 **İleride:** Health Connect dışa aktarım içe aktarıcısı (gerçek dosya gelince) ve tahmin modeline ses/alan adı ağırlığı ekleme.
 
 ---
 

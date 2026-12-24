@@ -660,6 +660,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         hafta_verisi = ozet_hafta()
         hafta_toplam_sn = hafta_verisi["toplam_sn"]
         haftalik_hedef_sn = ortam.hedef_sn * 7 if ortam.hedef_sn > 0 else 0
+        oturum = odak_yonetici.durum()
         odak_durum = odak.durum()
         if not odak_durum["proje"] and odak_durum["durum"] == "hazir":
             odak_durum["proje"] = aktif_proje
@@ -703,6 +704,16 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                 "toplam_sn": odak_durum["toplam_sn"],
                 "tamamlanan_tur": odak_durum["tamamlanan_tur"],
                 "proje": odak_durum["proje"],
+                # Odak Oturumu'nun kendi değerleri (panel bunları çizer); oturum yoksa None
+                "oturum": None if oturum["durum"] == "bosta" else {
+                    "durum": oturum["durum"],
+                    "net_odak_sn": oturum["karne"]["net_odak_sn"],
+                    "distraction_sn": oturum["karne"]["distraction_sn"],
+                    "hedef_sn": oturum["karne"]["hedef_sn"],
+                    "hedef_orani": oturum["karne"]["hedef_orani"],
+                    "mola_sn": oturum["mola"]["sure_sn"] if oturum["mola"] else 0,
+                    "suren_sapma": oturum["suren_sapma"],
+                },
             },
             "proje_hedefler": proje_hedefler,
         }

@@ -389,8 +389,9 @@
       background: var(--proje-oto-zemin);
       border-color: var(--yesil);
     }
-    .odak-kutu.duraklatildi .odak-asama {
-      border-color: var(--sari);
+    .odak-kutu.sapma .odak-asama {
+      border-color: var(--kirmizi);
+      color: var(--kirmizi);
     }
     .odak-orta {
       display: flex;
@@ -412,9 +413,7 @@
     .odak-kutu.mola .hedef-dolgu {
       background: var(--yesil);
     }
-    .odak-kutu.duraklatildi .hedef-dolgu {
-      background: var(--sari);
-    }
+    #odak-ray[hidden] { display: none; }
 
     .proje-hedef-bolum[hidden] { display: none; }
     .hedef-satir-rozet {
@@ -471,10 +470,10 @@
         <span class="etiket" id="odak-proje"></span>
       </div>
       <div class="odak-orta">
-        <span class="odak-geri-sayim" id="odak-sure">25:00</span>
-        <span class="etiket" id="odak-tur">0 tur</span>
+        <span class="odak-geri-sayim" id="odak-sure">0 dk</span>
+        <span class="etiket" id="odak-ayrinti"></span>
       </div>
-      <div class="hedef-ray"><div class="hedef-dolgu" id="odak-dolgu"></div></div>
+      <div class="hedef-ray" id="odak-ray"><div class="hedef-dolgu" id="odak-dolgu"></div></div>
     </section>
 
     <section>
@@ -562,35 +561,23 @@
       return dk < 60 ? `${dk} dk` : `${Math.floor(dk / 60)} sa ${dk % 60} dk`;
     }
 
-    function geriSayimBicimi(sn) {
-      const guvenli = Math.max(0, Math.round(sn));
-      const saat = Math.floor(guvenli / 3600);
-      const dk = Math.floor((guvenli % 3600) / 60);
-      const s = guvenli % 60;
-      const iki = (n) => String(n).padStart(2, "0");
-      return saat ? `${iki(saat)}:${iki(dk)}:${iki(s)}` : `${iki(dk)}:${iki(s)}`;
-    }
-
-    let sonOdak = null;
-
-    function odakCiz(odak) {
+    // Süren odak oturumu: net odak, distraction ve hedef çubuğu (o: /api/dashboard -> odak.oturum)
+    function odakCiz(o, proje) {
       const kutu = $("odak-kutu");
-      if (!odak || (odak.durum !== "calisiyor" && odak.durum !== "duraklatildi")) {
-        kutu.hidden = true;
-        return;
-      }
-      kutu.hidden = false;
-      kutu.className = `odak-kutu${odak.asama === "mola" ? " mola" : ""}${odak.durum === "duraklatildi" ? " duraklatildi" : ""}`;
-      $("odak-asama").textContent = odak.durum === "duraklatildi"
-        ? (odak.asama === "mola" ? "MOLA · DURAKLATILDI" : "ODAK · DURAKLATILDI")
-        : (odak.asama === "mola" ? "MOLA" : "ODAK");
-      $("odak-proje").textContent = odak.proje || "Genel odak";
-      $("odak-sure").textContent = geriSayimBicimi(odak.kalan_sn);
-      $("odak-tur").textContent = `${odak.tamamlanan_tur || 0} tur`;
-      const oran = odak.toplam_sn > 0
-        ? Math.min(1, Math.max(0, (odak.toplam_sn - odak.kalan_sn) / odak.toplam_sn))
-        : 0;
-      $("odak-dolgu").style.width = `${Math.round(oran * 100)}%`;
+      kutu.hidden = !o;
+      if (!o) return;
+      const molada = o.durum === "mola";
+      kutu.className = `odak-kutu${molada ? " mola" : o.suren_sapma ? " sapma" : ""}`;
+      $("odak-asama").textContent = molada ? "MOLA" : o.suren_sapma ? "DAĞILDI" : "ODAK";
+      $("odak-proje").textContent = proje || "Genel odak";
+      $("odak-sure").textContent = sureBicimi(o.net_odak_sn);
+      const ayrinti = [];
+      if (molada) ayrinti.push(`mola ${sureBicimi(o.mola_sn)}`);
+      else if (o.suren_sapma) ayrinti.push(`${sureBicimi(o.suren_sapma.sure_sn)} ${o.suren_sapma.ad}`);
+      ayrinti.push(`distraction ${sureBicimi(o.distraction_sn)}`);
+      $("odak-ayrinti").textContent = ayrinti.join(" · ");
+      $("odak-ray").hidden = !o.hedef_sn;
+      $("odak-dolgu").style.width = `${Math.round(Math.min(1, o.hedef_orani || 0) * 100)}%`;
     }
 
     function ciz(v) {
@@ -636,8 +623,7 @@
         $("hafta-hedef-kutu").hidden = true;
       }
 
-      sonOdak = v.odak ? { ...v.odak } : null;
-      odakCiz(sonOdak);
+      odakCiz(v.odak && v.odak.oturum, v.odak && v.odak.proje);
 
       const enUzun = Math.max(3600, v.hedef_sn || 0, ...v.hafta.map((g) => g.ders_sn));
       $("hafta").replaceChildren(...v.hafta.map((g) => {
@@ -725,12 +711,6 @@
 
     yenile();
     setInterval(yenile, 5000);
-    setInterval(() => {
-      if (sonOdak && sonOdak.durum === "calisiyor" && sonOdak.kalan_sn > 0) {
-        sonOdak.kalan_sn -= 1;
-        odakCiz(sonOdak);
-      }
-    }, 1000);
   </script>
 </body>
 </html>
