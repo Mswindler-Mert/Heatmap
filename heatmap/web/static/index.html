@@ -238,46 +238,76 @@
           </div>
         </section>
 
-        <!-- Odak Zamanlayıcısı (Pomodoro / Derin Çalışma) -->
-        <section class="kart odak-zamanlayici-kart" id="odak-zamanlayici-kart">
+        <!-- Odak Oturumu: kurulum -> canlı görünüm -> karne (tek kartta) -->
+        <section class="kart odak-oturumu-kart" id="odak-oturumu-kart">
           <div class="kart-baslik">
             <div class="odak-baslik-sol">
-              <h3>Odak Zamanlayıcısı</h3>
-              <span id="odak-asama-rozet" class="rozet ders">ODAK</span>
+              <h3>Odak Oturumu</h3>
+              <span id="odak-durum-rozet" class="rozet ders" hidden></span>
               <span id="odak-proje-rozet" class="proje-rozet kucuk" hidden></span>
-              <span id="odak-tur" class="soluk">0 tur</span>
-            </div>
-            <div class="odak-mod-grup" id="odak-mod-secici" role="group" aria-label="Zamanlayıcı kipi">
-              <button class="dugme kucuk aktif" data-mod="25_5" type="button">25/5</button>
-              <button class="dugme kucuk" data-mod="50_10" type="button">50/10</button>
-              <button class="dugme kucuk" data-mod="ozel" type="button">Özel</button>
             </div>
           </div>
 
-          <div class="odak-govde">
-            <div class="odak-sayac-kutu">
-              <div id="odak-sure" class="odak-sure">25:00</div>
-              <div class="odak-ray">
-                <div id="odak-cubuk-dolgu" class="odak-cubuk-dolgu"></div>
+          <!-- 1) Bitince çıkan karne (uygulama.js doldurur) -->
+          <div id="odak-karne" class="odak-karne" hidden></div>
+
+          <!-- 2) Oturum açık değilken: kurulum -->
+          <div id="odak-kurulum" class="odak-kurulum">
+            <div class="odak-alanlar">
+              <span class="odak-alan-etiket">Tür</span>
+              <div class="odak-secenek-grup" id="odak-tur-secici" role="group" aria-label="Oturum türü">
+                <button class="dugme kucuk aktif" data-deger="hedefli" type="button" aria-pressed="true">Hedefli</button>
+                <button class="dugme kucuk" data-deger="acik" type="button" aria-pressed="false">Açık uçlu</button>
               </div>
             </div>
-
-            <div class="odak-kontroller">
-              <div class="odak-alanlar">
-                <label class="odak-alan-etiket" for="odak-proje-secim">Ders / proje</label>
-                <select id="odak-proje-secim" aria-label="Odak zamanlayıcısı ders veya proje">
-                  <option value="">Otomatik / Genel</option>
-                </select>
+            <div class="odak-alanlar" id="odak-hedef-alan">
+              <span class="odak-alan-etiket">Net odak hedefi</span>
+              <div class="odak-secenek-grup" id="odak-hedef-secici" role="group" aria-label="Net odak hedefi">
+                <button class="dugme kucuk" data-deger="25" type="button" aria-pressed="false">25 dk</button>
+                <button class="dugme kucuk aktif" data-deger="50" type="button" aria-pressed="true">50 dk</button>
+                <button class="dugme kucuk" data-deger="120" type="button" aria-pressed="false">2 sa</button>
+                <button class="dugme kucuk" data-deger="240" type="button" aria-pressed="false">4 sa</button>
+                <button class="dugme kucuk" data-deger="ozel" type="button" aria-pressed="false">Özel</button>
               </div>
-              <div id="odak-ozel-alan" class="odak-ozel-alan" hidden>
-                <label>Odak (dk) <input id="odak-ozel-dk" type="number" min="1" max="240" step="1" value="35"></label>
-                <label>Mola (dk) <input id="odak-mola-dk" type="number" min="0" max="120" step="1" value="5"></label>
-                <button id="odak-ozel-uygula" class="dugme kucuk" type="button">Uygula</button>
+              <label id="odak-ozel-alan" class="odak-ozel-alan" hidden>
+                <input id="odak-ozel-dk" type="number" min="1" max="960" step="5" value="90" aria-label="Özel hedef (dakika)"> dk
+              </label>
+            </div>
+            <div class="odak-alanlar">
+              <span class="odak-alan-etiket">Mola ritmi</span>
+              <div class="odak-secenek-grup" id="odak-ritim-secici" role="group" aria-label="Mola ritmi">
+                <button class="dugme kucuk aktif" data-deger="" type="button" aria-pressed="true">Yok</button>
+                <button class="dugme kucuk" data-deger="25_5" type="button" aria-pressed="false">25/5</button>
+                <button class="dugme kucuk" data-deger="50_10" type="button" aria-pressed="false">50/10</button>
+              </div>
+            </div>
+            <div class="odak-alanlar">
+              <label class="odak-alan-etiket" for="odak-proje-secim">Ders / proje</label>
+              <select id="odak-proje-secim">
+                <option value="">Otomatik / Genel</option>
+              </select>
+              <button id="odak-baslat-dugme" class="dugme vurgu" type="button">Oturumu başlat</button>
+            </div>
+          </div>
+
+          <!-- 3) Oturum sürerken: canlı görünüm -->
+          <div id="odak-canli" class="odak-govde" hidden>
+            <div class="odak-sayac-kutu">
+              <div class="odak-alan-etiket">Net odak</div>
+              <div id="odak-net" class="odak-sure">00:00</div>
+              <div id="odak-ray" class="odak-ray"><div id="odak-cubuk-dolgu" class="odak-cubuk-dolgu"></div></div>
+              <div id="odak-hedef-yazi" class="soluk"></div>
+            </div>
+            <div class="odak-kontroller">
+              <div class="odak-analitik-izgara odak-canli-izgara">
+                <div class="odak-metrik"><span class="soluk">Distraction</span><strong id="odak-distraction">0 dk</strong></div>
+                <div class="odak-metrik"><span class="soluk">Mola</span><strong id="odak-mola">0 dk</strong></div>
+                <div class="odak-metrik"><span class="soluk">Bilgisayar başında değil</span><strong id="odak-afk">0 dk</strong></div>
+                <div class="odak-metrik"><span class="soluk">Kararsız</span><strong id="odak-kararsiz">0 dk</strong></div>
               </div>
               <div class="araclar">
-                <button id="odak-baslat-dugme" class="dugme vurgu" type="button">Başlat</button>
-                <button id="odak-atla-dugme" class="dugme kucuk" type="button">Aşamayı atla</button>
-                <button id="odak-sifirla-dugme" class="dugme kucuk" type="button">Sıfırla</button>
+                <button id="odak-mola-dugme" class="dugme" type="button">Mola ver</button>
+                <button id="odak-bitir-dugme" class="dugme vurgu" type="button">Bitir ve karneyi gör</button>
               </div>
             </div>
           </div>
@@ -598,6 +628,16 @@
               <span id="cizelge-secili" class="soluk">Bir parçanın üzerine gel ya da dokun.</span>
             </div>
           </div>
+        </section>
+
+        <section class="kart" id="odak-gecmis-kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Odak Oturumları</h3>
+              <span class="soluk">Son 30 günün karneleri. Bir oturuma tıklayınca karnesi açılır; silmek takip kayıtlarına dokunmaz.</span>
+            </div>
+          </div>
+          <div id="odak-gecmis-liste" class="odak-gecmis-liste"></div>
         </section>
 
         <section class="kart manuel-ekle-kart" id="manuel-calisma-kart">

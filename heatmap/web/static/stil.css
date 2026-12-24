@@ -1315,13 +1315,13 @@ kbd {
   white-space: nowrap;
 }
 .mini-odak.mola { color: var(--yesil); }
-.mini-odak.duraklatildi { color: var(--sari); }
+.mini-odak.sapma { color: var(--kirmizi); }
 .mini-odak[hidden] { display: none; }
 
-/* ================= Odak Zamanlayıcısı (Pomodoro / Derin Çalışma) ================= */
+/* ================= Odak Oturumu ve Karne ================= */
 .odak-baslik-sol { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.odak-mod-grup { display: flex; gap: 6px; flex-wrap: wrap; }
-.odak-mod-grup .dugme.aktif {
+.odak-secenek-grup { display: flex; gap: 6px; flex-wrap: wrap; }
+.odak-secenek-grup .dugme.aktif {
   background: var(--yazi);
   color: var(--kart);
 }
@@ -1351,8 +1351,7 @@ kbd {
   background: var(--turuncu);
   transition: width .35s ease, background .25s ease;
 }
-.odak-zamanlayici-kart.mola .odak-cubuk-dolgu { background: var(--yesil); }
-.odak-zamanlayici-kart.duraklatildi .odak-cubuk-dolgu { background: var(--sari); }
+.odak-oturumu-kart.mola .odak-cubuk-dolgu { background: var(--yesil); }
 .odak-kontroller {
   display: flex;
   flex-direction: column;
@@ -1366,22 +1365,50 @@ kbd {
   flex-wrap: wrap;
 }
 .odak-alan-etiket { font: 700 11px var(--mono); letter-spacing: .08em; color: var(--soluk); text-transform: uppercase; }
-.odak-ozel-alan {
+.odak-ozel-alan { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--soluk); }
+.odak-ozel-alan[hidden], .odak-alanlar[hidden], .odak-govde[hidden], .odak-kurulum[hidden], .odak-karne[hidden], .odak-ray[hidden] { display: none; }
+.odak-ozel-alan input[type="number"] { width: 84px; padding: 5px 8px; }
+.odak-baslik-sol .rozet[hidden], .odak-baslik-sol .proje-rozet[hidden] { display: none; }
+.odak-kurulum { display: flex; flex-direction: column; gap: 12px; }
+.odak-kurulum .odak-alan-etiket { min-width: 128px; }
+.odak-canli-izgara { margin-top: 0; }
+.odak-ray + .soluk { margin-top: 6px; }
+.odak-metrik.sapma { border-color: var(--kirmizi); }
+.odak-metrik.sapma strong { color: var(--kirmizi); }
+
+.odak-karne { display: flex; flex-direction: column; gap: 12px; }
+#odak-karne { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1.5px solid var(--cizgi-ince); }
+.karne-ust { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.karne-serit {
   display: flex;
-  gap: 10px;
-  align-items: flex-end;
-  flex-wrap: wrap;
+  height: 18px;
+  border: 1.5px solid var(--cizgi);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--kart-ic);
 }
-.odak-ozel-alan[hidden] { display: none; }
-.odak-ozel-alan label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--soluk);
-}
-.odak-ozel-alan input[type="number"] { width: 92px; padding: 5px 8px; }
+.karne-serit > i { display: block; min-width: 2px; }
+.karne-lejant { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.karne-lejant > span { display: inline-flex; align-items: center; gap: 6px; }
+.karne-lejant i { width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--cizgi); }
+.k-net_odak { background: var(--yesil); }
+.k-distraction { background: var(--kirmizi); }
+.k-mola { background: var(--mavi); }
+.k-kararsiz { background: var(--sari); }
+.k-afk { background: var(--soluk); }
+.k-hazirlik { background: var(--mor); }
+.k-kayit_yok { background: var(--kart-ic); }
+.karne-tetikleyici { display: grid; grid-template-columns: minmax(90px, 170px) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.karne-tetikleyici + .karne-tetikleyici { margin-top: 6px; }
+.karne-tetikleyici .ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.karne-tetikleyici .ray { height: 8px; border-radius: 999px; background: var(--kart-ic); border: 1px solid var(--cizgi-ince); overflow: hidden; }
+.karne-tetikleyici .ray i { display: block; height: 100%; background: var(--kirmizi); }
+
+.odak-gecmis-liste { display: flex; flex-direction: column; gap: 8px; }
+.odak-gecmis-satir { border: 1.5px solid var(--cizgi-ince); border-radius: 10px; background: var(--kart-ic); padding: 9px 13px; }
+.odak-gecmis-satir > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 13.5px; }
+.odak-gecmis-satir > summary strong { font-family: var(--mono); }
+.odak-gecmis-satir > .odak-karne { margin-top: 12px; }
 .odak-olay {
   margin-top: 12px;
   padding: 9px 12px;

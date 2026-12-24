@@ -200,6 +200,8 @@ def _oturum_puani(satirlar, molalar, bas, bit, net_sn, distraction_sn, mola_sn, 
         mesaj = f"En uzun {analiz['en_uzun_blok_dk']} dk kesintisiz blokla temiz bir oturum."
     elif analiz["saatlik_gecis"] > 8:
         mesaj = f"Saatte {analiz['saatlik_gecis']:.0f} kez uygulama değiştirdin; tek işte kalmak puanı yükseltir."
+    elif analiz["en_uzun_blok_sn"] >= BLOK_HEDEF_SN:
+        mesaj = f"En uzun bloğun {analiz['en_uzun_blok_dk']} dk; oturumun kalanı daha parçalı geçti."
     else:
         mesaj = f"En uzun bloğun {analiz['en_uzun_blok_dk']} dk; molaları biraz seyrelterek blokları uzatabilirsin."
     return {"puan": puan, "seviye": etiket, "seviye_kodu": kod, "geri_bildirim": mesaj}
