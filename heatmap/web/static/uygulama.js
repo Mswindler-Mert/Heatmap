@@ -202,6 +202,7 @@ function sayfaAc(ad) {
     kartiOlustur();
   } else if (ad === "oturumlar") {
     oturumlariYenile(true).catch(() => {});
+    odakGecmisiniYenile().catch(() => {});
   } else if (ad === "sosyal") {
     if (typeof sosyaliYenile === "function") sosyaliYenile().catch(() => {});
   } else if (ad === "geribildirim") {
@@ -928,7 +929,7 @@ function geriSayimMetni(kalanGun) {
 function projeHedefleriniCiz(etiketler, hedefler) {
   kayitliProjeHedefleri = hedefler || [];
 
-  // Odak zamanlayıcısı ve hedef formu seçim kutularını güncelle
+  // Odak oturumu ve hedef formu seçim kutularını güncelle
   const secim = $("proje-hedef-sec");
   const oncekiHedefSecim = secim.value;
   secim.replaceChildren();
@@ -1117,105 +1118,290 @@ async function projeHedefTemizle() {
   }
 }
 
-// ---------- Odak Zamanlayıcısı (Pomodoro / Derin Çalışma) ----------
+// ---------- Odak Oturumu ve Karne ----------
 
-let sonOdakDurumu = null;
-let odakOzelGorunur = false;
+// Karnedeki süre kalemleri; her saniye tam birine yazılır, toplamları geçen süreye eşittir.
+const KARNE_KALEMLERI = [
+  ["net_odak", "Net odak"],
+  ["distraction", "Distraction"],
+  ["kararsiz", "Kararsız"],
+  ["mola", "Mola"],
+  ["afk", "Bilgisayar başında değil"],
+  ["hazirlik", "Başlangıç payı"],
+  ["kayit_yok", "Kayıt yok"],
+];
+const ODAK_BITIS_NEDENI = {
+  kesinti: "Bilgisayar 90 dakikadan uzun kapalı ya da uykuda kaldığı için kendiliğinden bitti.",
+  afk: "90 dakika bilgisayar başında olmadığın için kendiliğinden bitti.",
+  uzun_mola: "Mola 90 dakikayı geçtiği için molanın başında bitti.",
+};
 
-function odakVerisiniCiz(o) {
-  sonOdakDurumu = o;
-  const kart = $("odak-zamanlayici-kart");
-  kart.classList.toggle("mola", o.asama === "mola");
-  kart.classList.toggle("duraklatildi", o.durum === "duraklatildi");
+let sonOdakDurumu = null;        // Son /api/odak-oturumu yanıtı
+let odakBitenKayit = null;       // Kartta gösterilen karne (kapatılınca null)
+let odakGecmisi = [];
+let odakGecmisiTumu = false;     // false: yalnızca son ODAK_GECMIS_ILK oturum
+const ODAK_GECMIS_ILK = 5;
+const acikKarneler = new Set();  // Geçmiş listesinde açılmış karneler (yenilemede kapanmasın)
 
-  $("odak-sure").textContent = dakikaBicimi(o.kalan_sn);
-  const oran = o.toplam_sn > 0 ? Math.min(1, Math.max(0, (o.toplam_sn - o.kalan_sn) / o.toplam_sn)) : 0;
-  $("odak-cubuk-dolgu").style.width = `${Math.round(oran * 100)}%`;
+function odakUyarisi(metin) {
+  $("odak-olay").textContent = metin || "";
+  $("odak-olay").hidden = !metin;
+}
 
-  const asamaRozet = $("odak-asama-rozet");
-  if (o.durum === "duraklatildi") {
-    asamaRozet.className = "rozet belirsiz";
-    asamaRozet.textContent = o.asama === "mola" ? "MOLA · DURAKLATILDI" : "ODAK · DURAKLATILDI";
-  } else if (o.asama === "mola") {
-    asamaRozet.className = "rozet bilgi";
-    asamaRozet.textContent = "MOLA";
+function odakSecimi(grupId) {
+  return document.querySelector(`#${grupId} .dugme.aktif`).dataset.deger;
+}
+
+function odakDurumunuCiz(d) {
+  const onceki = sonOdakDurumu;
+  sonOdakDurumu = d;
+  const suruyor = d.durum !== "bosta";
+  const molada = d.durum === "mola";
+  $("odak-oturumu-kart").classList.toggle("mola", molada);
+  $("odak-kurulum").hidden = suruyor;
+  $("odak-canli").hidden = !suruyor;
+  $("odak-durum-rozet").hidden = !suruyor;
+  $("odak-proje-rozet").hidden = !(suruyor && d.proje);
+  odakKenarCubugunuCiz(d);
+
+  if (!suruyor) {
+    // Oturum başka yerden (mini sayaç, 90 dk kuralı) bittiyse karnesini geçmişten bul
+    if (onceki && onceki.durum !== "bosta" && !(odakBitenKayit && odakBitenKayit.id === onceki.id)) {
+      odakGecmisiniYenile(onceki.id).catch(() => {});
+    }
+    return;
+  }
+
+  odakBitenKayit = null;
+  $("odak-karne").hidden = true;
+  const k = d.karne;
+  const rozetEl = $("odak-durum-rozet");
+  rozetEl.className = `rozet ${molada ? "bilgi" : d.suren_sapma ? "ders_degil" : "ders"}`;
+  rozetEl.textContent = molada ? "MOLA" : d.suren_sapma ? "DAĞILDI" : "ODAK";
+  $("odak-proje-rozet").textContent = d.proje;
+
+  $("odak-net").textContent = dakikaBicimi(k.net_odak_sn);
+  $("odak-ray").hidden = !k.hedef_sn;
+  $("odak-cubuk-dolgu").style.width = `${Math.round(Math.min(1, k.hedef_orani || 0) * 100)}%`;
+  const satirlar = [];
+  if (k.hedef_sn) {
+    const kalan = k.hedef_sn - k.net_odak_sn;
+    satirlar.push(kalan > 0 ? `Hedef ${sureBicimi(k.hedef_sn)} · kalan ${sureBicimi(kalan)}`
+      : `Hedef ${sureBicimi(k.hedef_sn)} tamam!`);
   } else {
-    asamaRozet.className = "rozet ders";
-    asamaRozet.textContent = "ODAK";
+    satirlar.push("Açık uçlu");
   }
+  if (d.ritim && !molada) satirlar.push(`molaya ${sureBicimi(d.ritim.molaya_kalan_sn)}`);
+  $("odak-hedef-yazi").textContent = satirlar.join(" · ");
 
-  $("odak-tur").textContent = `${o.tamamlanan_tur} tur`;
+  $("odak-distraction").textContent = sureBicimi(k.distraction_sn);
+  $("odak-distraction").parentElement.classList.toggle("sapma", Boolean(d.suren_sapma));
+  $("odak-mola").textContent = sureBicimi(k.mola_sn);
+  $("odak-afk").textContent = sureBicimi(k.afk_sn);
+  $("odak-kararsiz").textContent = sureBicimi(k.kararsiz_sn);
+  $("odak-mola-dugme").textContent = molada ? "Devam et" : "Mola ver";
 
-  const projeRozet = $("odak-proje-rozet");
-  if (o.proje) {
-    projeRozet.hidden = false;
-    projeRozet.textContent = `Bağlı: ${o.proje}`;
+  if (d.suren_sapma) {
+    odakUyarisi(`${sureBicimi(d.suren_sapma.sure_sn)} süredir ${d.suren_sapma.ad} açık.`);
+  } else if (molada && d.mola.neden === "takip_duraklatildi") {
+    odakUyarisi("Takip duraklatıldığı için oturum molada; takibi açınca kendiliğinden sürer.");
+  } else if (molada && d.mola.kalan_sn === 0) {
+    odakUyarisi("Mola bitti. Hazır olduğunda devam et.");
+  } else if (molada && d.mola.kalan_sn) {
+    odakUyarisi(`Mola: ${dakikaBicimi(d.mola.kalan_sn)} kaldı.`);
   } else {
-    projeRozet.hidden = true;
-    projeRozet.textContent = "";
+    odakUyarisi("");
+  }
+}
+
+// Kenar çubuğu canlı odak göstergesi
+function odakKenarCubugunuCiz(d) {
+  const mini = $("mini-odak");
+  mini.hidden = d.durum === "bosta";
+  if (mini.hidden) return;
+  const molada = d.durum === "mola";
+  mini.className = `mini-odak${molada ? " mola" : d.suren_sapma ? " sapma" : ""}`;
+  if (molada) mini.textContent = `Mola ${dakikaBicimi(d.mola.sure_sn)}`;
+  else if (d.suren_sapma) mini.textContent = `Dağıldı ${sureBicimi(d.suren_sapma.sure_sn)} · ${d.suren_sapma.ad}`;
+  else mini.textContent = `Odak ${dakikaBicimi(d.karne.net_odak_sn)}${d.proje ? ` · ${d.proje}` : ""}`;
+}
+
+// Bir oturumun karnesini üretir; hem kartta hem geçmiş listesinde kullanılır.
+function karneOgeleri(kayit) {
+  const k = kayit.karne;
+  const ogeler = [];
+
+  const ust = el("div", "karne-ust");
+  const baslik = el("div");
+  baslik.append(el("strong", "", `${sureBicimi(k.net_odak_sn)} net odak`));
+  const altYazi = [`toplam ${sureBicimi(k.gecen_sn)}`];
+  if (k.hedef_sn) altYazi.push(`hedef ${sureBicimi(k.hedef_sn)} (%${Math.round(k.hedef_orani * 100)})`);
+  if (kayit.proje) altYazi.push(kayit.proje);
+  baslik.append(el("div", "soluk", altYazi.join(" · ")));
+  ust.append(baslik);
+  const puan = el("span", "odak-puan-rozet");
+  puan.append(el("span", "odak-puan-sayi", k.puan === null ? "—" : String(k.puan)));
+  puan.append(el("span", "soluk", k.puan === null ? "puan yok" : `/ 100 ${k.seviye}`));
+  ust.append(puan);
+  ogeler.push(ust);
+
+  const serit = el("div", "karne-serit");
+  const lejant = el("div", "karne-lejant");
+  for (const [ad, etiket] of KARNE_KALEMLERI) {
+    const sn = k[`${ad}_sn`];
+    if (!sn) continue;
+    const dilim = el("i", `k-${ad}`);
+    dilim.style.width = `${(sn / k.gecen_sn) * 100}%`;
+    dilim.title = `${etiket}: ${sureBicimi(sn)}`;
+    serit.append(dilim);
+    const satir = el("span");
+    satir.append(el("i", `k-${ad}`), document.createTextNode(`${etiket} ${sureBicimi(sn)}`));
+    lejant.append(satir);
+  }
+  ogeler.push(serit, lejant);
+
+  if (k.tetikleyiciler.length) {
+    const kutu = el("div");
+    kutu.append(el("div", "soluk", `Dikkatini dağıtanlar · ${k.sapma_sayisi} kez, en uzunu ${sureBicimi(k.en_uzun_sapma_sn)}`));
+    for (const t of k.tetikleyiciler) {
+      const satir = el("div", "karne-tetikleyici");
+      const ray = el("div", "ray");
+      const dolgu = el("i");
+      dolgu.style.width = `${(t.sure_sn / k.tetikleyiciler[0].sure_sn) * 100}%`;
+      ray.append(dolgu);
+      const ad = el("span", "ad", t.ad);
+      ad.title = t.ad;
+      satir.append(ad, ray, el("span", "", sureBicimi(t.sure_sn)));
+      kutu.append(satir);
+    }
+    ogeler.push(kutu);
   }
 
-  const odakSecim = $("odak-proje-secim");
-  if (document.activeElement !== odakSecim && o.proje && kayitliProjeEtiketleri.includes(o.proje)) {
-    odakSecim.value = o.proje;
-  } else if (document.activeElement !== odakSecim && !o.proje) {
-    odakSecim.value = "";
+  ogeler.push(el("div", "", k.geri_bildirim));
+  if (ODAK_BITIS_NEDENI[kayit.bitis_nedeni]) ogeler.push(el("div", "soluk", ODAK_BITIS_NEDENI[kayit.bitis_nedeni]));
+  if (k.kararsiz_sn >= 60) {
+    const kararsiz = el("div", "araclar");
+    kararsiz.append(el("span", "soluk", `${sureBicimi(k.kararsiz_sn)} için çalışma mı değil mi belli değil.`));
+    const dugme = el("button", "dugme kucuk", "Karar ver");
+    dugme.type = "button";
+    dugme.addEventListener("click", () => sayfaAc("bekleyenler"));
+    kararsiz.append(dugme);
+    ogeler.push(kararsiz);
   }
+  return ogeler;
+}
 
-  const aktifMod = odakOzelGorunur ? "ozel" : o.mod;
-  for (const dugme of document.querySelectorAll("#odak-mod-secici .dugme")) {
-    dugme.classList.toggle("aktif", dugme.dataset.mod === aktifMod);
-  }
-  $("odak-ozel-alan").hidden = aktifMod !== "ozel";
-  if (document.activeElement !== $("odak-ozel-dk") && document.activeElement !== $("odak-mola-dk")) {
-    $("odak-ozel-dk").value = String(o.odak_dk);
-    $("odak-mola-dk").value = String(o.mola_dk);
-  }
+function odakKarnesiniGoster(kayit) {
+  odakBitenKayit = kayit;
+  const kapat = el("button", "dugme kucuk", "Karneyi kapat");
+  kapat.type = "button";
+  kapat.addEventListener("click", () => {
+    odakBitenKayit = null;
+    $("odak-karne").hidden = true;
+  });
+  const alt = el("div", "araclar");
+  alt.append(kapat);
+  $("odak-karne").replaceChildren(...karneOgeleri(kayit), alt);
+  $("odak-karne").hidden = false;
+  odakUyarisi("");
+}
 
-  const baslatDugme = $("odak-baslat-dugme");
-  if (o.durum === "calisiyor") {
-    baslatDugme.textContent = "Duraklat";
-  } else if (o.durum === "duraklatildi") {
-    baslatDugme.textContent = "Devam et";
-  } else {
-    baslatDugme.textContent = o.asama === "mola" ? "Molayı başlat" : "Başlat";
-  }
+function odakGecmisSatiri(kayit) {
+  const satir = el("details", "odak-gecmis-satir");
+  satir.open = acikKarneler.has(kayit.id);
+  satir.addEventListener("toggle", () => {
+    if (satir.open) acikKarneler.add(kayit.id);
+    else acikKarneler.delete(kayit.id);
+  });
+  const k = kayit.karne;
+  const ozet = el("summary");
+  const gun = new Date(`${kayit.gun}T12:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "short", weekday: "short" });
+  ozet.append(
+    el("span", "soluk", `${gun} · ${kayit.baslangic.slice(11, 16)}–${kayit.bitis.slice(11, 16)}`),
+    el("strong", "", sureBicimi(k.net_odak_sn)),
+    el("span", "", `distraction ${sureBicimi(k.distraction_sn)}`),
+    el("span", "", k.puan === null ? "puan yok" : `${k.puan} puan`),
+  );
+  if (kayit.proje) ozet.append(el("span", "proje-rozet kucuk", kayit.proje));
 
-  const olayEl = $("odak-olay");
-  if (o.son_olay) {
-    olayEl.textContent = o.son_olay;
-    olayEl.hidden = false;
-  } else {
-    olayEl.hidden = true;
-    olayEl.textContent = "";
-  }
+  const sil = el("button", "dugme kucuk degil", "Karneyi sil");
+  sil.type = "button";
+  sil.addEventListener("click", async () => {
+    if (!sil.dataset.onay) {       // İlk tıklama yalnızca sorar
+      sil.dataset.onay = "1";
+      sil.textContent = "Silinsin mi? Tekrar tıkla";
+      return;
+    }
+    await apiGonder(`/api/odak-oturumlari/${kayit.id}`, "DELETE");
+    if (odakBitenKayit && odakBitenKayit.id === kayit.id) {
+      odakBitenKayit = null;
+      $("odak-karne").hidden = true;
+    }
+    await odakGecmisiniYenile();
+  });
+  const alt = el("div", "araclar");
+  alt.append(sil);
+  const govde = el("div", "odak-karne");
+  govde.append(...karneOgeleri(kayit), alt);
+  satir.append(ozet, govde);
+  return satir;
+}
 
-  // Kenar çubuğu canlı odak göstergesi
-  const miniOdak = $("mini-odak");
-  if (o.durum === "calisiyor" || o.durum === "duraklatildi") {
-    const onEk = o.durum === "duraklatildi" ? "⏸ " : "";
-    const asamaAd = o.asama === "mola" ? "Mola" : "Odak";
-    miniOdak.textContent = o.proje && o.asama === "odak"
-      ? `${onEk}${asamaAd} ${dakikaBicimi(o.kalan_sn)} · ${o.proje}`
-      : `${onEk}${asamaAd} ${dakikaBicimi(o.kalan_sn)}`;
-    miniOdak.className = `mini-odak ${o.asama === "mola" ? "mola" : ""} ${o.durum === "duraklatildi" ? "duraklatildi" : ""}`.trim();
-    miniOdak.hidden = false;
-  } else {
-    miniOdak.hidden = true;
-    miniOdak.textContent = "";
+// Geçmiş karneler. gosterilecekId: verilirse o oturumun karnesi kartta da açılır.
+async function odakGecmisiniYenile(gosterilecekId) {
+  const { oturumlar } = await api("/api/odak-oturumlari");
+  if (gosterilecekId !== undefined) {
+    const kayit = oturumlar.find((o) => o.id === gosterilecekId);
+    if (kayit) odakKarnesiniGoster(kayit);
+  } else if (odakBitenKayit) {     // "Karar ver"den sonra karttaki karne de güncellensin
+    const guncel = oturumlar.find((o) => o.id === odakBitenKayit.id);
+    if (guncel && JSON.stringify(guncel) !== JSON.stringify(odakBitenKayit)) odakKarnesiniGoster(guncel);
   }
+  const liste = $("odak-gecmis-liste");
+  if (liste.childElementCount && JSON.stringify(oturumlar) === JSON.stringify(odakGecmisi)) return;
+  odakGecmisi = oturumlar;
+  if (!oturumlar.length) {
+    liste.replaceChildren(el("div", "bos", "Henüz bitmiş odak oturumu yok. Özet sayfasından bir oturum başlatabilirsin."));
+    return;
+  }
+  odakGecmisiniCiz();
+}
+
+function odakGecmisiniCiz() {
+  const gorunen = odakGecmisiTumu ? odakGecmisi : odakGecmisi.slice(0, ODAK_GECMIS_ILK);
+  $("odak-gecmis-liste").replaceChildren(...gorunen.map(odakGecmisSatiri));
+  if (odakGecmisi.length <= ODAK_GECMIS_ILK) return;
+  const dugme = el("button", "dugme kucuk", odakGecmisiTumu ? "Daha az göster" : `Tümünü göster (${odakGecmisi.length})`);
+  dugme.type = "button";
+  dugme.addEventListener("click", () => {
+    odakGecmisiTumu = !odakGecmisiTumu;
+    odakGecmisiniCiz();
+  });
+  const alt = el("div", "araclar");
+  alt.append(dugme);
+  $("odak-gecmis-liste").append(alt);
 }
 
 async function odakYenile() {
   try {
-    const o = await api("/api/odak");
-    odakVerisiniCiz(o);
+    odakDurumunuCiz(await api("/api/odak-oturumu"));
   } catch { /* bağlantı uyarısı durumuYenile tarafından gösterilir */ }
 }
 
 async function odakIslem(govde) {
-  const o = await apiGonder("/api/odak", "POST", govde);
-  odakVerisiniCiz(o);
+  const yanit = await fetch("/api/odak-oturumu", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+    body: JSON.stringify(govde),
+  });
+  const veri = await yanit.json().catch(() => ({}));
+  if (!yanit.ok) {   // 409: "Takip duraklatılmış..." gibi, kullanıcıya gösterilecek açıklama
+    odakUyarisi(typeof veri.detail === "string" ? veri.detail : "İşlem yapılamadı.");
+    return;
+  }
+  if (veri.biten) odakKarnesiniGoster(veri.biten);
+  odakDurumunuCiz(veri);
+  if (veri.biten) await odakGecmisiniYenile();
   if (govde.proje !== undefined) {
     await Promise.all([durumuYenile(), projeDurumuYenile()]);
   }
@@ -1951,6 +2137,7 @@ async function hepsiniYenile(zorla) {
     await Promise.all([
       durumuYenile(),
       odakYenile(),
+      aktifSayfa === "oturumlar" || odakBitenKayit ? odakGecmisiniYenile() : null,
       odakAnalitikVeEsnekZincirYenile(),
       projeDurumuYenile(),
       haftayiYenile(),
@@ -2123,48 +2310,30 @@ $("proje-hedef-sec").addEventListener("change", (olay) => {
 $("proje-hedef-form").addEventListener("submit", projeHedefKaydet);
 $("proje-hedef-temizle").addEventListener("click", projeHedefTemizle);
 
-for (const dugme of document.querySelectorAll("#odak-mod-secici .dugme")) {
-  dugme.addEventListener("click", async () => {
-    const mod = dugme.dataset.mod;
-    odakOzelGorunur = mod === "ozel";
-    if (mod === "ozel") {
-      for (const d of document.querySelectorAll("#odak-mod-secici .dugme")) {
-        d.classList.toggle("aktif", d.dataset.mod === "ozel");
-      }
-      $("odak-ozel-alan").hidden = false;
-      return;
+for (const dugme of document.querySelectorAll(".odak-secenek-grup .dugme")) {
+  dugme.addEventListener("click", () => {
+    for (const d of dugme.parentElement.children) {
+      d.classList.toggle("aktif", d === dugme);
+      d.setAttribute("aria-pressed", String(d === dugme));
     }
-    await odakIslem({ islem: "ayarla", mod });
+    $("odak-hedef-alan").hidden = odakSecimi("odak-tur-secici") !== "hedefli";
+    $("odak-ozel-alan").hidden = odakSecimi("odak-hedef-secici") !== "ozel";
   });
 }
-$("odak-ozel-uygula").addEventListener("click", async () => {
-  const odakDk = Math.max(1, Math.min(240, Number($("odak-ozel-dk").value) || 25));
-  const molaDk = Math.max(0, Math.min(120, Number($("odak-mola-dk").value) || 0));
-  odakOzelGorunur = true;
-  await odakIslem({ islem: "ayarla", mod: "ozel", odak_dk: odakDk, mola_dk: molaDk });
-});
-$("odak-proje-secim").addEventListener("change", async (olay) => {
-  await odakIslem({ islem: "ayarla", proje: olay.target.value });
-});
-$("odak-baslat-dugme").addEventListener("click", async () => {
-  const durum = sonOdakDurumu ? sonOdakDurumu.durum : "hazir";
-  if (durum === "calisiyor") {
-    await odakIslem({ islem: "duraklat" });
-  } else if (durum === "duraklatildi") {
-    await odakIslem({ islem: "devam" });
-  } else {
-    const secilenProje = $("odak-proje-secim").value;
-    if (odakOzelGorunur) {
-      const odakDk = Math.max(1, Math.min(240, Number($("odak-ozel-dk").value) || 25));
-      const molaDk = Math.max(0, Math.min(120, Number($("odak-mola-dk").value) || 0));
-      await odakIslem({ islem: "baslat", mod: "ozel", odak_dk: odakDk, mola_dk: molaDk, proje: secilenProje });
-    } else {
-      await odakIslem({ islem: "baslat", proje: secilenProje });
-    }
+$("odak-baslat-dugme").addEventListener("click", () => {
+  const govde = { islem: "baslat", tur: odakSecimi("odak-tur-secici"), proje: $("odak-proje-secim").value };
+  if (govde.tur === "hedefli") {
+    const secim = odakSecimi("odak-hedef-secici");
+    govde.hedef_dk = secim === "ozel"
+      ? Math.max(1, Math.min(960, Math.round(Number($("odak-ozel-dk").value)) || 90)) : Number(secim);
   }
+  govde.ritim = odakSecimi("odak-ritim-secici") || null;
+  odakIslem(govde);
 });
-$("odak-sifirla-dugme").addEventListener("click", () => odakIslem({ islem: "sifirla" }));
-$("odak-atla-dugme").addEventListener("click", () => odakIslem({ islem: "atla" }));
+$("odak-mola-dugme").addEventListener("click", () => {
+  odakIslem({ islem: sonOdakDurumu && sonOdakDurumu.durum === "mola" ? "devam" : "mola" });
+});
+$("odak-bitir-dugme").addEventListener("click", () => odakIslem({ islem: "bitir" }));
 
 $("saatler-aralik").addEventListener("change", verimliSaatleriYenile);
 $("zincir-otomatik").addEventListener("change", async (olay) => {
@@ -3965,7 +4134,7 @@ setInterval(() => {
 setInterval(() => {
   durumuYenile();
   odakYenile();
-}, 1000);                                        // Sayaç ve odak zamanlayıcısı her saniye
+}, 1000);                                        // Sayaç ve odak oturumu her saniye
 setInterval(() => hepsiniYenile(false), 15000);  // Listeler 15 saniyede bir
 
 // ---------- Odak Puanı Analitiği, Esnek Zincir & Görsel Kural Editörü ----------

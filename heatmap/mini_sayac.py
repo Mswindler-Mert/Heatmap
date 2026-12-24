@@ -56,8 +56,11 @@ def _proje_kisalt(ad: str, en_uzun: int = 18) -> str:
 
 
 def mini_gorunum_verisi(durum: dict, hedef_sn: int, odak_sn: int | None = None,
-                        odak_durum: dict | None = None) -> dict:
-    """Takipçi durumundan mini pencerede gösterilecek metin ve renkleri üretir (saf fonksiyon)."""
+                        odak_oturumu: dict | None = None) -> dict:
+    """Takipçi durumundan mini pencerede gösterilecek metin ve renkleri üretir (saf fonksiyon).
+
+    odak_oturumu: `OdakOturumuYoneticisi.durum()` çıktısı (oturum yoksa {"durum": "bosta"}).
+    """
     sn = int(durum.get("bugun_ders_sn", 0))
     if durum.get("duraklatildi"):
         nokta, durum_yazi = RENK_SOLUK, "Duraklatıldı"
@@ -87,17 +90,21 @@ def mini_gorunum_verisi(durum: dict, hedef_sn: int, odak_sn: int | None = None,
         hedef_yazi = ""
 
     proje = durum.get("proje") or durum.get("aktif_manuel_proje") or ""
-    odak_durum_kodu = (odak_durum or {}).get("durum", "hazir")
-    odak_asama = (odak_durum or {}).get("asama", "odak")
-    if odak_durum and odak_durum_kodu in ("calisiyor", "duraklatildi"):
-        asama_yazi = "Mola" if odak_asama == "mola" else "Odak"
-        kalan_yazi = dakika_bicimi(int(odak_durum.get("kalan_sn", 0)))
-        on_ek = "⏸ " if odak_durum_kodu == "duraklatildi" else ""
-        bagli_proje = odak_durum.get("proje") or proje
-        if bagli_proje and odak_asama == "odak":
-            alt_sol = f"{on_ek}{asama_yazi} {kalan_yazi} · {_proje_kisalt(bagli_proje, 11)}"
-        else:
-            alt_sol = f"{on_ek}{asama_yazi} {kalan_yazi}"
+    odak_kodu = (odak_oturumu or {}).get("durum", "bosta")
+    odak_renk = RENK_SOLUK
+    if odak_kodu == "mola":
+        mola = odak_oturumu["mola"]
+        # Ritim molasında kalan süre, diğerlerinde geçen süre
+        alt_sol = f"Mola {dakika_bicimi(mola['sure_sn'] if mola['kalan_sn'] is None else mola['kalan_sn'])}"
+        odak_renk = RENK_YESIL
+    elif odak_kodu == "aktif":
+        karne = odak_oturumu["karne"]
+        alt_sol = f"Odak {karne['net_odak_sn'] // 3600}:{karne['net_odak_sn'] % 3600 // 60:02d}"
+        if karne["distraction_sn"] >= 60 or odak_oturumu["suren_sapma"]:
+            alt_sol += f" · dağılma {sure_kisa(karne['distraction_sn'])}"
+        elif odak_oturumu["proje"]:
+            alt_sol += f" · {_proje_kisalt(odak_oturumu['proje'], 11)}"
+        odak_renk = RENK_KIRMIZI if odak_oturumu["suren_sapma"] else RENK_MAVI
     elif odak_sn is not None:
         alt_sol = f"Odak {saat_bicimi(odak_sn)}"
     elif proje:
@@ -115,8 +122,8 @@ def mini_gorunum_verisi(durum: dict, hedef_sn: int, odak_sn: int | None = None,
         "alt_sag": hedef_yazi,
         "duraklatildi": bool(durum.get("duraklatildi")),
         "manuel_proje": bool(durum.get("aktif_manuel_proje")),
-        "odak_durum": odak_durum_kodu,
-        "odak_asama": odak_asama,
+        "odak_durum": odak_kodu,
+        "odak_renk": odak_renk,
     }
 
 
@@ -130,13 +137,13 @@ class MiniSayac:
     def __init__(self, takipci, hedef_kaynagi: Callable[[], int], adres: str,
                  proje_secici: Callable[[str | None], None] | None = None,
                  etiket_kaynagi: Callable[[], list[str]] | None = None,
-                 odak_zamanlayici=None):
+                 odak_oturumu=None):
         self.takipci = takipci
         self.hedef_kaynagi = hedef_kaynagi
         self.adres = adres
         self.proje_secici = proje_secici
         self.etiket_kaynagi = etiket_kaynagi
-        self.odak_zamanlayici = odak_zamanlayici
+        self.odak_oturumu = odak_oturumu   # OdakOturumuYoneticisi (yoksa yerel kronometre)
         self._kilit = threading.Lock()
         self._thread: threading.Thread | None = None
         self._gorunur = False
@@ -230,22 +237,35 @@ class MiniSayac:
                                 font=("Segoe UI", 10, "bold"))
         yuzde_etiket.pack(side="left", padx=(6, 0), pady=(4, 0))
 
-        # Odak zamanlayıcısı (ortak OdakZamanlayici varsa ona bağlanır, yoksa yerel kronometre)
+        # Odak düğmesi: Odak Oturumu yöneticisi varsa ona bağlanır, yoksa yerel kronometre
         odak = {"aktif": False, "baslangic": 0.0}
 
         def _bagli_proje() -> str:
             d = self.takipci.durum()
             return d.get("proje") or d.get("aktif_manuel_proje") or ""
 
+        odak_hatasi = {"metin": "", "bitis": 0.0}   # "Takip duraklatılmış" gibi; birkaç saniye görünür
+
+        def odak_islemi(islem: Callable, *arg, **ek):
+            """Oturum düğmesi: yapılamayan istek pencereyi bozmaz, nedeni alt satırda gösterilir."""
+            odak_hatasi["bitis"] = 0.0
+            try:
+                islem(*arg, **ek)
+            except ValueError as hata:   # OdakHatasi
+                odak_hatasi["metin"], odak_hatasi["bitis"] = str(hata), time.monotonic() + 4
+
+        def odak_baslat(tur: str = "acik", hedef_dk: int | None = None, ritim: tuple[int, int] | None = None):
+            odak_islemi(self.odak_oturumu.baslat, tur, hedef_dk, ritim, _bagli_proje())
+
         def odak_degistir():
-            if self.odak_zamanlayici is not None:
-                o = self.odak_zamanlayici.durum()
-                if o["durum"] == "calisiyor":
-                    self.odak_zamanlayici.duraklat()
-                elif o["durum"] == "duraklatildi":
-                    self.odak_zamanlayici.devam()
+            if self.odak_oturumu is not None:
+                durum = self.odak_oturumu.durum()["durum"]
+                if durum == "aktif":
+                    odak_islemi(self.odak_oturumu.mola_ver)
+                elif durum == "mola":
+                    odak_islemi(self.odak_oturumu.devam_et)
                 else:
-                    self.odak_zamanlayici.baslat(proje=_bagli_proje())
+                    odak_baslat()
                 return
             if not odak["aktif"]:
                 odak["aktif"] = True
@@ -255,36 +275,23 @@ class MiniSayac:
                 odak["aktif"] = False
                 odak_dugme.configure(fg=RENK_SOLUK)
 
-        def odak_sifirla():
-            if self.odak_zamanlayici is not None:
-                self.odak_zamanlayici.sifirla()
-            else:
-                odak["aktif"] = False
-                odak_dugme.configure(fg=RENK_SOLUK)
+        def odak_bitir():
+            odak_islemi(self.odak_oturumu.bitir)   # Karnesi arayüzde (Özet / Oturumlar) görünür
 
         def odak_menusu_ac(_olay=None):
-            if self.odak_zamanlayici is None:
-                return
             menu = tk.Menu(kok, tearoff=0, bg=RENK_ZEMIN, fg=RENK_YAZI,
                            activebackground=RENK_RAY, activeforeground=RENK_MAVI)
-            o = self.odak_zamanlayici.durum()
-            if o["durum"] == "calisiyor":
-                menu.add_command(label="Duraklat", command=self.odak_zamanlayici.duraklat)
-            elif o["durum"] == "duraklatildi":
-                menu.add_command(label="Devam et", command=self.odak_zamanlayici.devam)
+            if self.odak_oturumu.durum()["durum"] == "bosta":
+                menu.add_command(label="Açık uçlu oturum", command=odak_baslat)
+                menu.add_command(label="Hedef: 50 dk net odak", command=lambda: odak_baslat("hedefli", 50))
+                menu.add_command(label="Hedef: 2 sa net odak", command=lambda: odak_baslat("hedefli", 120))
+                menu.add_separator()
+                menu.add_command(label="25/5 mola ritmi", command=lambda: odak_baslat(ritim=(25, 5)))
+                menu.add_command(label="50/10 mola ritmi", command=lambda: odak_baslat(ritim=(50, 10)))
             else:
-                menu.add_command(label="Başlat", command=lambda: self.odak_zamanlayici.baslat(proje=_bagli_proje()))
-            menu.add_command(label="Sıfırla", command=self.odak_zamanlayici.sifirla)
-            menu.add_command(label="Aşamayı atla", command=self.odak_zamanlayici.atla)
-            menu.add_separator()
-            menu.add_command(
-                label=("✓ " if o["mod"] == "25_5" else "   ") + "25/5 Pomodoro",
-                command=lambda: self.odak_zamanlayici.baslat(mod="25_5", proje=_bagli_proje()),
-            )
-            menu.add_command(
-                label=("✓ " if o["mod"] == "50_10" else "   ") + "50/10 Derin Çalışma",
-                command=lambda: self.odak_zamanlayici.baslat(mod="50_10", proje=_bagli_proje()),
-            )
+                molada = self.odak_oturumu.durum()["durum"] == "mola"
+                menu.add_command(label="Devam et" if molada else "Mola ver", command=odak_degistir)
+                menu.add_command(label="Oturumu bitir", command=odak_bitir)
             try:
                 x_pos = odak_dugme.winfo_rootx()
                 y_pos = odak_dugme.winfo_rooty() + odak_dugme.winfo_height()
@@ -309,14 +316,14 @@ class MiniSayac:
         duraklat_dugme = tk.Button(ust, text="⏸", command=duraklat_degistir, **dugme_stili)
         duraklat_dugme.pack(side="right", padx=(2, 0))
 
-        odak_sifirla_dugme = None
-        if self.odak_zamanlayici is not None:
-            odak_sifirla_dugme = tk.Button(ust, text="↺", command=odak_sifirla, **dugme_stili)
-            odak_sifirla_dugme.pack(side="right", padx=(2, 0))
+        odak_bitir_dugme = None
+        if self.odak_oturumu is not None:
+            odak_bitir_dugme = tk.Button(ust, text="■", command=odak_bitir, **dugme_stili)
+            odak_bitir_dugme.pack(side="right", padx=(2, 0))
 
         odak_dugme = tk.Button(ust, text="⏱", command=odak_degistir, **dugme_stili)
         odak_dugme.pack(side="right", padx=(2, 0))
-        if self.odak_zamanlayici is not None:
+        if self.odak_oturumu is not None:
             odak_dugme.bind("<Button-3>", odak_menusu_ac)
 
         proje_dugme = None
@@ -399,9 +406,9 @@ class MiniSayac:
 
             if ekranda["durum"]:
                 try:
-                    if self.odak_zamanlayici is not None:
-                        odak_durum = self.odak_zamanlayici.durum()
-                        v = mini_gorunum_verisi(self.takipci.durum(), self.hedef_kaynagi(), odak_durum=odak_durum)
+                    if self.odak_oturumu is not None:
+                        v = mini_gorunum_verisi(self.takipci.durum(), self.hedef_kaynagi(),
+                                                odak_oturumu=self.odak_oturumu.durum())
                     else:
                         odak_sn = int(time.monotonic() - odak["baslangic"]) if odak["aktif"] else None
                         v = mini_gorunum_verisi(self.takipci.durum(), self.hedef_kaynagi(), odak_sn)
@@ -410,21 +417,13 @@ class MiniSayac:
                     yuzde_etiket.configure(text=v["yuzde"], fg=v["cubuk_renk"])
                     cubuk.coords(cubuk_dolgu, 0, 0, round(cubuk_genislik * v["cubuk_oran"]), 5)
                     cubuk.itemconfig(cubuk_dolgu, fill=v["cubuk_renk"])
-                    if self.odak_zamanlayici is not None:
-                        odak_calisiyor = v["odak_durum"] == "calisiyor"
-                        odak_durak = v["odak_durum"] == "duraklatildi"
-                        if odak_calisiyor:
-                            renk = RENK_YESIL if v["odak_asama"] == "mola" else RENK_MAVI
-                        elif odak_durak:
-                            renk = RENK_SARI
+                    if self.odak_oturumu is not None:
+                        if time.monotonic() < odak_hatasi["bitis"]:
+                            alt_sol.configure(text=odak_hatasi["metin"], fg=RENK_SARI)
                         else:
-                            renk = RENK_SOLUK
-                        alt_sol.configure(text=v["alt_sol"], fg=renk)
-                        odak_dugme.configure(fg=renk)
-                        if odak_sifirla_dugme is not None:
-                            odak_sifirla_dugme.configure(
-                                fg=RENK_YAZI if (odak_calisiyor or odak_durak) else RENK_SOLUK
-                            )
+                            alt_sol.configure(text=v["alt_sol"], fg=v["odak_renk"])
+                        odak_dugme.configure(fg=v["odak_renk"])
+                        odak_bitir_dugme.configure(fg=RENK_YAZI if v["odak_durum"] != "bosta" else RENK_SOLUK)
                     else:
                         alt_sol.configure(text=v["alt_sol"], fg=RENK_MAVI if odak["aktif"] else RENK_SOLUK)
                     alt_sag.configure(text=v["alt_sag"])

@@ -269,6 +269,14 @@ uzun_odak_bildirim = true # Kesintisiz uzun odak bloğu bitirildiğinde bildir
 uzun_odak_dk = 60         # Uzun odak bloğu eşiği (dakika)
 
 # ---------------------------------------------------------------------
+#  Odak Oturumu: Özet sayfasından başlatılan, sonunda karnesi çıkan çalışma oturumu.
+#  Bildirimler yalnızca tepsi simgesi açıkken gösterilir.
+# ---------------------------------------------------------------------
+[odak]
+distraction_bildirim = true   # Oturum sürerken dağılınca bildir (en çok 10 dakikada bir)
+distraction_bildirim_dk = 2   # Kesintisiz bu kadar dakika dağılınca (1-60)
+
+# ---------------------------------------------------------------------
 #  Öğrenen tahmin: düzelttiğin (ve kuralların karar verdiği) tarayıcı başlıklarındaki
 #  kelimelerden öğrenir; benzer, hiç görülmemiş başlıklar için tahmin yürütür.
 #  Tamamen bu bilgisayarda çalışır, model dosyaya kaydedilmez.

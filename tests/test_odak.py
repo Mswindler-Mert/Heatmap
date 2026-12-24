@@ -1,5 +1,6 @@
-"""Odak zamanlayıcısı (Pomodoro / Derin Çalışma), Mini Sayaç ve API testleri."""
+"""Odak Puanı analitiği, Mini Sayaç odak satırı ve Odak Oturumu API testleri."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -8,141 +9,162 @@ from datetime import date, datetime
 from fastapi.testclient import TestClient
 
 from heatmap.depo import Depo
-from heatmap.mini_sayac import mini_gorunum_verisi
+from heatmap.mini_sayac import RENK_KIRMIZI, RENK_MAVI, RENK_YESIL, mini_gorunum_verisi
 from heatmap.motor import Durum, KararMotoru
-from heatmap.odak import OdakZamanlayici, gunluk_odak_hesapla
+from heatmap.odak import gunluk_odak_hesapla
+from heatmap.odak_oturumu import OdakOturumuYoneticisi
 from heatmap.ozet import Adlandirici
 from heatmap.sinyal import DERS, DERS_DEGIL
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
 
 BASLIK = {"X-Heatmap": "1"}
-
-
-class OdakZamanlayiciTesti(unittest.TestCase):
-    def test_25_5_dongusu_ve_bildirimler(self):
-        z = OdakZamanlayici()
-        t = 1000.0
-        d = z.baslat(mod="25_5", proje="Veri Yapıları", simdi=t)
-        self.assertEqual((d["durum"], d["asama"], d["kalan_sn"], d["proje"]),
-                         ("calisiyor", "odak", 1500, "Veri Yapıları"))
-
-        # 10 dakika sonra duraklat
-        t += 600.0
-        d = z.duraklat(simdi=t)
-        self.assertEqual((d["durum"], d["kalan_sn"]), ("duraklatildi", 900))
-
-        # Duraklatılmışken zaman geçse bile sayaç inmez
-        t += 500.0
-        self.assertEqual(z.durum(simdi=t)["kalan_sn"], 900)
-
-        # Devam et ve 15 dakika sonra odak bitsin -> mola başlar ve Windows bildirimi üretilir
-        z.devam(simdi=t)
-        t += 900.0
-        bildirimler = z.tik(simdi=t)
-        self.assertEqual(len(bildirimler), 1)
-        self.assertIn("Odak süresi bitti", bildirimler[0][0])
-        self.assertIn("Veri Yapıları", bildirimler[0][1])
-
-        d = z.durum(simdi=t)
-        self.assertEqual((d["durum"], d["asama"], d["kalan_sn"], d["tamamlanan_tur"]),
-                         ("calisiyor", "mola", 300, 1))
-
-        # 5 dakika sonra mola biter -> yeni odak için hazır bekler ve bildirim üretir
-        t += 300.0
-        bildirimler = z.tik(simdi=t)
-        self.assertEqual(len(bildirimler), 1)
-        self.assertIn("Mola bitti", bildirimler[0][0])
-
-        d = z.durum(simdi=t)
-        self.assertEqual((d["durum"], d["asama"], d["kalan_sn"]), ("hazir", "odak", 1500))
-
-    def test_50_10_ozel_sifirla_ve_atla(self):
-        z = OdakZamanlayici()
-        d = z.baslat(mod="50_10", simdi=10.0)
-        self.assertEqual((d["mod"], d["odak_dk"], d["mola_dk"], d["kalan_sn"]), ("50_10", 50, 10, 3000))
-
-        # Aşamayı atla -> molaya hazır geçer
-        d = z.atla(simdi=20.0)
-        self.assertEqual((d["durum"], d["asama"], d["kalan_sn"]), ("hazir", "mola", 600))
-
-        # Özel süre (molasız 15 dk)
-        d = z.baslat(mod="ozel", odak_dk=15, mola_dk=0, simdi=30.0)
-        self.assertEqual((d["mod"], d["odak_dk"], d["mola_dk"]), ("ozel", 15, 0))
-        bildirimler = z.tik(simdi=30.0 + 900.0)
-        self.assertEqual(len(bildirimler), 1)
-        self.assertEqual(z.durum(simdi=930.0)["durum"], "hazir")
-
-        # Sıfırla
-        z.baslat(mod="25_5", simdi=1000.0)
-        d = z.sifirla(simdi=1050.0)
-        self.assertEqual((d["durum"], d["asama"], d["kalan_sn"]), ("hazir", "odak", 1500))
+GIZLI = "GIZLI BASLIK 4711"
 
 
 class MiniSayacOdakGorunumuTesti(unittest.TestCase):
-    def test_mini_sayac_odak_ve_mola_gorunumu(self):
-        temel = {"calisiyor": True, "duraklatildi": False, "bugun_ders_sn": 1800}
-        v_odak = mini_gorunum_verisi(
-            temel,
-            hedef_sn=7200,
-            odak_durum={"durum": "calisiyor", "asama": "odak", "kalan_sn": 1455, "proje": "Algoritmalar"},
-        )
-        self.assertEqual(v_odak["alt_sol"], "Odak 24:15 · Algoritmal…")
+    TEMEL = {"calisiyor": True, "duraklatildi": False, "bugun_ders_sn": 1800}
 
-        v_durak = mini_gorunum_verisi(
-            temel,
-            hedef_sn=7200,
-            odak_durum={"durum": "duraklatildi", "asama": "mola", "kalan_sn": 120, "proje": ""},
-        )
-        self.assertEqual(v_durak["alt_sol"], "⏸ Mola 02:00")
+    def gorunum(self, durum="aktif", net=5040, distraction=0, sapma=None, mola=None, proje=""):
+        v = mini_gorunum_verisi(self.TEMEL, hedef_sn=7200, odak_oturumu={
+            "durum": durum, "proje": proje, "mola": mola, "suren_sapma": sapma,
+            "karne": {"net_odak_sn": net, "distraction_sn": distraction}})
+        return v["alt_sol"], v["odak_renk"]
+
+    def test_mini_sayac_oturum_satiri(self):
+        self.assertEqual(self.gorunum(), ("Odak 1:24", RENK_MAVI))
+        self.assertEqual(self.gorunum(proje="Algoritmalar"), ("Odak 1:24 · Algoritmal…", RENK_MAVI))
+        self.assertEqual(self.gorunum(distraction=360, proje="X"), ("Odak 1:24 · dağılma 6 dk", RENK_MAVI))
+        self.assertEqual(self.gorunum(distraction=30, sapma={"sure_sn": 30, "ad": "YouTube"}),
+                         ("Odak 1:24 · dağılma 30 sn", RENK_KIRMIZI))
+        self.assertEqual(self.gorunum("mola", mola={"sure_sn": 130, "kalan_sn": None}), ("Mola 02:10", RENK_YESIL))
+        self.assertEqual(self.gorunum("mola", mola={"sure_sn": 130, "kalan_sn": 170}), ("Mola 02:50", RENK_YESIL))
+        bos = mini_gorunum_verisi(self.TEMEL, hedef_sn=7200, odak_oturumu={"durum": "bosta"})
+        self.assertEqual((bos["alt_sol"], bos["odak_durum"]), ("Çalışma sayılıyor", "bosta"))
 
 
 class OdakApiTesti(unittest.TestCase):
+    """Odak Oturumu uçları ve eski `/api/odak` sözleşmesi (aynı alan adları, yeni motor)."""
+
     def setUp(self):
         self.klasor = tempfile.TemporaryDirectory()
         self.addCleanup(self.klasor.cleanup)
-        self.depo = Depo(os.path.join(self.klasor.name, "odak.db"))
-        ayar = {"genel": {"tarama_araligi_sn": 1}}
+        self.t = datetime(2026, 11, 18, 10, 0).timestamp()
+        self.depo = Depo(os.path.join(self.klasor.name, "odak.db"), saat=lambda: self.t)
+        ayar = {"genel": {"tarama_araligi_sn": 1}, "adlar": {"Code.exe": "VS Code"}}
         self.takipci = Takipci(ayar, self.depo, [], KararMotoru(5, 15))
-        self.odak = OdakZamanlayici()
+        self.yonetici = OdakOturumuYoneticisi(self.depo, self.takipci, lambda: ayar)
         self.istemci = TestClient(
-            uygulama_olustur(self.takipci, self.depo, ayar, odak_zamanlayici=self.odak),
+            uygulama_olustur(self.takipci, self.depo, ayar, odak_oturumu=self.yonetici),
             base_url="http://127.0.0.1",
         )
         self.addCleanup(self.istemci.close)
 
-    def test_odak_api_baslat_proje_bagla_duraklat_sifirla(self):
-        # X-Heatmap olmadan 403
-        self.assertEqual(self.istemci.post("/api/odak", json={"islem": "baslat"}).status_code, 403)
+    def gonder(self, uc="/api/odak-oturumu", kod=200, **govde):
+        y = self.istemci.post(uc, json=govde, headers=BASLIK)
+        self.assertEqual(y.status_code, kod, y.text)
+        return y.json()
+
+    def ilerle(self, dk, hukum=DERS, uygulama="Code.exe"):
+        """dk dakika geçirir: o aralığa pasif kayıt yazar ve saniyelik taramayı taklit eder."""
+        oid = self.depo.oturum_baslat(Durum(hukum, uygulama, "pencere", GIZLI, uygulama), self.t)
+        for _ in range(round(dk * 60 / 20)):
+            self.t += 20
+            self.depo.oturum_bitisini_guncelle(oid, self.t)
+            self.yonetici.tik(self.t)
+
+    def test_yeni_uclar_baslik_dogrulama_ve_yasam_dongusu(self):
+        self.assertEqual(self.istemci.get("/api/odak-oturumu").json(), {"durum": "bosta"})
+        self.assertEqual(self.istemci.post("/api/odak-oturumu", json={"islem": "baslat"}).status_code, 403)
+        self.assertEqual(self.istemci.delete("/api/odak-oturumlari/1").status_code, 403)
+        for govde in ({"islem": "x"}, {"islem": "baslat", "tur": "hedefli", "hedef_dk": 0},
+                      {"islem": "baslat", "ritim": "1_1"}, {"islem": "baslat", "tur": "hedefli", "hedef_dk": 961}):
+            self.gonder(kod=422, **govde)
+        self.gonder(kod=400, islem="baslat", tur="hedefli")
+        for islem in ("mola", "devam", "bitir"):
+            self.gonder(kod=409, islem=islem)
+
+        d = self.gonder(islem="baslat", tur="hedefli", hedef_dk=60, proje="Algoritma")
+        self.assertEqual((d["durum"], d["proje"], d["karne"]["hedef_sn"]), ("aktif", "Algoritma", 3600))
+        self.assertEqual(self.takipci.aktif_proje(), "Algoritma")
+        self.gonder(kod=409, islem="baslat", proje="Baska")
+        self.assertEqual(self.takipci.aktif_proje(), "Algoritma")   # Reddedilen istek projeyi değiştirmez
+        self.ilerle(30)
+        self.ilerle(10, DERS_DEGIL, "Oyun.exe")
+        panel = self.istemci.get("/api/dashboard")
+        self.assertEqual(panel.json()["odak"]["oturum"], {
+            "durum": "aktif", "net_odak_sn": 1800, "distraction_sn": 600, "hedef_sn": 3600, "hedef_orani": 0.5,
+            "mola_sn": 0, "suren_sapma": {"sure_sn": 600, "ad": "Oyun"}})
+        self.assertNotIn(GIZLI, panel.text)
+        self.assertEqual(self.gonder(islem="mola")["durum"], "mola")
+        self.ilerle(5, DERS_DEGIL, "Oyun.exe")
+        self.assertEqual(self.gonder(islem="devam")["durum"], "aktif")
+        canli = self.istemci.get("/api/odak-oturumu")
+        self.assertEqual(self.istemci.get("/api/odak-oturumlari").json(), {"oturumlar": []})
+        d = self.gonder(islem="bitir")
+        k = d["biten"]["karne"]
+        self.assertEqual((k["net_odak_sn"], k["distraction_sn"], k["mola_sn"], k["gecen_sn"]), (1800, 600, 300, 2700))
+        self.assertEqual(k["tetikleyiciler"], [{"ad": "Oyun", "tur": "uygulama", "sure_sn": 600}])
+
+        gecmis = self.istemci.get("/api/odak-oturumlari")
+        self.assertEqual(gecmis.json()["oturumlar"], [d["biten"]])
+        self.assertEqual(d["biten"]["gun"], "2026-11-18")
+        for metin in (canli.text, gecmis.text, json.dumps(d), self.istemci.get("/api/odak").text):
+            self.assertNotIn(GIZLI, metin)
+
+        # Karneyi silmek pasif kayıtlara dokunmaz
+        satirlar = self.depo.oturumlari_getir(0, self.t + 1)
+        uc = f"/api/odak-oturumlari/{d['biten']['id']}"
+        self.assertEqual(self.istemci.delete(uc, headers=BASLIK).status_code, 200)
+        self.assertEqual(self.istemci.delete(uc, headers=BASLIK).status_code, 404)
+        self.assertEqual(self.depo.oturumlari_getir(0, self.t + 1), satirlar)
+
+    def test_gecmis_30_gunle_sinirli_ve_duzeltme_yansir(self):
+        for gun_once in (40, 1):
+            bas = self.t - gun_once * 86400
+            oid = self.depo.oturum_baslat(Durum("belirsiz", "Yeni.exe", "pencere", GIZLI, "Yeni.exe"), bas)
+            self.depo.oturum_bitisini_guncelle(oid, bas + 1800)
+            self.depo.odak_oturumu_bitir(self.depo.odak_oturumu_baslat(bas, "acik"), bas + 1800, "kullanici")
+        liste = self.istemci.get("/api/odak-oturumlari").json()["oturumlar"]
+        self.assertEqual([(o["gun"], o["karne"]["kararsiz_sn"]) for o in liste], [("2026-11-17", 1800)])
+        self.depo.oturum_duzelt(oid, DERS)
+        liste = self.istemci.get("/api/odak-oturumlari").json()["oturumlar"]
+        self.assertEqual((liste[0]["karne"]["kararsiz_sn"], liste[0]["karne"]["net_odak_sn"]), (0, 1800))
+
+    def test_eski_odak_ucu_ayni_alanlarla_calisir(self):
+        uc = "/api/odak"
+        self.assertEqual(self.istemci.post(uc, json={"islem": "baslat"}).status_code, 403)
+        d = self.istemci.get(uc).json()
+        self.assertEqual((d["durum"], d["asama"], d["mod"], d["kalan_sn"]), ("hazir", "odak", "25_5", 1500))
 
         # Proje etiketiyle 50/10 başlat -> takipçi aktif projesi de güncellenir
-        y = self.istemci.post(
-            "/api/odak",
-            json={"islem": "baslat", "mod": "50_10", "proje": "Veri Yapıları"},
-            headers=BASLIK,
-        )
-        self.assertEqual(y.status_code, 200)
-        veri = y.json()
-        self.assertEqual((veri["durum"], veri["mod"], veri["proje"]), ("calisiyor", "50_10", "Veri Yapıları"))
+        d = self.gonder(uc, islem="baslat", mod="50_10", proje="Veri Yapıları")
+        self.assertEqual((d["durum"], d["mod"], d["proje"], d["kalan_sn"]), ("calisiyor", "50_10", "Veri Yapıları", 3000))
         self.assertEqual(self.takipci.aktif_proje(), "Veri Yapıları")
         self.assertIn("Veri Yapıları", self.depo.proje_etiketleri())
+        self.gonder(uc, kod=409, islem="baslat", mod="25_5")
 
-        # Duraklat -> Devam et -> Özel süreye sıfırla
-        d = self.istemci.post("/api/odak", json={"islem": "duraklat"}, headers=BASLIK).json()
-        self.assertEqual(d["durum"], "duraklatildi")
+        self.ilerle(10)
+        d = self.gonder(uc, islem="duraklat")
+        self.assertEqual((d["durum"], d["kalan_sn"]), ("duraklatildi", 2400))
+        self.t += 20
+        self.assertEqual(self.gonder(uc, islem="devam")["durum"], "calisiyor")
 
-        d = self.istemci.post("/api/odak", json={"islem": "devam"}, headers=BASLIK).json()
-        self.assertEqual(d["durum"], "calisiyor")
+        # 50 dk net odak dolunca ritim molası kendiliğinden başlar; "atla" molayı bitirir
+        self.ilerle(40)
+        d = self.istemci.get(uc).json()
+        self.assertEqual((d["durum"], d["asama"], d["kalan_sn"], d["tamamlanan_tur"]), ("calisiyor", "mola", 600, 1))
+        self.assertEqual((self.gonder(uc, islem="atla")["asama"]), "odak")
 
-        d = self.istemci.post(
-            "/api/odak",
-            json={"islem": "sifirla", "mod": "ozel", "odak_dk": 40, "mola_dk": 8},
-            headers=BASLIK,
-        ).json()
-        self.assertEqual((d["durum"], d["mod"], d["odak_dk"], d["mola_dk"]), ("hazir", "ozel", 40, 8))
+        # Sıfırla oturumu bitirir ve yeni tercihi uygular
+        d = self.gonder(uc, islem="sifirla", mod="ozel", odak_dk=40, mola_dk=0)
+        self.assertEqual((d["durum"], d["mod"], d["odak_dk"], d["mola_dk"]), ("hazir", "ozel", 40, 0))
+        self.assertEqual(len(self.istemci.get("/api/odak-oturumlari").json()["oturumlar"]), 1)
 
-        # GET /api/odak aynı durumu döndürür
-        self.assertEqual(self.istemci.get("/api/odak").json()["odak_dk"], 40)
+        # Molasız özel süre hedefli oturum olur
+        self.assertEqual(self.gonder(uc, islem="baslat")["kalan_sn"], 2400)
+        self.assertEqual(self.yonetici.durum()["tur"], "hedefli")
+        self.assertEqual(self.istemci.get("/api/dashboard").json()["odak"]["toplam_sn"], 2400)
 
 
 class GunlukOdakAnalitikTesti(unittest.TestCase):
@@ -225,6 +247,23 @@ class GunlukOdakAnalitikTesti(unittest.TestCase):
         self.assertEqual(sonuc["toplam_ders_sn"], 30 * 60)
         self.assertEqual(sonuc["derin_blok_sayisi"], 1)
         self.assertEqual(sonuc["en_uzun_blok_dk"], 30)
+
+    def test_tablet_ve_manuel_cakismasi_iki_kez_sayilmaz(self):
+        """Aynı 60 dk hem bilgisayarda hem tablette/elle kayıtlıysa puan, yalnız bilgisayardakiyle aynıdır."""
+        gun = date(2026, 11, 18)
+        t = datetime(2026, 11, 18, 10, 0).timestamp()
+        pc = self._oturum(t, 60)
+        yalniz_pc = gunluk_odak_hesapla([pc], gun)
+        self.assertEqual((yalniz_pc["puan"], yalniz_pc["toplam_ders_sn"]), (100, 3600))
+        for kaynak in ("tablet", "telefon", "manuel"):
+            with self.subTest(kaynak=kaynak):
+                ayni = self._oturum(t, 60, uygulama="com.notes", kaynak=kaynak)
+                self.assertEqual(gunluk_odak_hesapla([pc, ayni], gun), yalniz_pc)
+
+        # Kısmi çakışma: 10:00-11:00 bilgisayar + 10:40-11:20 tablet = 80 dk (100 değil)
+        kismi = gunluk_odak_hesapla([pc, self._oturum(t + 2400, 40, uygulama="com.notes", kaynak="tablet")], gun)
+        self.assertEqual((kismi["toplam_ders_sn"], kismi["en_uzun_blok_sn"]), (4800, 4800))
+        self.assertEqual(kismi["derin_calisma_orani"], 1.0)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,16 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Odak Oturumu ve Distraction Karnesi (`heatmap/odak_oturumu.py`, şema v10):** Odak Zamanlayıcısının yerini alır. Özet sayfasından hedefli (25 dk, 50 dk, 2 sa, 4 sa, özel) ya da açık uçlu bir oturum başlatılır; istenirse 25/5 veya 50/10 mola ritmi eklenir. Oturum sürerken net odak, distraction, mola ve bilgisayar başında olunmayan süre canlı görünür; bitince karne çıkar: süre dağılımı, dikkati en çok dağıtan 5 uygulama/site ve oturuma özel Odak Puanı.
+  - **Nasıl sayılır:** Ayrı kayıt tutulmaz, karne takip kayıtlarından hesaplanır; sonradan yapılan düzeltmeler karneye de yansır. Hedefi yalnızca net odak doldurur. Tanınmayan pencereler "Kararsız" kalır, ne odak ne distraction sayılır. Başlangıçtaki ve mola dönüşündeki ilk 60 saniye ile 15 saniyeden kısa bakışlar distraction değildir.
+  - **Kesintiler:** Uyku, çökme ya da kapanmada 90 dakikadan kısa ara mola sayılır ve oturum sürer; daha uzunsa oturum ara başında biter. 90 dakika bilgisayar başında olmamak ve 90 dakikayı geçen mola da oturumu bitirir. "Takibi duraklat" oturumu molaya alır.
+  - **Gece taşması:** 04:00'ü geçen oturumun karnesi bölünmez, başladığı çalışma gününe yazılır. Günlük toplamlar değişmez.
+  - **Geçmiş:** Oturumlar sayfasında son 30 günün karneleri; silmek takip kayıtlarına dokunmaz.
+  - **Bildirimler:** Hedef dolunca, mola ritminde ve kesintisiz 2 dakika dağılınca (en çok 10 dakikada bir). Ayarlar > Diğer'den kapatılabilir (`[odak] distraction_bildirim`, `distraction_bildirim_dk`).
+  - **Mini sayaç ve masaüstü paneli** süren oturumun net odağını ve dağılma süresini gösterir. Mini sayaçta ⏱ başlatır / mola verir, ■ bitirir, sağ tık seçenekleri açar.
+  - **API:** `GET/POST /api/odak-oturumu`, `GET /api/odak-oturumlari`, `DELETE /api/odak-oturumlari/{id}`. Eski `/api/odak` aynı alan adlarıyla çalışmaya devam eder. Karnelerde pencere başlığı yer almaz.
+  - **Şema v10:** `odak_oturumlari` ve `odak_molalari` tabloları; `oturumlar` tablosu değişmez, taşımadan önce otomatik yedek alınır. Taşınmış veritabanı daha eski bir Heatmap.exe ile açılmaz.
+- **Günlük Odak Puanı düzeltmesi (`heatmap/odak.py`):** Tablet ya da elle eklenen kayıt bilgisayar oturumuyla çakışınca o dakikalar puanda iki kez sayılıyordu; artık günlük süreyle aynı birleşim kuralı kullanılıyor.
 - **Gece taşması (`[hedef] gece_tasmasi_baslangic`, `heatmap/gun.py`):** Varsayılan kapalı. Ayarlar > Hedef ve süreler > "Gece taşması başlangıcı" alanına bir tarih yazılınca, o günden sonra 04:00'ü kesintisiz geçen çalışma bloğu başladığı güne yazılır. Çalışmalar arasında en çok 45 dk boşluk bloğu koparmaz; en geç 07:00'de yeni güne geçilir. Blok sürerken "bugün" dün olarak kalır, bu yüzden zincir ve kalkan erken işlenmez. Kural CheckPaper ile aynıdır (ortak vaka dosyası `tests/tasma_vakalari.json`).
   - **Neler değişmez:** Seçilen tarihten önceki günler, ham oturumlar ve buluta giden özetler (arkadaş kıyası, yarışlar, `daily_summaries`; hep takvim gece yarısı). Satranç siteleri ve elle eklenen kayıtlar bloğu uzatmaz.
   - **Zaman şeridi:** Taşan günün şeridi 24 saati aşıp 07:00'ye kadar uzayabilir.

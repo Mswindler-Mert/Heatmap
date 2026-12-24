@@ -1,223 +1,19 @@
-"""Odak zamanlayıcısı (Pomodoro / Derin Çalışma): web arayüzü ve Mini Sayaç ortak durumu.
+"""Odak Puanı (0-100) ve Derin Çalışma analitiği: günlük puan ile oturum karnesinin ortak çekirdeği.
 
-Hazır kipler:
-  * 25_5  : 25 dk odak + 5 dk mola (klasik Pomodoro)
-  * 50_10 : 50 dk odak + 10 dk mola (derin çalışma)
-  * ozel  : kullanıcının seçtiği odak (1-240 dk) ve mola (0-120 dk) süresi
-
-Zaman hesaplaması test edilebilirlik için `simdi` parametresi üzerinden yapılır.
-Süre veya mola bittiğinde Windows tepsi bildirimi için (baslik, mesaj) üretir.
+Saf hesaptır; zaman dışarıdan verilir. Kullanıcının başlattığı oturumlar: heatmap/odak_oturumu.py
 """
 
-import math
-import threading
-import time
 from datetime import date, datetime, time as dt_time
 
 from heatmap import gun as gun_modulu
+from heatmap.depo import ders_parcalari
 from heatmap.ozet import Adlandirici
-from heatmap.proje import proje_temizle
 from heatmap.sinyal import DERS
-
-ODAK_MODLARI: dict[str, tuple[int, int]] = {
-    "25_5": (25, 5),
-    "50_10": (50, 10),
-}
 
 DERIN_BLOK_ESIK_SN = 25 * 60     # >= 25 dk kesintisiz çalışma derin odak bloğu sayılır
 MIKRO_BOSLUK_SN = 2 * 60         # <= 2 dk mikro geçiş boşlukları aynı bloğa birleştirilir
+BLOK_HEDEF_SN = 50 * 60          # En uzun blok bu uzunluğa ulaşınca blok puanı tam olur
 GECIS_PENCERE_SN = 15 * 60       # Ardışık oturumlar arası bu süreden büyük boşluk yeni oturum sayılır
-
-
-class OdakZamanlayici:
-    """Web arayüzü ve kayan mini sayacın paylaştığı thread güvenli odak zamanlayıcısı."""
-
-    def __init__(self, odak_dk: int = 25, mola_dk: int = 5):
-        self._kilit = threading.RLock()
-        self.mod, self.odak_dk, self.mola_dk = self._mod_coz(None, odak_dk, mola_dk)
-        self.asama = "odak"            # "odak" | "mola"
-        self.durum_kodu = "hazir"      # "hazir" | "calisiyor" | "duraklatildi"
-        self.proje = ""
-        self.tamamlanan_tur = 0
-        self._kalan_sn = float(self.odak_dk * 60)
-        self._son_tik: float | None = None
-        self._bildirimler: list[tuple[str, str]] = []
-        self._son_olay = ""
-
-    def _mod_coz(self, mod: str | None, odak_dk: int | None, mola_dk: int | None) -> tuple[str, int, int]:
-        if mod in ODAK_MODLARI:
-            o, m = ODAK_MODLARI[mod]
-            return mod, o, m
-        o = max(1, min(240, int(odak_dk if odak_dk is not None else self.odak_dk)))
-        m = max(0, min(120, int(mola_dk if mola_dk is not None else self.mola_dk)))
-        if (o, m) == ODAK_MODLARI["25_5"]:
-            return "25_5", o, m
-        if (o, m) == ODAK_MODLARI["50_10"]:
-            return "50_10", o, m
-        return "ozel", o, m
-
-    @staticmethod
-    def _zaman(simdi: float | None) -> float:
-        return time.monotonic() if simdi is None else float(simdi)
-
-    def _asama_toplam_sn(self) -> int:
-        return (self.odak_dk if self.asama == "odak" else self.mola_dk) * 60
-
-    def _ilerle(self, simdi: float) -> None:
-        if self.durum_kodu != "calisiyor":
-            return
-        if self._son_tik is None:
-            self._son_tik = simdi
-            return
-        gecen = max(0.0, simdi - self._son_tik)
-        self._son_tik = simdi
-        self._kalan_sn -= gecen
-
-        while self.durum_kodu == "calisiyor" and self._kalan_sn <= 0:
-            fazla = -self._kalan_sn
-            proje_eki = f"[{self.proje}] " if self.proje else ""
-            if self.asama == "odak":
-                self.tamamlanan_tur += 1
-                if self.mola_dk > 0:
-                    mesaj = f"{proje_eki}{self.odak_dk} dk odak tamamlandı. {self.mola_dk} dk mola başladı!"
-                    self._bildirimler.append(("Heatmap · Odak süresi bitti!", mesaj))
-                    self._son_olay = mesaj
-                    self.asama = "mola"
-                    self._kalan_sn = float(self.mola_dk * 60) - fazla
-                else:
-                    mesaj = f"{proje_eki}{self.odak_dk} dk odak tamamlandı!"
-                    self._bildirimler.append(("Heatmap · Odak süresi bitti!", mesaj))
-                    self._son_olay = mesaj
-                    self.durum_kodu = "hazir"
-                    self.asama = "odak"
-                    self._kalan_sn = float(self.odak_dk * 60)
-                    self._son_tik = None
-            else:
-                mesaj = f"{proje_eki}{self.mola_dk} dk mola sona erdi. Yeni odak turuna hazırsın."
-                self._bildirimler.append(("Heatmap · Mola bitti!", mesaj))
-                self._son_olay = mesaj
-                self.durum_kodu = "hazir"
-                self.asama = "odak"
-                self._kalan_sn = float(self.odak_dk * 60)
-                self._son_tik = None
-
-    def proje_bagla(self, proje: str | None) -> None:
-        with self._kilit:
-            self.proje = proje_temizle(proje) or ""
-
-    def ayarla(self, mod: str | None = None, odak_dk: int | None = None,
-               mola_dk: int | None = None, proje: str | None = None,
-               simdi: float | None = None) -> dict:
-        with self._kilit:
-            t = self._zaman(simdi)
-            self._ilerle(t)
-            if proje is not None:
-                self.proje = proje_temizle(proje) or ""
-            if mod is not None or odak_dk is not None or mola_dk is not None:
-                self.mod, self.odak_dk, self.mola_dk = self._mod_coz(mod, odak_dk, mola_dk)
-                if self.durum_kodu == "hazir":
-                    self.asama = "odak"
-                    self._kalan_sn = float(self.odak_dk * 60)
-            return self._ozet()
-
-    def baslat(self, mod: str | None = None, odak_dk: int | None = None,
-               mola_dk: int | None = None, proje: str | None = None,
-               simdi: float | None = None) -> dict:
-        with self._kilit:
-            t = self._zaman(simdi)
-            self._ilerle(t)
-            if proje is not None:
-                self.proje = proje_temizle(proje) or ""
-            yeni_kip = mod is not None or odak_dk is not None or mola_dk is not None
-            if yeni_kip:
-                self.mod, self.odak_dk, self.mola_dk = self._mod_coz(mod, odak_dk, mola_dk)
-                self.asama = "odak"
-                self._kalan_sn = float(self.odak_dk * 60)
-            elif self.durum_kodu == "hazir":
-                self._kalan_sn = float(self._asama_toplam_sn())
-            self.durum_kodu = "calisiyor"
-            self._son_tik = t
-            self._son_olay = ""
-            return self._ozet()
-
-    def duraklat(self, simdi: float | None = None) -> dict:
-        with self._kilit:
-            t = self._zaman(simdi)
-            self._ilerle(t)
-            if self.durum_kodu == "calisiyor":
-                self.durum_kodu = "duraklatildi"
-                self._son_tik = None
-            return self._ozet()
-
-    def devam(self, simdi: float | None = None) -> dict:
-        with self._kilit:
-            t = self._zaman(simdi)
-            if self.durum_kodu == "duraklatildi":
-                self.durum_kodu = "calisiyor"
-                self._son_tik = t
-            return self._ozet()
-
-    def sifirla(self, mod: str | None = None, odak_dk: int | None = None,
-                mola_dk: int | None = None, simdi: float | None = None) -> dict:
-        with self._kilit:
-            if mod is not None or odak_dk is not None or mola_dk is not None:
-                self.mod, self.odak_dk, self.mola_dk = self._mod_coz(mod, odak_dk, mola_dk)
-            self.durum_kodu = "hazir"
-            self.asama = "odak"
-            self._kalan_sn = float(self.odak_dk * 60)
-            self._son_tik = None
-            self._son_olay = ""
-            return self._ozet()
-
-    def atla(self, simdi: float | None = None) -> dict:
-        """Aktif aşamayı sonlandırıp sıradaki aşamaya (mola veya yeni odak) hazır konumda geçer."""
-        with self._kilit:
-            t = self._zaman(simdi)
-            self._ilerle(t)
-            if self.asama == "odak" and self.mola_dk > 0:
-                self.asama = "mola"
-                self._kalan_sn = float(self.mola_dk * 60)
-            else:
-                self.asama = "odak"
-                self._kalan_sn = float(self.odak_dk * 60)
-            self.durum_kodu = "hazir"
-            self._son_tik = None
-            return self._ozet()
-
-    def tik(self, simdi: float | None = None) -> list[tuple[str, str]]:
-        """Zamanlayıcıyı ilerletir ve üretilen bildirimleri döndürür."""
-        with self._kilit:
-            self._ilerle(self._zaman(simdi))
-            bildirimler = list(self._bildirimler)
-            self._bildirimler.clear()
-            return bildirimler
-
-    def bildirimleri_al(self) -> list[tuple[str, str]]:
-        with self._kilit:
-            bildirimler = list(self._bildirimler)
-            self._bildirimler.clear()
-            return bildirimler
-
-    def durum(self, simdi: float | None = None) -> dict:
-        with self._kilit:
-            self._ilerle(self._zaman(simdi))
-            return self._ozet()
-
-    def _ozet(self) -> dict:
-        toplam = self._asama_toplam_sn()
-        kalan = toplam if self.durum_kodu == "hazir" else max(0, math.ceil(self._kalan_sn))
-        return {
-            "durum": self.durum_kodu,
-            "asama": self.asama,
-            "mod": self.mod,
-            "odak_dk": self.odak_dk,
-            "mola_dk": self.mola_dk,
-            "toplam_sn": toplam,
-            "kalan_sn": kalan,
-            "proje": self.proje,
-            "tamamlanan_tur": self.tamamlanan_tur,
-            "son_olay": self._son_olay,
-        }
 
 
 def _oturum_etiketi(oturum: dict, adlandirici: Adlandirici | None) -> tuple[str, str]:
@@ -234,6 +30,17 @@ def _oturum_etiketi(oturum: dict, adlandirici: Adlandirici | None) -> tuple[str,
     return ad, hukum
 
 
+def seviye_bul(puan: int) -> tuple[str, str]:
+    """Puanın (seviye_kodu, seviye_etiketi) karşılığı; günlük puan ve oturum karnesi ortak kullanır."""
+    if puan >= 80:
+        return "derin", "Derin Odak"
+    if puan >= 60:
+        return "dengeli", "Dengeli"
+    if puan >= 40:
+        return "parcali", "Parçalı"
+    return "daginik", "Dağınık"
+
+
 def _seviye_ve_geri_bildirim(
     puan: int,
     toplam_ders_sn: int,
@@ -246,24 +53,21 @@ def _seviye_ve_geri_bildirim(
     if toplam_ders_sn <= 0:
         return "bos", "Veri Yok", "Bu gün için henüz çalışma kaydı yok."
 
-    if puan >= 80:
-        kod, etiket = "derin", "Derin Odak"
+    kod, etiket = seviye_bul(puan)
+    if kod == "derin":
         zirve_eki = f" En verimli saatin {zirve_saat} oldu." if zirve_saat else ""
         mesaj = f"{derin_blok_sayisi} derin blok ve en uzun {en_uzun_blok_dk} dk kesintisiz odakla güçlü bir gün.{zirve_eki}"
-    elif puan >= 60:
-        kod, etiket = "dengeli", "Dengeli"
+    elif kod == "dengeli":
         if saatlik_gecis > 8:
             mesaj = f"Çalışma ritmin dengeli ancak saatte {saatlik_gecis:.1f} geçişi azaltmak derinliği artırır."
         else:
             mesaj = f"En uzun {en_uzun_blok_dk} dk blokla dengeli ilerledin; 25+ dk blokları artırmayı hedefle."
-    elif puan >= 40:
-        kod, etiket = "parcali", "Parçalı"
+    elif kod == "parcali":
         if derin_blok_sayisi == 0:
             mesaj = f"Henüz 25+ dk derin blok oluşmadı (en uzun {en_uzun_blok_dk} dk); bildirimleri susturup tek işe odaklan."
         else:
             mesaj = f"Saatte {saatlik_gecis:.1f} bağlam değişimi odağını bölmüş; tek uygulama bloklarını uzat."
     else:
-        kod, etiket = "daginik", "Dağınık"
         if saatlik_gecis >= 12:
             mesaj = f"Saatte {saatlik_gecis:.1f} bağlam değişimiyle odak çok bölünmüş; 25 dakikalık tek görev denemesi yap."
         else:
@@ -299,11 +103,30 @@ def gunluk_odak_hesapla(
     if simdi is not None and gun_bas < simdi < gun_bit:
         ust_sinir = simdi
 
-    # Gün sınırlarına kırpılmış geçerli oturumlar (eskiden yeniye)
+    analiz = aralik_odak_hesapla(ham_oturumlar, gun_bas, ust_sinir, adlandirici,
+                                 derin_blok_esik_sn, mikro_bosluk_sn)
+    return {"tarih": gun.isoformat(), **analiz}
+
+
+def aralik_odak_hesapla(
+    ham_oturumlar: list[dict],
+    aralik_bas: float,
+    aralik_bit: float,
+    adlandirici: Adlandirici | None = None,
+    derin_blok_esik_sn: float = DERIN_BLOK_ESIK_SN,
+    mikro_bosluk_sn: float = MIKRO_BOSLUK_SN,
+    blok_hedef_sn: float = BLOK_HEDEF_SN,
+) -> dict:
+    """[aralik_bas, aralik_bit) içindeki oturumların Odak Puanı ve derin çalışma ölçüleri (saf hesap).
+
+    Günlük puan (gunluk_odak_hesapla) ve odak oturumu karnesi (heatmap/odak_oturumu.py) bu ortak
+    çekirdeği kullanır; karne yalnızca eşikleri kısa oturumlara göre küçültür.
+    """
+    # Aralık sınırlarına kırpılmış geçerli oturumlar (eskiden yeniye)
     kirpilmis: list[dict] = []
     for o in ham_oturumlar:
-        bas = max(float(o["baslangic"]), gun_bas)
-        bit = min(float(o["bitis"]), ust_sinir)
+        bas = max(float(o["baslangic"]), aralik_bas)
+        bit = min(float(o["bitis"]), aralik_bit)
         if bit - bas < 1.0:
             continue
         etkin_hukum = o.get("duzeltme") or o.get("hukum") or ""
@@ -316,13 +139,18 @@ def gunluk_odak_hesapla(
         })
     kirpilmis.sort(key=lambda x: (x["_bas"], x["_bit"]))
 
-    ders_oturumlari = [o for o in kirpilmis if o["_hukum"] == DERS]
+    # Süre = aralıkların BİRLEŞİMİ: tablet ya da elle eklenen kayıt bilgisayar oturumuyla çakışıyorsa
+    # o dakikalar bir kez sayılır (bkz. depo.ders_parcalari; öncelik bilgisayar > manuel > tablet).
+    ders_oturumlari = sorted(
+        ({**o, "_bas": bas, "_bit": bit, "_sure": bit - bas}
+         for o, bas, bit in ders_parcalari([o for o in kirpilmis if o["_hukum"] == DERS], aralik_bas, aralik_bit)),
+        key=lambda x: (x["_bas"], x["_bit"]),
+    )
     toplam_ders_sn = round(sum(o["_sure"] for o in ders_oturumlari))
 
     if toplam_ders_sn <= 0:
         kod, etiket, mesaj = _seviye_ve_geri_bildirim(0, 0, 0, 0, 0.0, None)
         return {
-            "tarih": gun.isoformat(),
             "veri_var": False,
             "puan": 0,
             "seviye": etiket,
@@ -365,8 +193,11 @@ def gunluk_odak_hesapla(
     # 2) Bağlam değiştirme hızı (ilk DERS ile son DERS arasındaki bosta dışı oturumlarda)
     ilk_ders_bas = ders_oturumlari[0]["_bas"]
     son_ders_bit = ders_oturumlari[-1]["_bit"]
+    # Çalışma satırları burada da çakışmasız parçalardır: bilgisayarın altında kalan tablet geçiş sayılmaz.
+    zaman_cizgisi = sorted(ders_oturumlari + [o for o in kirpilmis if o["_hukum"] != DERS],
+                           key=lambda x: (x["_bas"], x["_bit"]))
     aktif_oturumlar = [
-        o for o in kirpilmis
+        o for o in zaman_cizgisi
         if (o.get("kaynak") or "") != "bosta"
         and o["_bit"] > ilk_ders_bas
         and o["_bas"] < son_ders_bit
@@ -403,7 +234,7 @@ def gunluk_odak_hesapla(
 
     # 4) Bileşik Odak Puanı (0..100): %50 derin çalışma oranı + %25 en uzun blok + %25 geçiş istikrarı
     derin_puan = 50.0 * derin_oran
-    blok_puan = 25.0 * min(1.0, en_uzun_blok_sn / (50.0 * 60.0))
+    blok_puan = 25.0 * min(1.0, en_uzun_blok_sn / blok_hedef_sn)
     gecis_puan = 25.0 * max(0.0, 1.0 - max(0.0, saatlik_gecis - 2.0) / 18.0)
     puan = max(0, min(100, round(derin_puan + blok_puan + gecis_puan)))
 
@@ -411,7 +242,6 @@ def gunluk_odak_hesapla(
         puan, toplam_ders_sn, derin_blok_sayisi, en_uzun_blok_dk, saatlik_gecis, zirve_saat
     )
     return {
-        "tarih": gun.isoformat(),
         "veri_var": True,
         "puan": puan,
         "seviye": etiket,

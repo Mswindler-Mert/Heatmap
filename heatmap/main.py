@@ -31,7 +31,7 @@ from heatmap.guncelleyici import Guncelleyici
 from heatmap.gun import ayardan_oku as gun_ayardan_oku, ayardan_tasma_oku
 from heatmap.mini_sayac import MiniSayac
 from heatmap.motor import KararMotoru
-from heatmap.odak import OdakZamanlayici
+from heatmap.odak_oturumu import OdakOturumuYoneticisi
 from heatmap.tahmin import Tahminci
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
@@ -212,11 +212,16 @@ def main() -> None:
     # Eklenti raporlarını web sunucusu bu dedektöre bırakır (modül kapalıysa None).
     tarayici = next((d for d in dedektorler if isinstance(d, TarayiciDedektoru)), None)
     kamera = next((d for d in dedektorler if isinstance(d, KameraDedektoru)), None)
-    takipci.baslat()
 
     # --- Ayarlar arayüzden değişince: yeniden başlatmadan uygula ---
     calisan = {"ayarlar": ayarlar, "tepsi": None}  # Değişebilen parçalar (tepsi aşağıda kurulur)
     cikis_istendi = threading.Event()
+
+    # Odak Oturumu: yarıda kalmış oturum varsa veritabanından sürer. Takip döngüsü her taramadan
+    # sonra tik() çağırır; bu yüzden takip bundan SONRA başlatılır.
+    odak_oturumu = OdakOturumuYoneticisi(depo, takipci, lambda: calisan["ayarlar"])
+    takipci.tik_kancasi = odak_oturumu.tik
+    takipci.baslat()
 
     def uygulamayi_kapat() -> None:
         """Otomatik güncelleyici yeni .exe'yi yerleştirmeden önce uygulamayı düzgünce kapatır."""
@@ -259,11 +264,8 @@ def main() -> None:
     def gunluk_hedef_sn() -> int:
         return int(calisan["ayarlar"].get("hedef", {}).get("gunluk_dk", 0) * 60)
 
-    odak_zamanlayici = OdakZamanlayici()
-
     def mini_proje_sec(ad: str | None) -> None:
-        secilen = takipci.aktif_projeyi_ayarla(ad, time.time())
-        odak_zamanlayici.proje_bagla(secilen)
+        takipci.aktif_projeyi_ayarla(ad, time.time())
 
     # Kayan mini masaüstü sayacı (kullanıcı istediği zaman tepsiden/arayüzden açar)
     mini_sayac = MiniSayac(
@@ -272,14 +274,14 @@ def main() -> None:
         adres,
         proje_secici=mini_proje_sec,
         etiket_kaynagi=depo.proje_etiketleri,
-        odak_zamanlayici=odak_zamanlayici,
+        odak_oturumu=odak_oturumu,
     )
     bildirimci = BildirimYoneticisi()
     son_gunluk_bildirim_kontrol = {"zaman": 0.0}
 
     def bildirimleri_kontrol_et() -> list[tuple[str, str]]:
         simdi_mono = time.monotonic()
-        bildirimler = odak_zamanlayici.tik(simdi_mono)
+        bildirimler = odak_oturumu.bildirimleri_al()
         if simdi_mono - son_gunluk_bildirim_kontrol["zaman"] >= 15.0:
             son_gunluk_bildirim_kontrol["zaman"] = simdi_mono
             simdi_dt = datetime.now()
@@ -337,7 +339,7 @@ def main() -> None:
         uygulama_olustur(takipci, depo, ayarlar, tarayici, kamera,
                          ayar_dosyasi=KISISEL_DOSYA, yedek_klasoru=VERI_KLASORU / "yedek", tahminci=tahminci,
                          yeniden_yukleyici=ayarlari_yeniden_yukle, mini_sayac=mini_sayac,
-                         odak_zamanlayici=odak_zamanlayici, guncelleyici=guncelleyici,
+                         odak_oturumu=odak_oturumu, guncelleyici=guncelleyici,
                          bulut_istemci=bulut_istemci, bulut_senkron=bulut_senkron),
         host="127.0.0.1", port=port, log_level="warning",
     ))
@@ -366,6 +368,7 @@ def main() -> None:
         # --- Düzgün kapanış: açık oturumu veritabanına yaz ve son bulut özetini gönder ---
         mini_sayac.sonlandir()
         takipci.durdur()
+        odak_oturumu.kapat(time.time())   # Oturum bitmez; açılışta kaldığı yerden sürer
         bulut_senkron.durdur()
         if yedekci:
             yedekci.durdur()

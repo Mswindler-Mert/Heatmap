@@ -52,6 +52,9 @@ tepsi.py (pystray, ana thread)
 | `takipci.py` | Saniyelik döngü, oturum aç/kapat, uyku tespiti, arayüz için durum özeti |
 | `depo.py` | Tüm SQL. Her işlemde bağlantı açılıp kapanır (thread güvenliği için) |
 | `ozet.py` | `Adlandirici` (okunabilir ad, site ayırma), `seri_hesapla` |
+| `odak.py` | Odak Puanı çekirdeği (`aralik_odak_hesapla`) ve günlük analitik |
+| `odak_oturumu.py` | Odak Oturumu: `karne_hesapla` (saf) + `OdakOturumuYoneticisi` (durum makinesi, `Takipci.tik_kancasi` ile saniyede bir) |
+| `odak_uyum.py` | Eski `/api/odak` alan adlarını Odak Oturumu'ndan doldurur |
 | `kart.py` | Paylaşım kartı: `kart_verisi()` + `kart_ciz()` |
 | `web/api.py` | `uygulama_olustur(takipci, depo, ayarlar)` |
 | `main.py` | Parçaları kurar; `dedektorleri_kur()` modül sırasını belirler |
@@ -605,6 +608,10 @@ Tuzaklar:
 
 ## 6. Doğrulanmamış varsayımlar (ilk iş bunlara bak)
 
+- Odak Oturumu arayüzü önizlemede sahte pencere verisiyle denendi; Windows bildirimleri ve mini sayacın
+  yeni düğmeleri (⏱, ■, sağ tık menüsü) gerçek masaüstünde gözle denenmedi.
+- Odak Oturumu'nda bilinen sınır: 15 saniyeden kısa bakışlar motor toleransında kaldığı için, 14 sn bakıp
+  1 sn dönmek hiç distraction sayılmaz. Kameranın "masada değil" (telefon dahil) kararı AFK kalemine gider.
 - `config/config.toml` içindeki `?` işaretli süreç adları: `Gemini.exe`, `Copilot.exe`,
   `Goodnotes.exe`, `iLovePDF.exe`, `AppleTV.exe`. Gerçek adlar düzeltme ekranında "belirsiz"
   oturum olarak görünür.

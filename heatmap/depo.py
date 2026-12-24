@@ -5,6 +5,8 @@ Tablolar (tanımları ve sürümleri: heatmap/sema.py):
   ogrenilen_kurallar : Senin düzeltmelerinden öğrenilen kurallar.
   saglik_gunluk      : Günlük adım / egzersiz / uyku.
   zincir_halkalari   : Zinciri Kırma halkaları (tam / kurtarma / kalkan).
+  odak_oturumlari    : Odak Oturumu başlangıç/bitiş kayıtları (süreler oturumlar'dan hesaplanır).
+  odak_molalari      : Odak oturumlarının molaları.
 
 Zamanlar "epoch saniyesi" (1970'ten beri geçen saniye, time.time() çıktısı)
 olarak saklanır; iki zamanı çıkarmak süreyi verdiği için hesap kolaydır.
@@ -286,6 +288,11 @@ class Depo:
             return gun
         return gun_modulu.aktif_gun(simdi, self._gun_baslangici,
                                     self._tasma_kanitlari(bitis_sonrasi, simdi), self._tasma_baslangic)
+
+    def anin_gunu(self, zaman: float) -> date:
+        """Verilen anın ait olduğu ÇALIŞMA günü (gece taşması dahil; `gun_araligi` ile aynı sınırlar)."""
+        gun = gun_modulu.bugunun_gunu(zaman, self._gun_baslangici)
+        return gun - timedelta(days=1) if zaman < self.gun_araligi(gun)[0] else gun
 
     @contextmanager
     def _baglan(self):
@@ -861,6 +868,81 @@ class Depo:
                 (ilk_gun.isoformat(), son_gun.isoformat()),
             ).fetchall()
         return {s["tarih"]: s["tur"] for s in satirlar}
+
+    # ------------------------------------------------------------------
+    #  Odak oturumları ve molaları (durum mantığı: heatmap/odak_oturumu.py)
+    # ------------------------------------------------------------------
+    def odak_oturumu_baslat(self, zaman: float, tur: str, hedef_sn: int | None = None,
+                            ritim_odak_dk: int | None = None, ritim_mola_dk: int | None = None,
+                            proje: str | None = None) -> int:
+        """Yeni odak oturumu açar. Zaten açık bir oturum varsa sqlite3.IntegrityError verir."""
+        with self._baglan() as vt:
+            return vt.execute(
+                "INSERT INTO odak_oturumlari (tur, hedef_sn, ritim_odak_dk, ritim_mola_dk, proje, baslangic, son_nabiz)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (tur, hedef_sn, ritim_odak_dk, ritim_mola_dk, proje_temizle(proje), zaman, zaman),
+            ).lastrowid
+
+    def acik_odak_oturumu(self) -> dict | None:
+        with self._baglan() as vt:
+            satir = vt.execute("SELECT * FROM odak_oturumlari WHERE bitis IS NULL").fetchone()
+        return dict(satir) if satir else None
+
+    def odak_oturumu_getir(self, odak_id: int) -> dict | None:
+        with self._baglan() as vt:
+            satir = vt.execute("SELECT * FROM odak_oturumlari WHERE id = ?", (odak_id,)).fetchone()
+        return dict(satir) if satir else None
+
+    def odak_oturumlari(self, baslangic: float, bitis: float) -> list[dict]:
+        """[baslangic, bitis) içinde BAŞLAMIŞ ve bitmiş odak oturumları, yeniden eskiye."""
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                "SELECT * FROM odak_oturumlari WHERE bitis IS NOT NULL AND baslangic >= ? AND baslangic < ?"
+                " ORDER BY baslangic DESC", (baslangic, bitis)).fetchall()
+        return [dict(s) for s in satirlar]
+
+    def odak_molalari(self, odak_id: int) -> list[dict]:
+        with self._baglan() as vt:
+            satirlar = vt.execute("SELECT * FROM odak_molalari WHERE odak_oturum_id = ? ORDER BY baslangic, id",
+                                  (odak_id,)).fetchall()
+        return [dict(s) for s in satirlar]
+
+    def odak_nabiz(self, odak_id: int, zaman: float) -> None:
+        with self._baglan() as vt:
+            vt.execute("UPDATE odak_oturumlari SET son_nabiz = MAX(son_nabiz, ?) WHERE id = ? AND bitis IS NULL",
+                       (zaman, odak_id))
+
+    def odak_hedef_bildirildi(self, odak_id: int, zaman: float) -> None:
+        with self._baglan() as vt:
+            vt.execute("UPDATE odak_oturumlari SET hedef_bildirildi = ? WHERE id = ?", (zaman, odak_id))
+
+    def odak_mola_ekle(self, odak_id: int, baslangic: float, bitis: float | None, neden: str) -> None:
+        """Mola ekler; bitis=None süren mola demektir."""
+        with self._baglan() as vt:
+            vt.execute("INSERT INTO odak_molalari (odak_oturum_id, baslangic, bitis, neden) VALUES (?, ?, ?, ?)",
+                       (odak_id, baslangic, bitis, neden))
+
+    def odak_mola_bitir(self, odak_id: int, zaman: float) -> None:
+        with self._baglan() as vt:
+            vt.execute("UPDATE odak_molalari SET bitis = MAX(baslangic, ?) WHERE odak_oturum_id = ? AND bitis IS NULL",
+                       (zaman, odak_id))
+
+    def odak_oturumu_bitir(self, odak_id: int, zaman: float, neden: str) -> None:
+        """Oturumu (ve açık molasını) tek işlemde kapatır; bitişten sonra başlayan molaları atar."""
+        with self._baglan() as vt:
+            vt.execute("DELETE FROM odak_molalari WHERE odak_oturum_id = ? AND baslangic >= ?", (odak_id, zaman))
+            vt.execute("UPDATE odak_molalari SET bitis = ? WHERE odak_oturum_id = ? AND (bitis IS NULL OR bitis > ?)",
+                       (zaman, odak_id, zaman))
+            vt.execute("UPDATE odak_oturumlari SET bitis = MAX(baslangic, ?), bitis_nedeni = ?"
+                       " WHERE id = ? AND bitis IS NULL", (zaman, neden, odak_id))
+
+    def odak_oturumu_sil(self, odak_id: int) -> bool:
+        """Bitmiş bir odak oturumunun karnesini siler. Pasif kayıtlara (`oturumlar`) dokunmaz."""
+        with self._baglan() as vt:
+            silinen = vt.execute("DELETE FROM odak_oturumlari WHERE id = ? AND bitis IS NOT NULL", (odak_id,)).rowcount
+            if silinen:
+                vt.execute("DELETE FROM odak_molalari WHERE odak_oturum_id = ?", (odak_id,))
+        return silinen > 0
 
     # ------------------------------------------------------------------
     #  Sağlık verisi (adım, egzersiz, uyku)

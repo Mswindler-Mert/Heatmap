@@ -33,6 +33,7 @@ class Takipci:
         self.dedektorler = dedektorler
         self.motor = motor
         self.oturum_bitis_kancasi = oturum_bitis_kancasi
+        self.tik_kancasi = None         # Her taramadan sonra çağrılır: tik_kancasi(simdi) (Odak Oturumu)
 
         self.duraklatildi = False
         self._aktif_proje: str | None = None
@@ -156,10 +157,21 @@ class Takipci:
     def _dongu(self) -> None:
         # wait(): aralık kadar bekler; durdur() çağrılırsa beklemeyi kesip True döner.
         while not self._dur.wait(self.aralik_sn):
+            simdi = time.time()
             try:
-                self.tik(time.time())
+                self.tik(simdi)
             except Exception as hata:  # Tek bir hata bütün takibi öldürmesin
                 print(f"[takipci] hata: {hata!r}", flush=True)
+            self._kancayi_calistir(simdi)
+
+    def _kancayi_calistir(self, simdi: float) -> None:
+        """Kilit DIŞINDA ve hatası yakalanarak: odak oturumundaki bir sorun pasif takibi etkileyemez."""
+        if self.tik_kancasi is None:
+            return
+        try:
+            self.tik_kancasi(simdi)
+        except Exception as hata:
+            print(f"[odak oturumu] hata: {hata!r}", flush=True)
 
     # ------------------------------------------------------------------
     #  Tek bir tarama
