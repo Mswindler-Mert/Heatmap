@@ -118,7 +118,11 @@ def karne_hesapla(oturum: dict, molalar: list[dict], satirlar: list[dict], simdi
 
     sapma_listesi = _araliklari_birlestir([(a, b + BITISIK_SN) for a, b, _ in distraction])
     sapma_listesi = [(a, b - BITISIK_SN) for a, b in sapma_listesi]
-    son_mola_bitisi = max((b for _, b, _ in mola_araliklari), default=bas)
+    # Mola ritmi sayacını yalnızca ritim molası ya da en az onun kadar süren bir ara sıfırlar;
+    # iki dakikalık bir duraklama "molaya 5 dk kaldı"yı baştan başlatmaz.
+    ritim_mola_sn = (oturum.get("ritim_mola_dk") or 0) * 60
+    son_mola_bitisi = max((b for m, (a, b, _) in zip(molalar, mola_araliklari, strict=True)
+                           if m["neden"] == "ritim" or b - a >= ritim_mola_sn), default=bas)
     etkin_sonlar = [b for ad in ("mola", "net_odak", "distraction", "hazirlik", "kararsiz") for _, b, _ in parcalar[ad]]
 
     hedef = oturum.get("hedef_sn")
@@ -234,7 +238,8 @@ class OdakOturumuYoneticisi:
         self.depo = depo
         self.takipci = takipci
         self.ayarlar_kaynagi = ayarlar_kaynagi
-        self.adlandirici_kaynagi = adlandirici_kaynagi or (lambda: Adlandirici(ayarlar_kaynagi()))
+        self.adlandirici_kaynagi = adlandirici_kaynagi or self._adlandirici
+        self._adlandirici_onbellek: tuple[dict, Adlandirici] | None = None
         self._kilit = threading.RLock()
         self._bildirimler: deque[tuple[str, str]] = deque(maxlen=10)   # Tepsi yoksa birikip şişmesin
         self._onbellek: tuple[float, dict] | None = None               # (hesaplandığı an, durum)
@@ -243,6 +248,13 @@ class OdakOturumuYoneticisi:
         self._biten_ritim_molasi: int | None = None                    # Bildirimi verilmiş molanın numarası
         self._yukle()
         self._son_an = self._oturum["son_nabiz"] if self._oturum else None
+
+    def _adlandirici(self) -> Adlandirici:
+        """Ayarlar değişmedikçe aynı nesne (her saniye yeniden kurulmasın)."""
+        ayarlar = self.ayarlar_kaynagi()
+        if self._adlandirici_onbellek is None or self._adlandirici_onbellek[0] is not ayarlar:
+            self._adlandirici_onbellek = (ayarlar, Adlandirici(ayarlar))
+        return self._adlandirici_onbellek[1]
 
     # --- veritabanı durumu ------------------------------------------------
     def _yukle(self) -> None:
@@ -402,14 +414,20 @@ class OdakOturumuYoneticisi:
                 self._nabiz_yaz(simdi)
 
     # --- kullanıcı düğmeleri ----------------------------------------------
-    def baslat(self, tur: str = "acik", hedef_dk: int | None = None, ritim: tuple[int, int] | None = None,
-               proje: str | None = None, simdi: float | None = None) -> dict:
+    def baslatilabilir_olmali(self, simdi: float | None = None) -> None:
+        """Yeni oturum açılamayacaksa OdakHatasi verir."""
         simdi = self.depo.simdi() if simdi is None else simdi
         with self._kilit:
             self.tik(simdi)
             if self._oturum is not None:
                 raise OdakHatasi("Zaten süren bir odak oturumu var.")
             self._takip_acik_olmali()
+
+    def baslat(self, tur: str = "acik", hedef_dk: int | None = None, ritim: tuple[int, int] | None = None,
+               proje: str | None = None, simdi: float | None = None) -> dict:
+        simdi = self.depo.simdi() if simdi is None else simdi
+        with self._kilit:
+            self.baslatilabilir_olmali(simdi)
             if tur not in ("hedefli", "acik"):
                 raise OdakHatasi("Oturum türü 'hedefli' ya da 'acik' olmalı.")
             if tur == "hedefli" and not (hedef_dk and 1 <= hedef_dk <= EN_UZUN_HEDEF_DK):
@@ -480,6 +498,7 @@ class OdakOturumuYoneticisi:
         ritim = None
         if oturum["ritim_odak_dk"]:
             ritim = {"odak_dk": oturum["ritim_odak_dk"], "mola_dk": oturum["ritim_mola_dk"],
+                     "tamamlanan_tur": sum(1 for m in self._molalar if m["neden"] == "ritim"),
                      "molaya_kalan_sn": max(0, round(oturum["ritim_odak_dk"] * 60 - karne["son_moladan_beri_net_sn"]))}
         mola_ozeti = None
         if mola is not None:

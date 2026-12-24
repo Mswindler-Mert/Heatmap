@@ -38,7 +38,9 @@ from heatmap.esnek_zincir import depo_esnek_zincir
 from heatmap.gun import ayardan_oku as gun_ayardan_oku, ayardan_tasma_oku
 from heatmap.guncelleyici import Guncelleyici
 from heatmap.kart import kart_ciz, kart_verisi
-from heatmap.odak import OdakZamanlayici, gunluk_odak_hesapla
+from heatmap.odak import gunluk_odak_hesapla
+from heatmap.odak_oturumu import EN_UZUN_HEDEF_DK, RITIMLER, OdakHatasi, OdakOturumuYoneticisi
+from heatmap.odak_uyum import OdakZamanlayiciUyumu
 from heatmap.ozet import (
     BILGISAYAR_DISI, GUN_ADLARI, Adlandirici, haftalik_kiyaslama, isi_haritasi, proje_hedef_ozeti,
     saat_gun_matrisi, seri_ozeti, verimli_saatler, zaman_cizelgesi,
@@ -144,11 +146,20 @@ class ProjeHedefIstegi(BaseModel):
 
 
 class OdakIstegi(BaseModel):
-    """Odak zamanlayıcısı (Pomodoro / Derin Çalışma) kontrol isteği."""
+    """Eski odak zamanlayıcısı komutları (Odak Oturumu motoruna çevrilir, bkz. odak_uyum.py)."""
     islem: Literal["baslat", "duraklat", "devam", "sifirla", "ayarla", "atla"]
     mod: Literal["25_5", "50_10", "ozel"] | None = None
     odak_dk: int | None = Field(default=None, ge=1, le=240)
     mola_dk: int | None = Field(default=None, ge=0, le=120)
+    proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
+
+
+class OdakOturumuIstegi(BaseModel):
+    """Odak Oturumu komutu. tur / hedef_dk / ritim / proje yalnızca "baslat"ta kullanılır."""
+    islem: Literal["baslat", "mola", "devam", "bitir"]
+    tur: Literal["hedefli", "acik"] = "acik"
+    hedef_dk: int | None = Field(default=None, ge=1, le=EN_UZUN_HEDEF_DK)
+    ritim: Literal["25_5", "50_10"] | None = None
     proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
 
 
@@ -305,7 +316,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                      yeniden_yukleyici: Callable | None = None,
                      tahminci=None,
                      mini_sayac=None,
-                     odak_zamanlayici: OdakZamanlayici | None = None,
+                     odak_oturumu: OdakOturumuYoneticisi | None = None,
                      guncelleyici: Guncelleyici | None = None,
                      bulut_istemci: BulutIstemci | None = None,
                      bulut_senkron: BulutSenkronlayici | None = None,
@@ -320,7 +331,9 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     tahminci         : heatmap.tahmin.Tahminci; öneriler için. Düzeltme yapılınca yeniden eğitilir.
     """
     ortam = Ortam(ayarlar, tarayici, kamera)
-    odak = odak_zamanlayici if odak_zamanlayici is not None else OdakZamanlayici()
+    odak_yonetici = odak_oturumu if odak_oturumu is not None else OdakOturumuYoneticisi(
+        depo, takipci, lambda: ortam.ayarlar, lambda: ortam.adlandirici)
+    odak = OdakZamanlayiciUyumu(odak_yonetici)
     guncel = guncelleyici if guncelleyici is not None else Guncelleyici(
         paketli=False,
         veri_klasoru=None,
@@ -1081,7 +1094,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/odak")
     def odak_durumu(tarih: date | None = None):
-        """Ortak odak zamanlayıcısı durumu + seçilen günün Rize tarzı Odak Puanı analitiği."""
+        """Süren odak oturumu (eski zamanlayıcı alan adlarıyla) + seçilen günün Rize tarzı Odak Puanı analitiği."""
         sonuc = odak.durum()
         if not sonuc["proje"] and sonuc["durum"] == "hazir":
             sonuc["proje"] = takipci.aktif_proje() or takipci.durum().get("proje") or ""
@@ -1095,9 +1108,17 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.post("/api/odak")
     def odak_kontrol(istek: OdakIstegi):
-        """Odak zamanlayıcısını başlatır, duraklatır, devam ettirir, sıfırlar veya ayarlar."""
+        """Eski zamanlayıcı komutları: başlat, duraklat (mola), devam, sıfırla (bitir), ayarla, atla."""
+        try:
+            return _eski_odak_islemi(istek)
+        except OdakHatasi as hata:
+            raise HTTPException(409, str(hata)) from hata
+
+    def _eski_odak_islemi(istek: OdakIstegi) -> dict:
         simdi = depo.simdi()
         proje = istek.proje
+        if istek.islem == "baslat":
+            odak_yonetici.baslatilabilir_olmali(simdi)   # Başlamayacaksa proje de değişmesin
         if proje is not None:
             temiz = proje_temizle(proje)
             if temiz:
@@ -1118,6 +1139,51 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         if istek.islem == "atla":
             return odak.atla()
         return odak.ayarla(mod=istek.mod, odak_dk=istek.odak_dk, mola_dk=istek.mola_dk, proje=proje)
+
+    # ------------------------------------------------------------------
+    #  Odak Oturumu + karne (yanıtlarda pencere başlığı yoktur, yalnızca görünen adlar)
+    # ------------------------------------------------------------------
+    @app.get("/api/odak-oturumu")
+    def odak_oturumu_durumu():
+        """Süren oturumun canlı karnesi; oturum yoksa {"durum": "bosta"}."""
+        return odak_yonetici.durum()
+
+    @app.post("/api/odak-oturumu")
+    def odak_oturumu_islemi(istek: OdakOturumuIstegi):
+        """Oturumu başlatır, molaya alır, sürdürür ya da bitirir. "bitir" karneyi de döndürür."""
+        simdi = depo.simdi()
+        if istek.islem == "baslat" and istek.tur == "hedefli" and istek.hedef_dk is None:
+            raise HTTPException(400, "Hedefli oturum için hedef_dk gerekli")
+        try:
+            if istek.islem == "mola":
+                return odak_yonetici.mola_ver(simdi)
+            if istek.islem == "devam":
+                return odak_yonetici.devam_et(simdi)
+            if istek.islem == "bitir":
+                return {"durum": "bosta", "biten": odak_yonetici.bitir(simdi)}
+            odak_yonetici.baslatilabilir_olmali(simdi)   # Başlamayacaksa proje de değişmesin
+            if istek.proje is not None:
+                temiz = proje_temizle(istek.proje)
+                if temiz:
+                    temiz = depo.proje_etiketi_ekle(temiz, zaman=simdi)
+                takipci.aktif_projeyi_ayarla(temiz, simdi)
+            proje = takipci.aktif_proje() or takipci.durum().get("proje")
+            return odak_yonetici.baslat(istek.tur, istek.hedef_dk, RITIMLER.get(istek.ritim), proje, simdi)
+        except OdakHatasi as hata:
+            raise HTTPException(409, str(hata)) from hata
+
+    @app.get("/api/odak-oturumlari")
+    def odak_oturumu_gecmisi():
+        """Son 30 çalışma gününün bitmiş odak oturumları ve karneleri, yeniden eskiye."""
+        ilk_an = depo.gun_araligi(depo.bugun() - timedelta(days=29))[0]
+        return {"oturumlar": odak_yonetici.gecmis(ilk_an, depo.simdi() + 1)}
+
+    @app.delete("/api/odak-oturumlari/{odak_id}")
+    def odak_oturumu_sil(odak_id: int):
+        """Bitmiş bir oturumun karnesini siler; o saatlerin takip kayıtları olduğu gibi kalır."""
+        if not depo.odak_oturumu_sil(odak_id):
+            raise HTTPException(404, "Bitmiş odak oturumu bulunamadı")
+        return {"silindi": odak_id}
 
     @app.delete("/api/proje/etiketler/{ad}")
     def proje_etiketi_sil(ad: str):

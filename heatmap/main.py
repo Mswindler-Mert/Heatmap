@@ -31,8 +31,8 @@ from heatmap.guncelleyici import Guncelleyici
 from heatmap.gun import ayardan_oku as gun_ayardan_oku, ayardan_tasma_oku
 from heatmap.mini_sayac import MiniSayac
 from heatmap.motor import KararMotoru
-from heatmap.odak import OdakZamanlayici
 from heatmap.odak_oturumu import OdakOturumuYoneticisi
+from heatmap.odak_uyum import OdakZamanlayiciUyumu
 from heatmap.tahmin import Tahminci
 from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
@@ -265,7 +265,7 @@ def main() -> None:
     def gunluk_hedef_sn() -> int:
         return int(calisan["ayarlar"].get("hedef", {}).get("gunluk_dk", 0) * 60)
 
-    odak_zamanlayici = OdakZamanlayici()
+    odak_zamanlayici = OdakZamanlayiciUyumu(odak_oturumu)
 
     def mini_proje_sec(ad: str | None) -> None:
         secilen = takipci.aktif_projeyi_ayarla(ad, time.time())
@@ -285,7 +285,7 @@ def main() -> None:
 
     def bildirimleri_kontrol_et() -> list[tuple[str, str]]:
         simdi_mono = time.monotonic()
-        bildirimler = odak_zamanlayici.tik(simdi_mono) + odak_oturumu.bildirimleri_al()
+        bildirimler = odak_oturumu.bildirimleri_al()
         if simdi_mono - son_gunluk_bildirim_kontrol["zaman"] >= 15.0:
             son_gunluk_bildirim_kontrol["zaman"] = simdi_mono
             simdi_dt = datetime.now()
@@ -343,7 +343,7 @@ def main() -> None:
         uygulama_olustur(takipci, depo, ayarlar, tarayici, kamera,
                          ayar_dosyasi=KISISEL_DOSYA, yedek_klasoru=VERI_KLASORU / "yedek", tahminci=tahminci,
                          yeniden_yukleyici=ayarlari_yeniden_yukle, mini_sayac=mini_sayac,
-                         odak_zamanlayici=odak_zamanlayici, guncelleyici=guncelleyici,
+                         odak_oturumu=odak_oturumu, guncelleyici=guncelleyici,
                          bulut_istemci=bulut_istemci, bulut_senkron=bulut_senkron),
         host="127.0.0.1", port=port, log_level="warning",
     ))

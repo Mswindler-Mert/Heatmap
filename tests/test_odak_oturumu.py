@@ -144,6 +144,15 @@ class KarneTesti(unittest.TestCase):
         self.assertEqual((k["son_etkinlik"] - T0) / 60, 40)
         self.assertEqual(k["son_moladan_beri_net_sn"], 15 * 60)
 
+    def test_kisa_ara_ritim_sayacini_sifirlamaz(self):
+        for ara_dk, neden, beklenen in ((2, "kullanici", 25), (4.9, "kesinti", 25), (5, "kullanici", 15), (1, "ritim", 15)):
+            with self.subTest(ara_dk=ara_dk, neden=neden):
+                oturum = {"baslangic": T0, "bitis": None, "hedef_sn": None, "ritim_odak_dk": 25, "ritim_mola_dk": 5}
+                mola = [{"baslangic": T0 + 600, "bitis": T0 + 600 + ara_dk * 60, "neden": neden}]
+                k = karne_hesapla(oturum, mola, [satir(0, 10), satir(10 + ara_dk, 25 + ara_dk)],
+                                  T0 + (25 + ara_dk) * 60, ADLANDIRICI)
+                self.assertEqual(round(k["son_moladan_beri_net_sn"]), beklenen * 60)
+
     def test_puan_senaryolari(self):
         """Tasarımda onaylanan dört senaryo + sınırlar."""
         self.assertEqual(karne([satir(0, 25)], 25)["puan"], 100)
