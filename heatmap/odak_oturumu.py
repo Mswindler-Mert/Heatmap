@@ -11,9 +11,16 @@ tahmin modelinin kararları aynen kullanılır ve sonradan yapılan düzeltmeler
 GİZLİLİK: Karnede pencere/sekme başlığı ASLA yer almaz; yalnızca `Adlandirici.etiket()` adları vardır.
 """
 
+from collections import deque
+from datetime import datetime
+import threading
+
 from heatmap.depo import _aralik_cikar, _araliklari_birlestir, ders_parcalari
+from heatmap.mini_sayac import sure_kisa
 from heatmap.odak import BLOK_HEDEF_SN, DERIN_BLOK_ESIK_SN, aralik_odak_hesapla, seviye_bul
+from heatmap.ozet import Adlandirici
 from heatmap.sinyal import BELIRSIZ, DERS, DERS_DEGIL
+from heatmap.takipci import UYKU_ESIGI_SN
 
 BASLANGIC_PAYI_SN = 60        # Başlangıçta ve mola dönüşünde bu süre distraction sayılmaz
 BITISIK_SN = 2.0              # Bu kadar aralıklı satırlar tek bir sapma sayılır
@@ -192,3 +199,312 @@ def _oturum_puani(satirlar, molalar, bas, bit, net_sn, distraction_sn, mola_sn, 
     else:
         mesaj = f"En uzun bloğun {analiz['en_uzun_blok_dk']} dk; molaları biraz seyrelterek blokları uzatabilirsin."
     return {"puan": puan, "seviye": etiket, "seviye_kodu": kod, "geri_bildirim": mesaj}
+
+
+# =====================================================================
+#  2. Durum makinesi
+# =====================================================================
+#
+#   BOSTA --baslat--> AKTIF <--mola_ver / devam_et--> MOLA
+#                       └---------- bitir -----------┴--> BITTI (karne)
+#
+# Durum ayrıca saklanmaz, veritabanındaki açık satırlardan okunur: açık oturum yoksa BOSTA, açık molası
+# varsa MOLA, yoksa AKTIF. Bu yüzden program çökse de yarıda kalan oturum tutarsız duruma düşmez.
+BOSTA, AKTIF, MOLA = "bosta", "aktif", "mola"
+
+BIRAKILDI_SN = 90 * 60        # Bu kadar süren kesinti / AFK / mola: oturum o anda bırakılmış sayılır
+NABIZ_ARALIGI_SN = 15         # `son_nabiz` bu sıklıkta yazılır
+UYARI_ARASI_SN = 10 * 60      # İki distraction bildirimi arasında en az bu kadar süre
+EN_UZUN_HEDEF_DK = 16 * 60
+RITIMLER = {"25_5": (25, 5), "50_10": (50, 10)}
+
+
+class OdakHatasi(ValueError):
+    """Şu anki durumda yapılamayacak istek (örn. oturum açıkken yeniden başlatmak)."""
+
+
+class OdakOturumuYoneticisi:
+    """Odak oturumunu yürütür. Takip döngüsü `tik()`i, arayüz `durum()` ve düğme işlevlerini çağırır.
+
+    Pasif takibe hiçbir şey YAZMAZ; takipçiden yalnızca "duraklatıldı mı" ve açık satır numarasını okur.
+    Zaman hep parametredir; verilmezse deponun saati kullanılır.
+    """
+
+    def __init__(self, depo, takipci, ayarlar_kaynagi, adlandirici_kaynagi=None):
+        self.depo = depo
+        self.takipci = takipci
+        self.ayarlar_kaynagi = ayarlar_kaynagi
+        self.adlandirici_kaynagi = adlandirici_kaynagi or (lambda: Adlandirici(ayarlar_kaynagi()))
+        self._kilit = threading.RLock()
+        self._bildirimler: deque[tuple[str, str]] = deque(maxlen=10)   # Tepsi yoksa birikip şişmesin
+        self._onbellek: tuple[float, dict] | None = None               # (hesaplandığı an, durum)
+        self._son_karne: tuple[float, dict] | None = None              # Süren oturumun son karnesi
+        self._son_uyari: float | None = None
+        self._biten_ritim_molasi: int | None = None                    # Bildirimi verilmiş molanın numarası
+        self._yukle()
+        self._son_an = self._oturum["son_nabiz"] if self._oturum else None
+
+    # --- veritabanı durumu ------------------------------------------------
+    def _yukle(self) -> None:
+        self._oturum = self.depo.acik_odak_oturumu()
+        self._molalar = self.depo.odak_molalari(self._oturum["id"]) if self._oturum else []
+        self._onbellek = self._son_karne = None
+
+    def _acik_mola(self) -> dict | None:
+        return next((m for m in self._molalar if m["bitis"] is None), None)
+
+    def _durum_kodu(self) -> str:
+        if self._oturum is None:
+            return BOSTA
+        return MOLA if self._acik_mola() else AKTIF
+
+    def _bitir(self, zaman: float, neden: str) -> int:
+        odak_id = self._oturum["id"]
+        self.depo.odak_oturumu_bitir(odak_id, max(zaman, self._oturum["baslangic"]), neden)
+        self._yukle()
+        return odak_id
+
+    # --- karne ------------------------------------------------------------
+    def _karne(self, oturum: dict, molalar: list[dict], simdi: float) -> dict:
+        son = oturum["bitis"] if oturum["bitis"] is not None else simdi
+        satirlar = self.depo.oturumlari_getir(oturum["baslangic"], max(son, oturum["baslangic"]))
+        ayarlar = self.ayarlar_kaynagi()
+        return karne_hesapla(
+            oturum, molalar, satirlar, simdi, self.adlandirici_kaynagi(),
+            bosta_esik_sn=ayarlar.get("bosta", {}).get("esik_sn", 120),
+            # Bitmiş oturumda da gerekir: "Bitir"e basıldığı an açık satır 5 sn'ye kadar geride olabilir.
+            acik_satir_id=self.takipci.acik_oturum_id(),
+        )
+
+    def _suren_karne(self, simdi: float) -> dict:
+        """Süren oturumun karnesi; tik() ile durum() aynı saniyede veritabanını iki kez okumasın."""
+        if self._son_karne is None or not 0 <= simdi - self._son_karne[0] < 1.0:
+            self._son_karne = (simdi, self._karne(self._oturum, self._molalar, simdi))
+        return self._son_karne[1]
+
+    def karne_getir(self, odak_id: int) -> dict | None:
+        """Bitmiş (ya da süren) bir oturumun başlığı + karnesi; yoksa None."""
+        oturum = self.depo.odak_oturumu_getir(odak_id)
+        return self._karne_ozeti(oturum) if oturum else None
+
+    def gecmis(self, baslangic: float, bitis: float) -> list[dict]:
+        return [self._karne_ozeti(o) for o in self.depo.odak_oturumlari(baslangic, bitis)]
+
+    def _karne_ozeti(self, oturum: dict) -> dict:
+        karne = self._karne(oturum, self.depo.odak_molalari(oturum["id"]), self.depo.simdi())
+        return {
+            "id": oturum["id"],
+            "tur": oturum["tur"],
+            "proje": oturum["proje"] or "",
+            "gun": self.depo.anin_gunu(oturum["baslangic"]).isoformat(),   # Başladığı çalışma günü
+            "baslangic": _iso(oturum["baslangic"]),
+            "bitis": _iso(oturum["bitis"]) if oturum["bitis"] is not None else None,
+            "bitis_nedeni": oturum["bitis_nedeni"] or "",
+            "karne": _disari(karne),
+        }
+
+    # --- takip döngüsü ----------------------------------------------------
+    def tik(self, simdi: float) -> None:
+        """Saniyede bir: kurtarma, unutulan oturum, ritim, hedef ve distraction bildirimi."""
+        with self._kilit:
+            onceki, self._son_an = self._son_an, simdi
+            if self._oturum is None:
+                return
+            if onceki is not None and simdi - onceki > UYKU_ESIGI_SN:
+                self._kesintiyi_isle(onceki, simdi)
+            if self._oturum is not None:
+                self._takip_durumunu_isle(simdi)
+                if self._durum_kodu() == MOLA:
+                    self._molayi_isle(simdi)
+                else:
+                    self._aktifi_isle(simdi)
+            if self._oturum is not None and simdi - self._oturum["son_nabiz"] >= NABIZ_ARALIGI_SN:
+                self._nabiz_yaz(simdi)
+
+    def _nabiz_yaz(self, simdi: float) -> None:
+        self.depo.odak_nabiz(self._oturum["id"], simdi)
+        self._oturum["son_nabiz"] = simdi
+
+    def _kesintiyi_isle(self, son_ayakta: float, simdi: float) -> None:
+        """Uyku, çökme ya da programın kapalı kalması: `son_ayakta` anından beri kimse ölçmedi."""
+        if self._durum_kodu() == MOLA:
+            return   # Mola zaten sürüyor; uzunluğuna _molayi_isle bakar
+        if simdi - son_ayakta >= BIRAKILDI_SN:
+            self._bitir(son_ayakta, "kesinti")
+        else:
+            self.depo.odak_mola_ekle(self._oturum["id"], son_ayakta, simdi, "kesinti")
+            self._yukle()
+
+    def _takip_durumunu_isle(self, simdi: float) -> None:
+        """Tepsiden "Takibi duraklat" denirse oturum da molaya geçer; takip açılınca sürer."""
+        mola = self._acik_mola()
+        if self.takipci.duraklatildi and mola is None:
+            self.depo.odak_mola_ekle(self._oturum["id"], simdi, None, "takip_duraklatildi")
+            self._yukle()
+        elif not self.takipci.duraklatildi and mola is not None and mola["neden"] == "takip_duraklatildi" \
+                and simdi - mola["baslangic"] < BIRAKILDI_SN:
+            self.depo.odak_mola_bitir(self._oturum["id"], simdi)
+            self._yukle()
+
+    def _molayi_isle(self, simdi: float) -> None:
+        mola = self._acik_mola()
+        gecen = simdi - mola["baslangic"]
+        if gecen >= BIRAKILDI_SN:
+            self._bitir(mola["baslangic"], "uzun_mola")
+        elif mola["neden"] == "ritim" and gecen >= self._oturum["ritim_mola_dk"] * 60 \
+                and self._biten_ritim_molasi != mola["id"]:
+            self._biten_ritim_molasi = mola["id"]
+            self._bildirimler.append(("Heatmap · Mola bitti!", "Hazır olduğunda oturuma devam et."))
+
+    def _aktifi_isle(self, simdi: float) -> None:
+        oturum = self._oturum
+        karne = self._suren_karne(simdi)
+        if simdi - karne["son_etkinlik"] >= BIRAKILDI_SN:
+            self._bitir(karne["son_etkinlik"], "afk")
+            return
+
+        if oturum["hedef_sn"] and karne["net_odak_sn"] >= oturum["hedef_sn"] and oturum["hedef_bildirildi"] is None:
+            self.depo.odak_hedef_bildirildi(oturum["id"], simdi)
+            oturum["hedef_bildirildi"] = simdi
+            self._bildirimler.append(("Heatmap · Oturum hedefi tamam!",
+                                      f"{sure_kisa(oturum['hedef_sn'])} net odağa ulaştın. Oturum sen bitirene kadar sürer."))
+
+        self._sapma_uyarisi(karne["suren_sapma"], simdi)
+
+        if oturum["ritim_odak_dk"] and karne["son_moladan_beri_net_sn"] >= oturum["ritim_odak_dk"] * 60:
+            self.depo.odak_mola_ekle(oturum["id"], simdi, None, "ritim")
+            self._yukle()
+            self._bildirimler.append(("Heatmap · Mola zamanı!", f"{oturum['ritim_odak_dk']} dk net odak tamamlandı. "
+                                                                f"{oturum['ritim_mola_dk']} dk mola başladı."))
+
+    def _sapma_uyarisi(self, sapma: dict | None, simdi: float) -> None:
+        ayar = self.ayarlar_kaynagi().get("odak", {})
+        if sapma is None or not ayar.get("distraction_bildirim", True):
+            return
+        if sapma["sure_sn"] < max(1, ayar.get("distraction_bildirim_dk", 2)) * 60:
+            return
+        if self._son_uyari is not None and simdi - self._son_uyari < UYARI_ARASI_SN:
+            return
+        self._son_uyari = simdi
+        self._bildirimler.append(("Heatmap · Dikkatin dağıldı mı?",
+                                  f"{sure_kisa(sapma['sure_sn'])} süredir {sapma['ad']} açık. Oturumun seni bekliyor."))
+
+    def bildirimleri_al(self) -> list[tuple[str, str]]:
+        with self._kilit:
+            liste = list(self._bildirimler)
+            self._bildirimler.clear()
+            return liste
+
+    def kapat(self, simdi: float) -> None:
+        """Program düzgün kapanırken: oturum BİTMEZ, yalnızca son ayakta anı yazılır (açılınca kurtarılır)."""
+        with self._kilit:
+            if self._oturum is not None:
+                self._nabiz_yaz(simdi)
+
+    # --- kullanıcı düğmeleri ----------------------------------------------
+    def baslat(self, tur: str = "acik", hedef_dk: int | None = None, ritim: tuple[int, int] | None = None,
+               proje: str | None = None, simdi: float | None = None) -> dict:
+        simdi = self.depo.simdi() if simdi is None else simdi
+        with self._kilit:
+            self.tik(simdi)
+            if self._oturum is not None:
+                raise OdakHatasi("Zaten süren bir odak oturumu var.")
+            self._takip_acik_olmali()
+            if tur not in ("hedefli", "acik"):
+                raise OdakHatasi("Oturum türü 'hedefli' ya da 'acik' olmalı.")
+            if tur == "hedefli" and not (hedef_dk and 1 <= hedef_dk <= EN_UZUN_HEDEF_DK):
+                raise OdakHatasi(f"Hedef 1 ile {EN_UZUN_HEDEF_DK} dakika arasında olmalı.")
+            if ritim is not None and not (1 <= ritim[0] <= 240 and 1 <= ritim[1] <= 120):
+                raise OdakHatasi("Ritim: odak 1-240 dk, mola 1-120 dk olmalı.")
+            ritim_odak, ritim_mola = ritim or (None, None)
+            self.depo.odak_oturumu_baslat(simdi, tur, hedef_dk * 60 if tur == "hedefli" else None,
+                                          ritim_odak, ritim_mola, proje)
+            self._son_uyari = None
+            self._yukle()
+            return self.durum(simdi)
+
+    def mola_ver(self, simdi: float | None = None) -> dict:
+        simdi = self.depo.simdi() if simdi is None else simdi
+        with self._kilit:
+            self._acik_olmali(simdi)
+            if self._durum_kodu() == MOLA:
+                raise OdakHatasi("Oturum zaten molada.")
+            self.depo.odak_mola_ekle(self._oturum["id"], simdi, None, "kullanici")
+            self._yukle()
+            return self.durum(simdi)
+
+    def devam_et(self, simdi: float | None = None) -> dict:
+        simdi = self.depo.simdi() if simdi is None else simdi
+        with self._kilit:
+            self._acik_olmali(simdi)
+            if self._durum_kodu() != MOLA:
+                raise OdakHatasi("Oturum molada değil.")
+            self._takip_acik_olmali()
+            self.depo.odak_mola_bitir(self._oturum["id"], simdi)
+            self._yukle()
+            return self.durum(simdi)
+
+    def bitir(self, simdi: float | None = None) -> dict:
+        """Oturumu bitirir ve karnesini döndürür."""
+        simdi = self.depo.simdi() if simdi is None else simdi
+        with self._kilit:
+            self._acik_olmali(simdi)
+            return self.karne_getir(self._bitir(simdi, "kullanici"))
+
+    def _acik_olmali(self, simdi: float) -> None:
+        self.tik(simdi)   # Uykudan hemen sonra basıldıysa önce kesinti işlensin
+        if self._oturum is None:
+            raise OdakHatasi("Süren bir odak oturumu yok.")
+
+    def _takip_acik_olmali(self) -> None:
+        if self.takipci.duraklatildi:
+            raise OdakHatasi("Takip duraklatılmış. Önce takibi devam ettir.")
+
+    # --- arayüz -----------------------------------------------------------
+    def durum(self, simdi: float | None = None) -> dict:
+        """Arayüzün göstereceği özet. Mini sayaç saniyede 4 kez sorduğu için 1 sn önbellekli."""
+        simdi = self.depo.simdi() if simdi is None else simdi
+        with self._kilit:
+            if self._onbellek is not None and 0 <= simdi - self._onbellek[0] < 1.0:
+                return self._onbellek[1]
+            sonuc = self._durum_hesapla(simdi)
+            self._onbellek = (simdi, sonuc)
+            return sonuc
+
+    def _durum_hesapla(self, simdi: float) -> dict:
+        kod = self._durum_kodu()
+        if kod == BOSTA:
+            return {"durum": BOSTA}
+        oturum, mola = self._oturum, self._acik_mola()
+        karne = self._suren_karne(simdi)
+        ritim = None
+        if oturum["ritim_odak_dk"]:
+            ritim = {"odak_dk": oturum["ritim_odak_dk"], "mola_dk": oturum["ritim_mola_dk"],
+                     "molaya_kalan_sn": max(0, round(oturum["ritim_odak_dk"] * 60 - karne["son_moladan_beri_net_sn"]))}
+        mola_ozeti = None
+        if mola is not None:
+            gecen = max(0, round(simdi - mola["baslangic"]))
+            kalan = max(0, oturum["ritim_mola_dk"] * 60 - gecen) if mola["neden"] == "ritim" else None
+            mola_ozeti = {"neden": mola["neden"], "sure_sn": gecen, "kalan_sn": kalan}
+        return {
+            "durum": kod,
+            "id": oturum["id"],
+            "tur": oturum["tur"],
+            "proje": oturum["proje"] or "",
+            "baslangic": _iso(oturum["baslangic"]),
+            "ritim": ritim,
+            "mola": mola_ozeti,
+            "suren_sapma": None if karne["suren_sapma"] is None or mola is not None else
+            {"sure_sn": karne["suren_sapma"]["sure_sn"], "ad": karne["suren_sapma"]["ad"]},
+            "karne": _disari(karne),
+        }
+
+
+def _iso(zaman: float) -> str:
+    return datetime.fromtimestamp(zaman).isoformat(timespec="seconds")
+
+
+def _disari(karne: dict) -> dict:
+    """Karnenin arayüze giden kısmı (durum makinesinin ara değerleri hariç)."""
+    return {ad: deger for ad, deger in karne.items()
+            if ad not in ("son_etkinlik", "son_moladan_beri_net_sn", "suren_sapma")}
