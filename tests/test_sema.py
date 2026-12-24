@@ -60,7 +60,7 @@ class SemaTesti(unittest.TestCase):
             tablolar = {s[0] for s in vt.execute("SELECT name FROM sqlite_master")}
         self.assertTrue({"oturumlar", "ogrenilen_kurallar", "saglik_gunluk",
                          "zincir_halkalari", "proje_etiketleri",
-                         "oturumlar_bitis"} <= tablolar)
+                         "oturumlar_bitis", "odak_oturumlari", "odak_molalari"} <= tablolar)
 
     def test_yeni_dosya(self):
         self.assertEqual(semayi_guncelle(self.db, self.yedekler), [n for n, _, _ in GOCLER])
@@ -173,6 +173,40 @@ class SemaTesti(unittest.TestCase):
         with self.vt() as vt:
             self.assertEqual(surumu_oku(vt), GUNCEL_SURUM)
             self.assertEqual(vt.execute("SELECT COUNT(*) FROM mazeret_gunleri").fetchone()[0], 1)
+
+    def test_v9_dan_v10_a_gecis_veriyi_korur_ve_tekrar_calismaz(self):
+        semayi_guncelle(self.db, gocler=GOCLER[:9])
+        with self.vt() as vt:
+            vt.execute("INSERT INTO oturumlar (baslangic, bitis, hukum, kaynak, uygulama, dis_kimlik)"
+                       " VALUES (1000, 4600, 'ders', 'tablet', 'com.notes', 'k1')")
+            vt.commit()
+            once = vt.execute("SELECT * FROM oturumlar").fetchall()
+            sutunlar = vt.execute("PRAGMA table_info(oturumlar)").fetchall()
+        self.assertEqual(semayi_guncelle(self.db, self.yedekler), [10])
+        self.assertEqual(len(list(self.yedekler.glob("heatmap-gocmeden-once-v9-*.db"))), 1)
+        self.assertEqual(semayi_guncelle(self.db, self.yedekler), [])
+        with self.vt() as vt:   # oturumlar tablosuna satır/sütun eklenmez
+            self.assertEqual(vt.execute("SELECT * FROM oturumlar").fetchall(), once)
+            self.assertEqual(vt.execute("PRAGMA table_info(oturumlar)").fetchall(), sutunlar)
+            GOCLER[9][2](vt)    # Taşıma işlevi ikinci kez çalışsa da hata vermez (idempotent)
+        self.guncel_mi()
+
+    def test_ayni_anda_tek_acik_odak_oturumu(self):
+        depo = Depo(self.db)
+        ilk = depo.odak_oturumu_baslat(1000, "acik")
+        with self.assertRaises(sqlite3.IntegrityError):
+            depo.odak_oturumu_baslat(2000, "hedefli", 3600)
+        self.assertFalse(depo.odak_oturumu_sil(ilk))   # Süren oturum silinemez
+        depo.odak_mola_ekle(ilk, 1500, None, "kullanici")
+        with self.assertRaises(sqlite3.IntegrityError):
+            depo.odak_mola_ekle(ilk, 1600, None, "ritim")
+        depo.odak_oturumu_bitir(ilk, 3000, "kullanici")
+        self.assertEqual(depo.odak_molalari(ilk)[0]["bitis"], 3000)
+        ikinci = depo.odak_oturumu_baslat(4000, "hedefli", 3600)
+        self.assertEqual(depo.acik_odak_oturumu()["id"], ikinci)
+        self.assertEqual([o["id"] for o in depo.odak_oturumlari(0, 9999)], [ilk])
+        self.assertTrue(depo.odak_oturumu_sil(ilk))
+        self.assertEqual(depo.odak_molalari(ilk), [])
 
 
 class SupabaseSemaGizlilikTesti(unittest.TestCase):

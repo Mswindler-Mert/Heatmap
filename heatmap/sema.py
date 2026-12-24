@@ -12,6 +12,7 @@ Program açılınca bu numaraya bakılır ve eksik taşımalar SIRAYLA uygulanı
     sürüm 6  ->  7 : proje_etiketleri haftalık hedef (dk) ve sınav/teslim tarihi sütunları
     sürüm 7  ->  8 : geriye dönük uyumluluk adımı (eski v8 veritabanları hata vermeden açılır)
     sürüm 8  ->  9 : oturumlar.dis_kimlik sütunu (Heatmap Mobil'den gelen tablet/telefon oturumları)
+    sürüm 9  -> 10 : odak_oturumlari ve odak_molalari tabloları (Odak Oturumu + karne)
 
 Kurallar:
   * Var olan bir taşıma ASLA değiştirilmez; şema değişecekse listenin sonuna YENİ bir
@@ -126,6 +127,40 @@ def _g9_dis_kimlik(vt) -> None:
                " ON oturumlar (dis_kimlik) WHERE dis_kimlik IS NOT NULL")
 
 
+def _g10_odak_oturumlari(vt) -> None:
+    # Yalnızca oturumun başı, sonu ve molaları saklanır. Net odak / distraction / AFK süreleri
+    # `oturumlar` tablosundan HESAPLANIR (heatmap/odak_oturumu.py); böylece çift sayım olmaz.
+    vt.execute("""
+        CREATE TABLE IF NOT EXISTS odak_oturumlari (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            tur            TEXT NOT NULL,      -- 'hedefli' | 'acik'
+            hedef_sn       INTEGER,            -- net odak hedefi (açık oturumda NULL)
+            ritim_odak_dk  INTEGER,            -- 25/5, 50/10 gibi mola ritmi (yoksa NULL)
+            ritim_mola_dk  INTEGER,
+            proje          TEXT,
+            baslangic      REAL NOT NULL,      -- epoch saniyesi
+            bitis          REAL,               -- NULL = sürüyor
+            son_nabiz      REAL NOT NULL,      -- program en son bu anda ayaktaydı (kurtarma için)
+            bitis_nedeni   TEXT,               -- 'kullanici' | 'kesinti' | 'afk' | 'uzun_mola'
+            hedef_bildirildi REAL              -- hedef bildirimi verildiği an (bir kez verilsin)
+        )""")
+    vt.execute("CREATE INDEX IF NOT EXISTS odak_oturumlari_baslangic ON odak_oturumlari (baslangic)")
+    # Aynı anda en fazla BİR açık oturum olabilir; bunu veritabanı garanti eder.
+    vt.execute("CREATE UNIQUE INDEX IF NOT EXISTS odak_oturumlari_tek_acik"
+               " ON odak_oturumlari (bitis IS NULL) WHERE bitis IS NULL")
+    vt.execute("""
+        CREATE TABLE IF NOT EXISTS odak_molalari (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            odak_oturum_id INTEGER NOT NULL,   -- odak_oturumlari.id
+            baslangic      REAL NOT NULL,
+            bitis          REAL,               -- NULL = mola sürüyor
+            neden          TEXT NOT NULL       -- 'kullanici' | 'ritim' | 'kesinti' | 'takip_duraklatildi'
+        )""")
+    vt.execute("CREATE INDEX IF NOT EXISTS odak_molalari_oturum ON odak_molalari (odak_oturum_id)")
+    vt.execute("CREATE UNIQUE INDEX IF NOT EXISTS odak_molalari_tek_acik"
+               " ON odak_molalari (odak_oturum_id) WHERE bitis IS NULL")
+
+
 GOCLER: list[tuple[int, str, Callable]] = [
     (1, "İlk tablolar: oturumlar, öğrenilen kurallar", _g1_ilk_tablolar),
     (2, "oturumlar.alan_adi sütunu (tarayıcı eklentisi)", _g2_alan_adi),
@@ -136,6 +171,7 @@ GOCLER: list[tuple[int, str, Callable]] = [
     (7, "proje_etiketleri haftalık hedef ve teslim tarihi sütunları", _g7_proje_hedefleri),
     (8, "v8 geriye dönük uyumluluk adımı", _g8_uyumluluk),
     (9, "oturumlar.dis_kimlik sütunu (tablet / telefon oturumları)", _g9_dis_kimlik),
+    (10, "odak_oturumlari ve odak_molalari tabloları", _g10_odak_oturumlari),
 ]
 GUNCEL_SURUM = GOCLER[-1][0]
 
