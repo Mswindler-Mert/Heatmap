@@ -24,6 +24,8 @@ YESIL = (62, 207, 142)
 SARI = (245, 183, 79)
 GRI = (120, 128, 145)
 
+WM_CLOSE = 0x0010  # Windows'un "kapan" mesajı (örn. taskkill, kurulum programları)
+
 
 def _ikon_ciz(renk: tuple[int, int, int]) -> Image.Image:
     """Verilen renkte basit, yuvarlak bir ikon resmi üretir."""
@@ -83,6 +85,7 @@ class Tepsi:
             pystray.MenuItem("Çıkış", self._cikis),
         )
         self.ikon = pystray.Icon("heatmap", self._ikonlar["durdu"], "Heatmap", menu)
+        self._kapat_mesajini_dinle()
 
     # --- Menü işlemleri --------------------------------------------------
     def _arayuzu_ac(self, ikon=None, oge=None):
@@ -105,6 +108,17 @@ class Tepsi:
 
     def _otomatik_baslatma_degistir(self, ikon=None, oge=None):
         otomatik_baslatma.ayarla(not otomatik_baslatma.acik_mi())
+
+    def _kapat_mesajini_dinle(self) -> None:
+        """Windows'un "kapan" mesajını "Çıkış" menüsü gibi işler (açık oturum kaydedilir).
+
+        pystray bu mesajı yok sayar: uygulama açık kalır, üstelik menünün gizli penceresi kapandığı
+        için sağ tık menüsü de bir daha açılmaz. pystray'in bunun için açık bir yolu yok; iç
+        tablosu yoksa (Linux ya da farklı bir sürüm) hiçbir şey değiştirilmez.
+        """
+        isleyiciler = getattr(self.ikon, "_message_handlers", None)
+        if isinstance(isleyiciler, dict):
+            isleyiciler[WM_CLOSE] = lambda _wparam, _lparam: self._cikis()
 
     def _cikis(self, ikon=None, oge=None):
         self._dur.set()
@@ -133,6 +147,11 @@ class Tepsi:
         """İkonu gösterir ve "Çıkış" seçilene kadar burada bekler (ana thread'i tutar)."""
         try:
             self.ikon.run(setup=self._guncelleme_dongusu)
+        except OSError:
+            # "Kapan" mesajı menünün gizli penceresine de gittiyse o pencere çoktan kapanmıştır;
+            # pystray onu ikinci kez kapatmaya çalışıp hata verir. Çıkış istendiyse zararsızdır.
+            if not self._dur.is_set():
+                raise
         finally:
             # İkon "Çıkış" menüsü dışında da kapanabilir (örn. pencereye doğrudan kapanış mesajı
             # gelirse). pystray güncelleme döngüsünü daemon OLMAYAN bir thread'de çalıştırır;

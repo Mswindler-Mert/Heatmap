@@ -132,6 +132,31 @@ class TepsiKapanisTesti(unittest.TestCase):
         t.ikon.thread.join(timeout=3)
         self.assertFalse(t.ikon.thread.is_alive())
 
+    def test_windows_kapat_mesaji_cikis_gibi_calisir(self):
+        with mock.patch.object(tepsi_modulu.pystray, "Icon") as sahte_ikon:
+            sahte_ikon.return_value._message_handlers = isleyiciler = {}
+            t = Tepsi(SahteTakipci(), "http://127.0.0.1:8765")
+        isleyiciler[tepsi_modulu.WM_CLOSE](0, 0)
+        t.ikon.stop.assert_called_once_with()
+        self.assertTrue(t._dur.is_set())
+
+    def test_cikis_sirasindaki_pencere_hatasi_yutulur(self):
+        # Menü penceresi "kapan" mesajıyla çoktan kapandıysa pystray temizlikte WinError 1400 verir.
+        t, _ = self.kur()
+
+        def run(setup):
+            t._cikis()
+            raise OSError("Geçersiz pencere işleci")
+
+        with mock.patch.object(t.ikon, "run", side_effect=run):
+            t.calistir()  # Hata dışarı çıkarsa kullanıcı boşuna çökme penceresi görür
+
+    def test_cikis_istenmeden_gelen_hata_gizlenmez(self):
+        t, _ = self.kur()
+        with mock.patch.object(t.ikon, "run", side_effect=OSError("ikon kurulamadı")):
+            self.assertRaises(OSError, t.calistir)
+        self.assertTrue(t._dur.is_set())
+
     def test_cikis_menusu_donguyu_bitirir(self):
         t, ogeler = self.kur()
         with mock.patch.object(t.ikon, "stop") as stop:
