@@ -4,6 +4,8 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+## 0.10.0 (2026-12-25)
+
 - **Kapanışta asılı kalan süreç düzeltildi (`heatmap/tepsi.py`):** Tepsi ikonu "Çıkış" menüsü dışında bir kapanış mesajıyla kapanınca kayıtlar yapılıp port boşalıyor ama Python süreci arka planda açık kalıyordu; artık süreç de bitiyor.
 - **Odak Oturumu ve Distraction Karnesi (`heatmap/odak_oturumu.py`, şema v10):** Odak Zamanlayıcısının yerini alır. Özet sayfasından hedefli (25 dk, 50 dk, 2 sa, 4 sa, özel) ya da açık uçlu bir oturum başlatılır; istenirse 25/5 veya 50/10 mola ritmi eklenir. Oturum sürerken net odak, distraction, mola ve bilgisayar başında olunmayan süre canlı görünür; bitince karne çıkar: süre dağılımı, dikkati en çok dağıtan 5 uygulama/site ve oturuma özel Odak Puanı.
   - **Nasıl sayılır:** Ayrı kayıt tutulmaz, karne takip kayıtlarından hesaplanır; sonradan yapılan düzeltmeler karneye de yansır. Hedefi yalnızca net odak doldurur. Tanınmayan pencereler "Kararsız" kalır, ne odak ne distraction sayılır. Başlangıçtaki ve mola dönüşündeki ilk 60 saniye ile 15 saniyeden kısa bakışlar distraction değildir.
