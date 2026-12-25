@@ -7,7 +7,7 @@ Windows açılışında başlat (aç/kapat), çıkış.
 
 import subprocess
 import sys
-import time
+import threading
 import webbrowser
 
 try:
@@ -62,7 +62,7 @@ class Tepsi:
         self.mini_sayac = mini_sayac
         self.bildirim_kontrol = bildirim_kontrol
         self._ikonlar = {"ders": _ikon_ciz(YESIL), "belirsiz": _ikon_ciz(SARI), "durdu": _ikon_ciz(GRI)}
-        self._calisiyor = True
+        self._dur = threading.Event()  # Kurulunca güncelleme döngüsü biter
 
         menu = pystray.Menu(
             # default=True: ikona çift/sol tıklayınca bu çalışır.
@@ -107,7 +107,7 @@ class Tepsi:
         otomatik_baslatma.ayarla(not otomatik_baslatma.acik_mi())
 
     def _cikis(self, ikon=None, oge=None):
-        self._calisiyor = False
+        self._dur.set()
         self.ikon.stop()
 
     # --- İkonu güncel tutma ----------------------------------------------
@@ -115,7 +115,7 @@ class Tepsi:
         """pystray bunu ayrı bir thread'de çalıştırır: her saniye ikon rengini ve ipucunu yeniler."""
         ikon.visible = True
         onceki = None
-        while self._calisiyor:
+        while not self._dur.is_set():
             anahtar, ipucu = ikon_durumu(self.takipci.durum())
             if anahtar != onceki:  # Resmi sadece değişince yenile
                 ikon.icon = self._ikonlar[anahtar]
@@ -127,8 +127,14 @@ class Tepsi:
                         ikon.notify(mesaj, baslik)
                 except Exception:
                     pass
-            time.sleep(1)
+            self._dur.wait(1)
 
     def calistir(self):
         """İkonu gösterir ve "Çıkış" seçilene kadar burada bekler (ana thread'i tutar)."""
-        self.ikon.run(setup=self._guncelleme_dongusu)
+        try:
+            self.ikon.run(setup=self._guncelleme_dongusu)
+        finally:
+            # İkon "Çıkış" menüsü dışında da kapanabilir (örn. pencereye doğrudan kapanış mesajı
+            # gelirse). pystray güncelleme döngüsünü daemon OLMAYAN bir thread'de çalıştırır;
+            # burada da durdurulmazsa döngü sürer ve kayıtlar bittiği hâlde süreç asılı kalır.
+            self._dur.set()

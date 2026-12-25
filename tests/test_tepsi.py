@@ -1,6 +1,7 @@
 """Sistem tepsisi menüsü testleri. Gerçek tepsi ikonu oluşturulmaz (pystray.Icon sahteyle
 değiştirilir) ve gerçek kayıt defterine dokunulmaz (otomatik başlatma çağrıları sahte)."""
 
+import threading
 import unittest
 from unittest import mock
 
@@ -87,6 +88,57 @@ class TepsiMenuTesti(unittest.TestCase):
         _, ogeler = tepsi_kur()
         self.assertEqual(list(ogeler), ["Arayüzü aç", "Mini sayacı göster", "Takibi duraklat",
                                         "Ayar dosyasını aç", "Kamera açık", "Windows açılışında başlat", "Çıkış"])
+
+
+class SahteIkon:
+    """pystray gibi davranır: setup'ı ayrı thread'de başlatır; run() dönünce ikon kapanmış demektir."""
+
+    def __init__(self):
+        self.dongu_basladi = threading.Event()
+        self.thread = None
+
+    @property
+    def title(self):
+        return ""
+
+    @title.setter
+    def title(self, _deger):
+        self.dongu_basladi.set()  # Güncelleme döngüsü en az bir tur attı
+
+    def run(self, setup):
+        # Gerçek pystray'de bu thread daemon değildir; test başarısız olursa takılmasın diye burada öyle.
+        self.thread = threading.Thread(target=setup, args=(self,), daemon=True)
+        self.thread.start()
+        self.dongu_basladi.wait(5)
+
+    def stop(self):
+        pass
+
+
+@unittest.skipIf(tepsi_modulu.pystray is None, "Bu ortamda sistem tepsisi (pystray) arka ucu yok")
+class TepsiKapanisTesti(unittest.TestCase):
+    def kur(self):
+        t, ogeler = tepsi_kur()
+        t.takipci.durum = lambda: {"duraklatildi": False, "calisiyor": False, "bugun_ders_sn": 0}
+        t.ikon = SahteIkon()
+        return t, ogeler
+
+    def test_menu_disinda_kapaninca_dongu_biter(self):
+        # İkon penceresine doğrudan kapanış mesajı gelirse "Çıkış" hiç çağrılmaz; döngü yine de
+        # bitmeli, yoksa kayıtlar yapıldığı hâlde Python süreci asılı kalır.
+        t, _ = self.kur()
+        t.calistir()
+        self.assertTrue(t.ikon.dongu_basladi.is_set())
+        t.ikon.thread.join(timeout=3)
+        self.assertFalse(t.ikon.thread.is_alive())
+
+    def test_cikis_menusu_donguyu_bitirir(self):
+        t, ogeler = self.kur()
+        with mock.patch.object(t.ikon, "stop") as stop:
+            ogeler["Çıkış"](None)
+        stop.assert_called_once_with()
+        t._guncelleme_dongusu(t.ikon)  # Beklemeden dönmeli
+        self.assertFalse(t.ikon.dongu_basladi.is_set())
 
 
 class IkonDurumuTesti(unittest.TestCase):
