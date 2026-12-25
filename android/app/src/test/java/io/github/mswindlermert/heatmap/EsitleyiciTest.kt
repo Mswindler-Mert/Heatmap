@@ -62,13 +62,15 @@ class EsitleyiciTest {
         override var yenilemeJetoni: String = "ilk-refresh-token"
         override var dersPaketleri: Set<String> = setOf("com.samsung.android.app.notes")
         override var sonBasariliMs: Long? = null
+        override var sonrakiTaramaMs: Long? = null
         override var sonHata: String = ""
         override var sonGonderilenSayisi: Int = 0
         override var bekleyenOturumlarJson: String = ""
         override var esitlemeGunluguJson: String = ""
 
-        override fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int) {
+        override fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int, sonrakiTaramaMs: Long) {
             sonBasariliMs = zamanMs
+            this.sonrakiTaramaMs = sonrakiTaramaMs
             sonGonderilenSayisi = gonderilenSayisi
             sonHata = ""
         }

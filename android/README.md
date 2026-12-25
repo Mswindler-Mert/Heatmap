@@ -13,7 +13,7 @@ Python masaüstü uygulamasından tamamen bağımsız bir Gradle projesidir (`an
 | `DersUygulamalari.kt` | Seçilebilir paket doğrulaması (`<= 150` karakter), varsayılan Samsung Notes, tarayıcı uyarısı ve **kesin YouTube engeli** (`com.google.android.youtube*`, `com.google.android.apps.youtube*`). |
 | `OturumToplayici.kt` | `UsageEvents` akışından ders oturumlarını çıkarır; ekran kapanınca/başka uygulamaya geçilince oturumu hemen bitirir, `<= 5 sn` iç geçiş boşluklarını birleştirir, `> 6 saat` blokları veri kaybetmeden 6 saatlik parçalara böler. |
 | `Payload.kt` | Deterministik satır kimliği (`sha256("hm-v1\|cihazId\|paket\|baslangicMs")`), kontrol karaktersiz cihaz adı (`<= 60`), UTC ISO-8601 zaman damgası ve şema doğrulayıcısı. |
-| `Esitleyici.kt` | İlk eşitlemede son `36 saat`, sonrakilerde `sonBasarili - 2 saat` (en çok `3 gün`) penceresini tarar; satırları `100`'lük gruplar halinde gönderir; ağ hatasında imleci ilerletmez. |
+| `Esitleyici.kt` | İlk eşitlemede son `36 saat`, sonrakilerde `sonBasarili - 2 saat` (en çok `3 gün`) penceresini tarar; bu an bir oturumun ortasına düşerse oturumun başından başlar (uzun oturum bölünmez); satırları `100`'lük gruplar halinde gönderir; ağ hatasında imleci ilerletmez. |
 | `UsageOlayKaynagi.kt` | `UsageStatsManager.queryEvents` okuyucusu. Ders listesinde olmayan uygulamaların paket adını sınıf dışına bile çıkarmaz (`paket = null`). |
 | `AnahtarSifreleyici.kt` | `refresh_token` değerini donanım destekli **Android Keystore (`AES-256-GCM`)** ile şifreler. Kullanıcı şifresi hiçbir zaman saklanmaz. |
 | `SupabaseIstemci.kt` | Ek kütüphanesiz (`HttpURLConnection`, yalnızca `HTTPS`, `15 sn` zaman aşımı) Supabase Auth + PostgREST istemcisi (`sb_publishable_...` anahtar uyumlu). |
