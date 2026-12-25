@@ -4,6 +4,8 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Windows'un "kapan" mesajı artık çalışıyor (`heatmap/tepsi.py`):** Uygulama dışarıdan kapatılmak istenince (örn. `/F` olmadan `taskkill`) mesaj yok sayılıyor, uygulama açık kalıyor ve sağ tık menüsü bir daha açılmayabiliyordu. Artık "Çıkış" gibi davranır: açık oturum kaydedilir, süreç biter.
+- **Oturumlar ve canlı durum pencere başlığı göstermiyor (`GET /api/durum`, `GET /api/oturumlar`):** Bu uçlar artık yalnızca okunabilir uygulama/site adını döndürür. Özet'teki "şu an" kutusunda ve Oturumlar listesinde sekme başlığı görünmez, Oturumlar'daki arama da başlıklarda aramaz. Belirsiz başlıklar Karar Bekleyenler sayfasında görünmeye devam eder; kayıtlar ve öğrenme değişmez.
 - **Düzeltmeler CheckPaper'a da yansıyor (`heatmap/checkpaper.py`):** Bir oturumun kararını sonradan değiştirince CheckPaper'daki eski kayıt olduğu gibi kalıyordu; artık son 14 günün düzeltmeleri sonraki eşitlemede oraya da geçer. İlk eşitlemede eski düzeltmeler de işlenir, bu yüzden geçmiş birkaç gün biraz değişebilir. Yalnızca bu bilgisayarın kayıtları değişir; bu bilgisayarda izi olmayan kayıtlar silinmez. Düzeltme yoksa ek istek atılmaz.
 - **Heatmap Mobil 0.1.1: uzun oturum düzeltmesi (`android/`):** İki saati aşan bir ders oturumu buluta eksik gidebiliyor, oturum içindeki ekran değişimi de üst üste binen ikinci bir satır üretebiliyordu; artık oturum tek satırda sonuna kadar uzuyor (6 saati aşarsa eskisi gibi 6 saatlik parçalara bölünür). Buluttaki eski satırlar değişmez.
 

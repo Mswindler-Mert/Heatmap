@@ -243,8 +243,10 @@ class Takipci:
                 "oturum_suresi_sn": round(simdi - self._oturum_baslangic),
                 "anlik": {
                     "hukum": anlik.hukum,
+                    "kaynak": anlik.kaynak,
                     "uygulama": anlik.uygulama,
                     "baslik": anlik.baslik,
+                    "alan_adi": anlik.alan_adi,
                     "aciklama": anlik.aciklama,
                     "proje": anlik_proje,
                 },
