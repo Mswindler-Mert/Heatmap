@@ -14,6 +14,10 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
   - **Mini sayaç ve masaüstü paneli** süren oturumun net odağını ve dağılma süresini gösterir. Mini sayaçta ⏱ başlatır / mola verir, ■ bitirir, sağ tık seçenekleri açar.
   - **API:** `GET/POST /api/odak-oturumu`, `GET /api/odak-oturumlari`, `DELETE /api/odak-oturumlari/{id}`. Eski `/api/odak` aynı alan adlarıyla çalışmaya devam eder. Karnelerde pencere başlığı yer almaz.
   - **Şema v10:** `odak_oturumlari` ve `odak_molalari` tabloları; `oturumlar` tablosu değişmez, taşımadan önce otomatik yedek alınır. Taşınmış veritabanı daha eski bir Heatmap.exe ile açılmaz.
+- **Arayüz hataları düzeltildi (`stil.css`, `index.html`):**
+  - Özet ve Oturumlar sayfaları dar pencerelerde ve telefon genişliğinde sağa taşmıyor; yıllık ısı haritası ve zincir şeridi kendi kartlarının içinde kayıyor.
+  - Yıllık ısı haritasının gün etiketleri (arkadaş haritası dahil) bir satır kaymıştı; Pzt, Çar ve Cum artık doğru satırlarda.
+  - "En verimli saatlerin" grafiğinde bütün çubuklar aynı tabandan başlıyor.
 - **Günlük Odak Puanı düzeltmesi (`heatmap/odak.py`):** Tablet ya da elle eklenen kayıt bilgisayar oturumuyla çakışınca o dakikalar puanda iki kez sayılıyordu; artık günlük süreyle aynı birleşim kuralı kullanılıyor.
 - **Gece taşması (`[hedef] gece_tasmasi_baslangic`, `heatmap/gun.py`):** Varsayılan kapalı. Ayarlar > Hedef ve süreler > "Gece taşması başlangıcı" alanına bir tarih yazılınca, o günden sonra 04:00'ü kesintisiz geçen çalışma bloğu başladığı güne yazılır. Çalışmalar arasında en çok 45 dk boşluk bloğu koparmaz; en geç 07:00'de yeni güne geçilir. Blok sürerken "bugün" dün olarak kalır, bu yüzden zincir ve kalkan erken işlenmez. Kural CheckPaper ile aynıdır (ortak vaka dosyası `tests/tasma_vakalari.json`).
   - **Neler değişmez:** Seçilen tarihten önceki günler, ham oturumlar ve buluta giden özetler (arkadaş kıyası, yarışlar, `daily_summaries`; hep takvim gece yarısı). Satranç siteleri ve elle eklenen kayıtlar bloğu uzatmaz.

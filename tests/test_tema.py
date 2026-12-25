@@ -153,5 +153,24 @@ class TemaSabitRenkVeKontrastTesti(unittest.TestCase):
                     )
 
 
+class YerlesimTestleri(unittest.TestCase):
+    """Dar pencerede yatay taşma ve ısı haritası gün etiketi hatalarının geri gelmemesi için."""
+
+    def test_isi_haritasi_gun_etiketleri_pazartesiden_baslar(self):
+        # Izgara Pazartesi'den başlar (ozet.isi_haritasi, bulut.arkadas_isi_ve_kiyaslama_hesapla)
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        bloklar = re.findall(r'<div class="isi-gun-adlari">(.*?)</div>', html)
+        self.assertEqual(len(bloklar), 2)  # Kendi haritam ve arkadaş haritası
+        for blok in bloklar:
+            etiketler = re.findall(r"<span>(.*?)</span>", blok)
+            self.assertEqual(etiketler, ["Pzt", "", "Çar", "", "Cum", "", ""])
+
+    def test_ana_sutunlar_icerige_gore_genislemez(self):
+        # Düz "1fr" sütunu içeriğinden dar olamaz; geniş ısı haritası sayfayı sağa taşırır
+        css = _yorumlari_temizle(STIL_CSS.read_text(encoding="utf-8"))
+        kabuk = re.findall(r"\.kabuk\s*\{[^}]*grid-template-columns:\s*([^;]+);", css)
+        self.assertEqual(kabuk, ["256px minmax(0, 1fr)", "minmax(0, 1fr)"])
+
+
 if __name__ == "__main__":
     unittest.main()
