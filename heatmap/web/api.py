@@ -255,20 +255,35 @@ def _saat(epoch: float) -> str:
     return datetime.fromtimestamp(epoch).isoformat(timespec="seconds")
 
 
+def _gorunen_ad(kayit: dict, adlandirici: Adlandirici) -> str:
+    """Bir oturumun ya da anlık durumun ekranda görünecek adı (asla pencere başlığı değil)."""
+    kaynak = kayit.get("kaynak")
+    if kaynak in ("pencere", "baslik"):
+        return adlandirici.etiket(kayit)[0]
+    if kaynak == "bosta":
+        return "Bilgisayar başında değil"
+    if kaynak == "manuel":
+        return BILGISAYAR_DISI
+    return adlandirici.uygulama_adi(kayit.get("uygulama") or "")
+
+
+def _durum_json(durum: dict, adlandirici: Adlandirici) -> dict:
+    """Takipçi durumunu pencere başlıkları olmadan döndürür; anlık pencere için görünen adı ekler."""
+    sonuc = {k: v for k, v in durum.items() if k != "baslik"}
+    if "anlik" in durum:
+        anlik = durum["anlik"]
+        sonuc["anlik"] = {k: v for k, v in anlik.items() if k != "baslik"}
+        sonuc["anlik"]["gorunen_ad"] = _gorunen_ad(anlik, adlandirici)
+    return sonuc
+
+
 def _oturum_json(oturum: dict, acik_oturum_id, adlandirici: Adlandirici | None = None) -> dict:
+    """GİZLİLİK: pencere/sekme başlığı DÖNMEZ; yalnızca görünen ad."""
     gorunen_ad = oturum.get("uygulama") or ""
     kategori = ""
     if adlandirici is not None:
-        kaynak = oturum.get("kaynak")
-        if kaynak in ("pencere", "baslik"):
-            gorunen_ad, _ = adlandirici.etiket(oturum)
-        elif kaynak == "bosta":
-            gorunen_ad = "Bilgisayar başında değil"
-        elif kaynak == "manuel":
-            gorunen_ad = BILGISAYAR_DISI
-        else:
-            gorunen_ad = adlandirici.uygulama_adi(oturum.get("uygulama") or "")
-        if kaynak != "bosta":
+        gorunen_ad = _gorunen_ad(oturum, adlandirici)
+        if oturum.get("kaynak") != "bosta":
             kategori = adlandirici.kategori(gorunen_ad)
     return {
         "id": oturum["id"],
@@ -283,7 +298,6 @@ def _oturum_json(oturum: dict, acik_oturum_id, adlandirici: Adlandirici | None =
         "uygulama": oturum["uygulama"],
         "gorunen_ad": gorunen_ad,
         "kategori": kategori,
-        "baslik": oturum["baslik"],
         "suruyor": oturum["id"] == acik_oturum_id,
         "alan_adi": oturum.get("alan_adi") or "",  # eklenti kuruluysa site adı
         "proje": oturum.get("proje") or "",
@@ -397,8 +411,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     # ------------------------------------------------------------------
     @app.get("/api/durum")
     def durum():
-        """Şu an ne algılanıyor, sayaç çalışıyor mu, bugünkü toplam."""
-        return takipci.durum()
+        """Şu an ne algılanıyor, sayaç çalışıyor mu, bugünkü toplam (pencere başlığı dönmez)."""
+        return _durum_json(takipci.durum(), ortam.adlandirici)
 
     @app.get("/api/surum")
     def surum():
@@ -856,7 +870,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
 
     @app.get("/api/oturumlar")
     def oturumlar(tarih: date | None = None):
-        """Bir güne ait oturumlar (varsayılan: bugün), yeniden eskiye."""
+        """Bir güne ait oturumlar (varsayılan: bugün), yeniden eskiye. Pencere başlığı dönmez."""
         bas, bit = depo.gun_araligi(tarih or depo.bugun())
         acik = takipci.durum().get("oturum_id")
         sonuc = []
@@ -1233,7 +1247,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             # Tarayıcı oturumuysa başlığın tamamını, uygulamaysa süreç adını öğren.
             if oturum["kaynak"] == "baslik" and oturum["baslik"]:
                 depo.kural_ekle("baslik", oturum["baslik"], istek.hukum)
-                ogrenilenler.append({"tur": "baslik", "desen": oturum["baslik"]})
+                ogrenilenler.append({"tur": "baslik"})  # Başlığın kendisi yanıta yazılmaz
             elif oturum["kaynak"] == "pencere" and oturum["uygulama"]:
                 depo.kural_ekle("surec", oturum["uygulama"], istek.hukum)
                 ogrenilenler.append({"tur": "surec", "desen": oturum["uygulama"]})

@@ -339,7 +339,8 @@ async function durumuYenile() {
 
   const anlik = d.anlik || {};
   $("algilanan-uygulama").textContent = anlik.uygulama || (duraklatildi ? "Takip duraklatıldı" : "—");
-  $("algilanan-baslik").textContent = anlik.baslik || "";
+  // Pencere başlığı API'den gelmez; altta yalnızca okunabilir uygulama/site adı görünür.
+  $("algilanan-ad").textContent = anlik.gorunen_ad && anlik.gorunen_ad !== anlik.uygulama ? anlik.gorunen_ad : "";
   $("algilanan-aciklama").textContent = anlik.aciklama || "";
 
   const algilananProje = $("algilanan-proje");
@@ -1689,7 +1690,6 @@ function oturumlariSuzVeCiz() {
       o.alan_adi,
       o.proje,
       o.kategori,
-      o.baslik,
       o.aciklama,
       KAYNAK_ADI[o.kaynak],
     ].some((alan) => alan && trKucult(alan).includes(arama)));
@@ -1766,7 +1766,7 @@ function oturumSatiri(o) {
     ust.append(geriAl);
   }
   if (o.oneri) ust.append(oneriRozeti(o.oneri));
-  bilgi.append(ust, el("div", "baslik-metin", o.baslik || ""), el("div", "soluk", o.aciklama || ""));
+  bilgi.append(ust, el("div", "soluk", o.aciklama || ""));
 
   const islemler = el("div", "islemler");
   if (o.kaynak === "manuel") {

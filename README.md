@@ -307,7 +307,7 @@ Sunucu yalnızca `127.0.0.1` üzerinde dinler. Etkileşimli dokümantasyon:
 |---|---|
 | `GET /api/surum` | Çalışan sürüm |
 | `GET /api/ayarlar` · `POST /api/ayarlar` (`{"degisiklikler": {"hedef.gunluk_dk": 90}}`) | Düzenlenebilir ayarlar; kaydet ve yeniden başlatmadan uygula |
-| `GET /api/durum` | Şu an algılanan durum, sayaç, bugünkü toplam, `bugun` (gün sınırına göre bugünün tarihi) ve `gun_baslangici_dk` |
+| `GET /api/durum` | Şu an algılanan durum, sayaç, bugünkü toplam, `bugun` (gün sınırına göre bugünün tarihi) ve `gun_baslangici_dk` (pencere başlığı içermez) |
 | `GET /api/ozet/bugun` | Bugünkü ders süresi |
 | `GET /api/ozet/hafta` | Bu haftanın gün gün süreleri |
 | `GET /api/gunluk?baslangic=2026-11-01&bitis=2026-11-30` | Tarih aralığı için gün gün çalışma süresi + sağlık verisi (adım, egzersiz, uyku; yoksa `null`) |
@@ -325,7 +325,7 @@ Sunucu yalnızca `127.0.0.1` üzerinde dinler. Etkileşimli dokümantasyon:
 | `GET /api/odak-oturumlari` · `DELETE /api/odak-oturumlari/{id}` | Son 30 günün oturum karneleri; silmek takip kayıtlarına dokunmaz |
 | `GET /api/karar-bekleyenler` · `POST` (`{"tur": "baslik", "deger": "...", "hukum": "ders"}`) | Bütün günlerdeki belirsizler ve toplu karar |
 | `GET /api/tahmin` | Öğrenen modelin durumu (örnek sayısı, doğruluk, kapsam) |
-| `GET /api/oturumlar?tarih=2026-11-16` | Bir günün oturumları |
+| `GET /api/oturumlar?tarih=2026-11-16` | Bir günün oturumları (pencere başlığı içermez) |
 | `POST /api/oturumlar/{id}/duzelt` | Oturumu düzelt (`{"hukum": "ders", "ogren": true, "kelime": null}`) |
 | `GET /api/kurallar` · `DELETE /api/kurallar/{id}` | Öğrenilen kurallar |
 | `POST /api/duraklat` | Takibi duraklat / sürdür (`{"duraklat": true}`) |
@@ -346,7 +346,8 @@ Süreler saniye cinsindendir (`ders_sn`).
   tahmin modeli tamamen yerelde çalışır. Yalnızca güncelleme denetimi GitHub'a sürüm sorar.
 - Tarayıcı eklentisi yalnızca site adını (`youtube.com`) ve ses durumunu, yalnızca bu bilgisayardaki
   Heatmap'e gönderir; adresin tamamı ve sayfa içeriği gönderilmez.
-- Pencere başlıkları ve uygulama adları yalnızca `data/heatmap.db` dosyasında saklanır.
+- Pencere başlıkları ve uygulama adları yalnızca `data/heatmap.db` dosyasında saklanır. Arayüzde
+  başlıklar yalnızca karar vermen gereken yerde (Karar Bekleyenler ve öğrenilen kurallar) görünür.
 - `data/` klasörü ve `config/config.toml` `.gitignore` içindedir; depoya girmez.
 - Kamera modülü görüntüyü kaydetmez ve göndermez; kare analizden hemen sonra silinir ve ana
   uygulamaya yalnızca "yüz var / yok, kafa açısı" gibi sonuçlar gider. Bir test, kamera işçisinin

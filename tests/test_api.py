@@ -20,7 +20,10 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from heatmap.bulut import BulutIstemci
+from heatmap.dedektorler.baslik import BaslikDedektoru
+from heatmap.dedektorler.bosta import BostaDedektoru
 from heatmap.dedektorler.kamera import KameraDedektoru
+from heatmap.dedektorler.pencere import PencereDedektoru
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.motor import Durum, KararMotoru
@@ -138,6 +141,47 @@ class ApiTesti(unittest.TestCase):
         self.assertEqual(self.tarayici._rapor["alan_adi"], "youtube.com")
 
     # --- Gizlilik: dashboard ve kart başlık sızdırmaz ----------------------
+    def test_durum_baslik_icermez(self):
+        pencere = {"deger": ("Code.exe", f"{GIZLI}.py - Visual Studio Code")}
+        ayarlar = {**AYARLAR, "pencere": {"ders_surecleri": ["Code.exe"], "ders_degil_surecleri": [],
+                               "tarayici_surecleri": ["brave.exe"], "bilinmeyen_hukum": "belirsiz"},
+                   "baslik": {"ders_kelimeleri": [], "ders_degil_kelimeleri": [], "video_isaretleri": []},
+                   "bosta": {"esik_sn": 120, "video_esik_sn": 1800}}
+        bosta = {"sn": 0}
+        takipci = Takipci(ayarlar, self.depo, [
+            PencereDedektoru(ayarlar, okuyucu=lambda: pencere["deger"]),
+            BaslikDedektoru(ayarlar),
+            BostaDedektoru(ayarlar, okuyucu=lambda: bosta["sn"]),
+        ], KararMotoru(5, 15))
+        simdi = self.depo.simdi()
+        with TestClient(uygulama_olustur(takipci, self.depo, ayarlar), base_url="http://127.0.0.1") as istemci:
+            for deger, bosta_sn, ad in (
+                (pencere["deger"], 0, "VS Code"),
+                (("brave.exe", f"{GIZLI} - YouTube - Brave"), 0, "YouTube"),
+                (("brave.exe", f"{GIZLI} - Brave"), 0, "Diğer web"),
+                (("Code.exe", f"{GIZLI}.py"), 5000, "Bilgisayar başında değil"),
+            ):
+                pencere["deger"], bosta["sn"] = deger, bosta_sn
+                simdi += 1
+                takipci.tik(simdi)
+                self.assertIn(GIZLI, str(takipci.durum()))  # Program içinde başlık hâlâ okunuyor
+                yanit = istemci.get("/api/durum")
+                self.assertNotIn(GIZLI, yanit.text)
+                self.assertNotIn("baslik", yanit.json())
+                self.assertEqual(yanit.json()["anlik"]["gorunen_ad"], ad)
+
+    def test_oturumlar_baslik_icermez(self):
+        self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 20)
+        oid = self.oturum_ekle("brave.exe", "baslik", f"{GIZLI} - YouTube", 40, alan_adi="youtube.com")
+        yanit = self.istemci.get(f"/api/oturumlar?tarih={self.bugun.isoformat()}")
+        self.assertNotIn(GIZLI, yanit.text)
+        self.assertEqual({o["gorunen_ad"] for o in yanit.json()}, {"VS Code", "YouTube"})
+        # Başlıktan kural öğrenirken de başlık yanıta sızmaz; kural yine kaydedilir.
+        duzelt = self.istemci.post(f"/api/oturumlar/{oid}/duzelt",
+                                   json={"hukum": "ders", "ogren": True}, headers=BASLIK)
+        self.assertNotIn(GIZLI, duzelt.text)
+        self.assertEqual(self.depo.ogrenilen_kurallar()[0]["desen"], f"{GIZLI} - YouTube")
+
     def test_dashboard_baslik_icermez(self):
         self.oturum_ekle("brave.exe", "baslik", f"{GIZLI} - YouTube", 40, alan_adi="youtube.com")
         oid = self.oturum_ekle("Code.exe", "pencere", f"{GIZLI}.py", 20)
@@ -442,7 +486,7 @@ class ApiTesti(unittest.TestCase):
             self.assertEqual(tablet["gorunen_ad"], "Samsung Notes")
             self.assertEqual(tablet["kategori"], "Belge ve not")
             self.assertEqual(tablet["aciklama"], "Galaxy Tab S9")
-            self.assertIsNone(tablet["baslik"])
+            self.assertNotIn("baslik", tablet)
 
             cz_yanit = istemci.get(f"/api/zaman-cizelgesi?tarih={tarih_str}")
             self.assertEqual(cz_yanit.status_code, 200)
