@@ -14,6 +14,7 @@ import sqlite3
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 
 from fastapi.testclient import TestClient
 
@@ -89,6 +90,35 @@ class _CheckPaperSunucu(_SahteSupabase):
         self.cp_hata_verilecek_batch: set[int] = set()
         self.cp_batch_sayaci = 0
         self.cp_401_bir_kez = False
+        self.cp_silme_hatasi = False
+
+    def cp_tablo(self) -> dict[tuple[str, str], dict]:
+        """`sessions` tablosunun son hâli: aynı (cihaz, kimlik) yeniden yazılınca satır güncellenir."""
+        return {(s["cihaz_id"], s["kaynak_oturum_id"]): s for s in self.cp_oturumlar}
+
+    def _cp_oturum_oku_ya_da_sil(self, istek, yol: str):
+        sorgu = urllib.parse.parse_qsl(yol.partition("?")[2])
+        satirlar = list(self.cp_tablo().values())
+        for ad, deger in sorgu:
+            islem, _, sinir = deger.partition(".")
+            if ad == "baslangic":
+                sinir_zamani = datetime.fromisoformat(sinir)
+                satirlar = [s for s in satirlar if (datetime.fromisoformat(s[ad]) >= sinir_zamani) == (islem == "gte")]
+            elif islem == "eq":
+                satirlar = [s for s in satirlar if s[ad] == sinir]
+            elif islem == "gt":
+                satirlar = [s for s in satirlar if s[ad] > sinir]
+            elif islem == "in":
+                satirlar = [s for s in satirlar if s[ad] in sinir.strip("()").split(",")]
+        if istek.get_method() == "DELETE":
+            if self.cp_silme_hatasi:
+                raise urllib.error.HTTPError(
+                    istek.full_url, 500, "Server Error", {}, io.BytesIO(b'{"code":"XX000","message":"silinemedi"}'))
+            silinen = {(s["cihaz_id"], s["kaynak_oturum_id"]) for s in satirlar}
+            self.cp_oturumlar = [s for s in self.cp_oturumlar if (s["cihaz_id"], s["kaynak_oturum_id"]) not in silinen]
+            return _JsonYanit(None)
+        satirlar.sort(key=lambda s: s["kaynak_oturum_id"])
+        return _JsonYanit(satirlar[:int(dict(sorgu)["limit"])])
 
     def __call__(self, istek, timeout=10):
         yol = istek.full_url[len(ORNEK_URL):]
@@ -137,6 +167,9 @@ class _CheckPaperSunucu(_SahteSupabase):
                 }
                 self.cp_cihazlar.append(yeni)
                 return _JsonYanit([{"cihaz_id": yeni["id"], "anahtar": None}])
+
+            if yol.startswith("/rest/v1/sessions") and istek.get_method() in ("GET", "DELETE"):
+                return self._cp_oturum_oku_ya_da_sil(istek, yol)
 
             if yol.startswith("/rest/v1/sessions") and istek.get_method() == "POST":
                 self.cp_batch_sayaci += 1
@@ -392,7 +425,8 @@ class CheckPaperSenkronTesti(unittest.TestCase):
             i for i in self.sunucu.istekler
             if any(p in i["url"] for p in ("/devices", "/rpc/cihaz_olustur", "/sessions"))
         ]
-        self.assertEqual(len(cp_istekler), 3)   # GET devices, POST rpc/cihaz_olustur, POST sessions
+        # GET devices, POST rpc/cihaz_olustur, POST sessions ve ilk karşılaştırma (GET sessions: 1 dolu, 1 boş sayfa)
+        self.assertEqual([i["yontem"] for i in cp_istekler], ["GET", "POST", "POST", "GET", "GET"])
         for c in cp_istekler:
             self.assertEqual(c["basliklar"].get("accept-profile"), "checkpaper")
             self.assertEqual(c["basliklar"].get("content-profile"), "checkpaper")
