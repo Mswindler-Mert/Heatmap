@@ -4,6 +4,8 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Heatmap Mobil 0.1.1: uzun oturum düzeltmesi (`android/`):** İki saati aşan bir ders oturumu buluta eksik gidebiliyor, oturum içindeki ekran değişimi de üst üste binen ikinci bir satır üretebiliyordu; artık oturum tek satırda sonuna kadar uzuyor (6 saati aşarsa eskisi gibi 6 saatlik parçalara bölünür). Buluttaki eski satırlar değişmez.
+
 ## 0.10.0 (2026-12-25)
 
 - **Kapanışta asılı kalan süreç düzeltildi (`heatmap/tepsi.py`):** Tepsi ikonu "Çıkış" menüsü dışında bir kapanış mesajıyla kapanınca kayıtlar yapılıp port boşalıyor ama Python süreci arka planda açık kalıyordu; artık süreç de bitiyor.

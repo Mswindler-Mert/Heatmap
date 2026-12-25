@@ -6,7 +6,8 @@ package io.github.mswindlermert.heatmap
  * Tasarim notu (CheckPaper artimli esitleme penceresinden uyarlanmistir):
  * - Ilk esitlemede son 36 saat taranir.
  * - Sonraki esitlemelerde acik/uzayan oturumlarin bitis zamanini guncelleyebilmek icin
- *   `sonBasariliMs - 2 saat` noktasindan taranir (en fazla 3 gun geriye gidilir).
+ *   `sonBasariliMs - 2 saat` noktasindan taranir (en fazla 3 gun geriye gidilir). O an bir oturumun
+ *   ortasina dusuyorsa tarama oturumun basindan baslar; uzun oturumun kimligi degismez, bitisi uzar.
  * - PostgREST istekleri en fazla 100'er satirlik paketlere bolunur.
  * - Hata olursa `sonBasariliMs` ilerletilmez; sonraki denemede veri kaybi yasanmaz.
  * - Hata mesajlarina hicbir zaman erisim/yenileme jetonu veya sifre yazilmaz.
@@ -46,6 +47,9 @@ interface EsitlemeDeposu {
     var yenilemeJetoni: String
     var dersPaketleri: Set<String>
     var sonBasariliMs: Long?
+
+    /** Sonraki taramanin baslangici (`OturumToplayici.bolmeyenBaslangic`); null = henuz kaydedilmedi. */
+    val sonrakiTaramaMs: Long?
     var sonHata: String
     var sonGonderilenSayisi: Int
     var bekleyenOturumlarJson: String
@@ -57,7 +61,7 @@ interface EsitlemeDeposu {
         get() = ""
         set(_) = Unit
 
-    fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int)
+    fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int, sonrakiTaramaMs: Long)
     fun hataKaydet(mesaj: String)
 }
 
@@ -133,7 +137,7 @@ class Esitleyici(
 
         val temizPaketler = DersUygulamalari.listeyiTemizle(depo.dersPaketleri)
         val simdi = saat.simdiMs()
-        val (pencereBaslangicMs, pencereBitisMs) = taramaPenceresi(simdi, depo.sonBasariliMs)
+        val (pencereBaslangicMs, pencereBitisMs) = taramaPenceresi(simdi, depo.sonBasariliMs, depo.sonrakiTaramaMs)
 
         return try {
             val hamOlaylar = if (temizPaketler.isEmpty()) {
@@ -186,7 +190,16 @@ class Esitleyici(
                 depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(kalanKuyruk)
             }
 
-            depo.basariliEsitlemeKaydet(zamanMs = simdi, gonderilenSayisi = toplamGonderilen)
+            depo.basariliEsitlemeKaydet(
+                zamanMs = simdi,
+                gonderilenSayisi = toplamGonderilen,
+                sonrakiTaramaMs = OturumToplayici.bolmeyenBaslangic(
+                    olaylar = hamOlaylar,
+                    dersPaketleri = temizPaketler,
+                    pencereBitisMs = pencereBitisMs,
+                    adayMs = simdi - ORTUSME_SAAT * SAAT_MS
+                )
+            )
             EsitlemeSonucu.Basarili(
                 gonderilenSayisi = toplamGonderilen,
                 istekSayisi = gruplar.size,
@@ -238,13 +251,18 @@ class Esitleyici(
             Regex("(Bearer\\s+\\S+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+|sb_(publishable|secret)_[A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE)
 
         /**
-         * Simdiki zamana ve son basarili esitleme zamanina gore `[baslangicMs, bitisMs]` uretir.
+         * Simdiki zamana ve son basarili esitlemeye gore `[baslangicMs, bitisMs]` uretir.
+         * [sonrakiTaramaMs] yoksa (bu alani bilmeyen surumden guncelleme) 2 saatlik ortusme kullanilir.
          */
-        fun taramaPenceresi(simdiMs: Long, sonBasariliMs: Long?): Pair<Long, Long> {
+        fun taramaPenceresi(
+            simdiMs: Long,
+            sonBasariliMs: Long?,
+            sonrakiTaramaMs: Long? = null
+        ): Pair<Long, Long> {
             val hamBaslangic = if (sonBasariliMs == null) {
                 simdiMs - ILK_TARAMA_SAAT * SAAT_MS
             } else {
-                val ortusmeli = sonBasariliMs - ORTUSME_SAAT * SAAT_MS
+                val ortusmeli = sonrakiTaramaMs ?: (sonBasariliMs - ORTUSME_SAAT * SAAT_MS)
                 val enEski = simdiMs - EN_FAZLA_GERIYE_GUN * GUN_MS
                 maxOf(ortusmeli, enEski)
             }

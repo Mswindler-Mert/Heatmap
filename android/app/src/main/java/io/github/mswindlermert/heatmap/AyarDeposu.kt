@@ -90,6 +90,9 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
             }
         }
 
+    override val sonrakiTaramaMs: Long?
+        get() = prefs.getLong(ANAHTAR_SONRAKI_TARAMA_MS, -1L).takeIf { it > 0L }
+
     override var sonHata: String
         get() = prefs.getString(ANAHTAR_SON_HATA, null).orEmpty()
         set(deger) {
@@ -162,9 +165,10 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
     val girisYapildiMi: Boolean
         get() = baglantiHazirMi && userId.isNotBlank() && yenilemeJetoni.isNotBlank()
 
-    override fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int) {
+    override fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int, sonrakiTaramaMs: Long) {
         prefs.edit()
             .putLong(ANAHTAR_SON_BASARILI_MS, zamanMs)
+            .putLong(ANAHTAR_SONRAKI_TARAMA_MS, sonrakiTaramaMs)
             .putInt(ANAHTAR_SON_GONDERILEN, gonderilenSayisi.coerceAtLeast(0))
             .putString(ANAHTAR_SON_HATA, "")
             .apply()
@@ -209,6 +213,7 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
         private const val ANAHTAR_SIFRELI_JETON = "sifreli_yenileme_jetoni"
         private const val ANAHTAR_DERS_PAKETLERI = "ders_paketleri"
         private const val ANAHTAR_SON_BASARILI_MS = "son_basarili_ms"
+        private const val ANAHTAR_SONRAKI_TARAMA_MS = "sonraki_tarama_ms"
         private const val ANAHTAR_SON_HATA = "son_hata"
         private const val ANAHTAR_SON_GONDERILEN = "son_gonderilen_sayisi"
         private const val ANAHTAR_BEKLEYEN_OTURUMLAR = "bekleyen_oturumlar_json"

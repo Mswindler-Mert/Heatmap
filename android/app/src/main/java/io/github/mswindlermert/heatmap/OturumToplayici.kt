@@ -49,6 +49,29 @@ object OturumToplayici {
         olaylar: List<KullanimOlayi>,
         dersPaketleri: Set<String>,
         pencereBitisMs: Long
+    ): List<DersOturumu> = altiSaatlikParcalaraBol(birlesikOturumlar(olaylar, dersPaketleri, pencereBitisMs))
+
+    /**
+     * [adayMs] bir oturumun icine dusuyorsa o oturumun baslangicini, dusmuyorsa [adayMs] degerini dondurur.
+     *
+     * Sonraki tarama buradan baslar. Tarama oturumun ortasindan baslarsa one gelme olayi gorunmez: uzun oturum
+     * uzamaz, icindeki ekran degisimi de yeni kimlikli ve ust uste binen ikinci bir satir uretir.
+     */
+    fun bolmeyenBaslangic(
+        olaylar: List<KullanimOlayi>,
+        dersPaketleri: Set<String>,
+        pencereBitisMs: Long,
+        adayMs: Long
+    ): Long = birlesikOturumlar(olaylar, dersPaketleri, pencereBitisMs)
+        .firstOrNull { adayMs in it.baslangicMs..it.bitisMs }
+        ?.baslangicMs
+        ?: adayMs
+
+    /** Bosluklari birlestirilmis, henuz 6 saatlik parcalara bolunmemis oturumlar. */
+    private fun birlesikOturumlar(
+        olaylar: List<KullanimOlayi>,
+        dersPaketleri: Set<String>,
+        pencereBitisMs: Long
     ): List<DersOturumu> {
         // Cift guvenlik: YouTube veya bicimi bozuk paketler burada da elenir.
         val izinliler = DersUygulamalari.listeyiTemizle(dersPaketleri)
@@ -117,7 +140,7 @@ object OturumToplayici {
 
         if (hamOturumlar.isEmpty()) return emptyList()
 
-        // 1. Adim: Ayni paketin <= 5 sn bosluklu ardisik parcalarini (6 saati asmadikca) birlestir.
+        // Ayni paketin <= 5 sn bosluklu ardisik parcalarini (6 saati asmadikca) birlestir.
         val birlesmis = mutableListOf<DersOturumu>()
         for (oturum in hamOturumlar) {
             if (oturum.bitisMs <= oturum.baslangicMs) continue
@@ -134,9 +157,13 @@ object OturumToplayici {
             birlesmis.add(oturum)
         }
 
-        // 2. Adim: Tek basina 6 saati asan bloklari veri kaybetmeden 6 saatlik parcalara bol.
+        return birlesmis
+    }
+
+    /** Tek basina 6 saati asan bloklari veri kaybetmeden 6 saatlik parcalara boler. */
+    private fun altiSaatlikParcalaraBol(oturumlar: List<DersOturumu>): List<DersOturumu> {
         val sonuc = mutableListOf<DersOturumu>()
-        for (oturum in birlesmis) {
+        for (oturum in oturumlar) {
             var imlec = oturum.baslangicMs
             while (oturum.bitisMs - imlec > EN_UZUN_OTURUM_MS) {
                 val parcaBitis = imlec + EN_UZUN_OTURUM_MS
