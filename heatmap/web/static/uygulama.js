@@ -411,7 +411,6 @@ async function haftayiYenile() {
   $("hafta-saglik").replaceChildren(...(saglikVar ? h.gunler.map(saglikHucresi) : []));
 
   $("seri").textContent = s.hedef_sn ? `Hedef: ${sureBicimi(s.hedef_sn)}` : "";
-  $("kpi-seri").textContent = `${s.seri_gun} gün`;
 
   const mevcutSeri = s.mevcut_seri ?? s.seri_gun ?? 0;
   const enUzunSeri = s.en_uzun_seri ?? 0;
@@ -852,8 +851,7 @@ async function isiHaritasiniYenile() {
     ? `Hedef tutan gün: ${v.hedef_gunu} · Şu anki seri: ${v.simdiki_seri} gün · En uzun seri: ${v.en_uzun_seri} gün`
     : "";
 
-  // KPI kartlarını ısı haritası özetinden güncelle
-  $("kpi-en-uzun-seri").textContent = `En uzun: ${v.en_uzun_seri} gün`;
+  // Hedef tutan gün KPI kartını ısı haritası özetinden güncelle
   $("kpi-hedef-gunu").textContent = String(v.hedef_gunu);
   $("kpi-aktif-gun").textContent = `${v.aktif_gun} aktif gün (son 12 ay)`;
 }
@@ -1886,7 +1884,7 @@ async function halkaTak(tarih, tur) {
   try {
     await apiGonder("/api/zincir/halka", "POST", { tarih, tur });
     sonTakilanTarih = tarih;
-    await Promise.all([zinciriYenile(), haftayiYenile(), isiHaritasiniYenile()]);
+    await Promise.all([zinciriYenile(), haftayiYenile(), isiHaritasiniYenile(), odakAnalitikVeEsnekZincirYenile()]);
   } catch (hata) {
     console.error(hata);
   }
@@ -1961,10 +1959,6 @@ async function zinciriYenile() {
   $("zincir-kalkan-bilgi").textContent =
     `Kalkan: ${z.kalkan_hakki}/${z.en_fazla_kalkan} · sonraki kalkana ${z.sonraki_kalkana_kalan} tam gün`;
   $("zincir-otomatik").checked = Boolean(z.otomatik_tak);
-
-  // KPI kartı güncel zinciri (kurtarma/kalkan dahil) göstersin
-  $("kpi-seri").textContent = `${z.zincir_uzunlugu} gün`;
-  $("kpi-en-uzun-seri").textContent = `En uzun: ${z.en_uzun_zincir} gün · hedef ${z.kilometre_tasi.sonraki}`;
 
   const serit = $("zincir-serit");
   serit.replaceChildren();
@@ -4169,6 +4163,11 @@ function esnekZinciriCiz(z) {
   $("esnek-seri-deger").textContent = `${z.mevcut_seri || 0} gün`;
   $("esnek-sayaclar").textContent =
     `Tam: ${z.tam_sayisi || 0} · Bronz: ${z.bronz_sayisi || 0} · Kalkan: ${z.kalkan_hakki || 0}/${z.en_fazla_kalkan || 2}`;
+
+  // Üst renkli kutudaki Esnek Zincir sayacını yalnızca burası yazar.
+  $("kpi-seri").textContent = `${z.mevcut_seri || 0} gün`;
+  const enUzunMetin = `En uzun: ${z.en_uzun_seri || 0} gün`;
+  $("kpi-en-uzun-seri").textContent = km.sonraki ? `${enUzunMetin} · hedef ${km.sonraki}` : enUzunMetin;
 
   const kutu = $("esnek-gunler");
   kutu.replaceChildren(...(z.gunler || []).map((g) => {
