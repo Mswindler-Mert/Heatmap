@@ -169,6 +169,13 @@ class KarneTesti(unittest.TestCase):
         gunluk = gunluk_odak_hesapla(satirlar, datetime.fromtimestamp(T0).date(), adlandirici=ADLANDIRICI)
         self.assertEqual(karne(satirlar, 95)["puan"], gunluk["puan"])
 
+    def test_cakisan_molalar_cift_sayilmaz_ve_toplam_tutar(self):
+        for molalar in ([(10, 20), (19.9, 25)], [(19.9, 25), (10, 20), (12, 15)]):
+            with self.subTest(molalar=molalar):
+                k = karne([satir(0, 30)], 30, molalar=molalar)
+                self.assertEqual(dk(k, "mola", "net_odak"), (15, 15))
+                self.assertEqual(k["gecen_sn"], 30 * 60)
+
 
 AYAR = {"genel": {"tarama_araligi_sn": 1}, "bosta": {"esik_sn": 120},
         "adlar": {"Code.exe": "VS Code"}, "siteler": {"YouTube": ["youtube.com"]}}
@@ -439,6 +446,33 @@ class DurumMakinesiTesti(unittest.TestCase):
         self.o.ilerle(5)
         self.o.odak.kapat(self.o.t)
         self.assertEqual(self.o.depo.acik_odak_oturumu()["son_nabiz"], self.o.t)
+
+    def test_uyku_sonrasi_kapat_kesintiyi_isler(self):
+        # 40 dk uyku sonrası hemen kapatma: kesinti molası eklenir, oturum açık kalır ve nabız güncellenir
+        self.o.odak.baslat(simdi=self.o.t)
+        self.o.ilerle(10)
+        son_ayakta = self.o.t
+        self.o.t += 40 * 60
+        self.o.odak.kapat(self.o.t)
+        acik = self.o.depo.acik_odak_oturumu()
+        self.assertIsNotNone(acik)
+        self.assertEqual(acik["son_nabiz"], self.o.t)
+        molalar = self.o.depo.odak_molalari(acik["id"])
+        self.assertEqual(len(molalar), 1)
+        self.assertEqual((molalar[0]["baslangic"], molalar[0]["bitis"], molalar[0]["neden"]),
+                         (son_ayakta, self.o.t, "kesinti"))
+
+        # 100 dk uyku sonrası hemen kapatma: oturum bırakıldığı anda kapanır, nabız yazılmaz
+        o2 = Ortam(self.klasor, "kapat_uzun.db")
+        o2.ilerle(1)
+        o2.odak.baslat(simdi=o2.t)
+        o2.ilerle(10)
+        son_ayakta2 = o2.t
+        o2.t += 100 * 60
+        o2.odak.kapat(o2.t)
+        self.assertIsNone(o2.depo.acik_odak_oturumu())
+        son = o2.depo.odak_oturumlari(0, o2.t)[0]
+        self.assertEqual((son["bitis"], son["bitis_nedeni"]), (son_ayakta2, "kesinti"))
 
     # --- pasif takip değişmez ---------------------------------------------
     def test_pasif_kayitlar_ve_checkpaper_yuku_oturumdan_etkilenmez(self):

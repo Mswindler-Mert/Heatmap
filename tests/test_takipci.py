@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from heatmap.dedektorler.baslik import BaslikDedektoru
 from heatmap.dedektorler.bosta import BostaDedektoru
@@ -139,6 +140,67 @@ class TakipciTesti(unittest.TestCase):
         self.t += 3600                           # bilgisayar 1 saat uyudu
         self.ilerle(30)
         self.assertAlmostEqual(self.ders_sn(), 60, delta=8)
+
+    def test_saat_geri_alininca_oturum_kapanir_ve_motor_sifirlanir(self):
+        self.ilerle(61)                          # 61 sn VS Code
+        self.t -= 300                            # saat 300 sn geri
+        self.takipci.tik(self.t)
+        self.assertGreaterEqual(self.takipci.durum()["bugun_ders_sn"], 0)
+        oturumlar = self.depo.oturumlari_getir(T0 - 400, T0 + 100)
+        self.assertTrue(all(o["bitis"] >= o["baslangic"] for o in oturumlar))
+
+        self.pencere = ("Discord.exe", "Sohbet")
+        self.ilerle(30)
+        self.assertFalse(self.takipci.durum()["calisiyor"])
+
+    def test_saat_oturum_icinde_geri_alininca_satirlar_cakismaz(self):
+        self.ilerle(61)                          # [T0+1, T0+61]
+        self.t -= 20                             # 20 sn geri (oturum başlangıcından sonra)
+        self.takipci.tik(self.t)
+        self.ilerle(10)
+        oturumlar = sorted(self.depo.oturumlari_getir(T0, T0 + 100), key=lambda o: o["baslangic"])
+        self.assertEqual(len(oturumlar), 2)
+        self.assertLessEqual(oturumlar[0]["bitis"], oturumlar[1]["baslangic"])
+        self.assertTrue(all(o["bitis"] >= o["baslangic"] for o in oturumlar))
+
+    def test_saat_kisa_geri_alininca_oturum_bolunmez_ve_yazilmamis_negatif_olmaz(self):
+        self.ilerle(31)                          # son_kayit == T0+31 == son_tik
+        self.t -= 5                              # 5 sn geri: olağan saat eşitlemesi, bölmemeli
+        self.takipci.tik(self.t)
+        self.assertEqual(len(self.depo.oturumlari_getir(T0 - 10, T0 + 100)), 1)
+        kayitli = self.depo.ders_suresi(*self.depo.gun_araligi(self.depo.bugun()))
+        self.assertGreaterEqual(self.takipci.durum()["bugun_ders_sn"], round(kayitli))
+        self.assertGreaterEqual(self.takipci.durum()["bugun_ders_sn"], 0)
+
+    def test_uyku_sonrasi_durdur_uykuyu_calisma_saymaz(self):
+        self.ilerle(30)
+        with patch("heatmap.takipci.time.time", return_value=self.t + 3600):
+            self.takipci.durdur()
+        self.assertAlmostEqual(self.depo.ders_suresi(T0, self.t + 3601), 29, delta=2)
+
+    def test_saat_geri_sonrasi_durdur_son_tikte_kapatir(self):
+        self.ilerle(30)
+        with patch("heatmap.takipci.time.time", return_value=self.t - 300):
+            self.takipci.durdur()
+        self.assertAlmostEqual(self.depo.ders_suresi(T0, self.t + 1), 29, delta=2)
+
+    def test_uyku_sonrasi_duraklat_uykuyu_calisma_saymaz(self):
+        self.ilerle(30)
+        with patch("heatmap.takipci.time.time", return_value=self.t + 3600):
+            self.takipci.duraklat(True)
+        self.assertAlmostEqual(self.depo.ders_suresi(T0, self.t + 3601), 29, delta=2)
+        # Zaten duraklatılmışken yeniden duraklat/durdur ek süre yazmamalı
+        with patch("heatmap.takipci.time.time", return_value=self.t + 7200):
+            self.takipci.duraklat(True)
+            self.takipci.durdur()
+        self.assertAlmostEqual(self.depo.ders_suresi(T0, self.t + 7201), 29, delta=2)
+
+    def test_aralik_ders_ozeti_uyku_suresini_eklemez(self):
+        self.ilerle(33)                          # DB'de 30 sn (T0+1..T0+31), yazılmamış 2 sn (..T0+33)
+        kisa_sn, kisa_adet = self.takipci.aralik_ders_ozeti(T0, self.t + 5000, simdi=self.t + 2)
+        self.assertEqual((kisa_sn, kisa_adet), (34, 1))
+        uyku_sn, uyku_adet = self.takipci.aralik_ders_ozeti(T0, self.t + 5000, simdi=self.t + 3600)
+        self.assertEqual((uyku_sn, uyku_adet), (32, 1))
 
 
 if __name__ == "__main__":

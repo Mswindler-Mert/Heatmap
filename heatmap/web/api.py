@@ -11,6 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import threading
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -345,6 +346,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     tahminci         : heatmap.tahmin.Tahminci; öneriler için. Düzeltme yapılınca yeniden eğitilir.
     """
     ortam = Ortam(ayarlar, tarayici, kamera)
+    # Eşzamanlı ayar/editör yazımlarının birbirinin değişikliğini ezmesini önler.
+    ayar_kilidi = threading.RLock()
     odak_yonetici = odak_oturumu if odak_oturumu is not None else OdakOturumuYoneticisi(
         depo, takipci, lambda: ortam.ayarlar, lambda: ortam.adlandirici)
     odak = OdakZamanlayiciUyumu(odak_yonetici)
@@ -437,28 +440,29 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def _ayar_degisikligini_kaydet_ve_uygula(degisen: dict) -> dict:
         if ayar_dosyasi is None:
             raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
-        if not degisen:
-            return {"tamam": True, "degisen": [], "uyarilar": ortam.ayarlar.get(UYARILAR, [])}
-        try:
-            dosyaya_yaz(ayar_dosyasi, degisen, yedek_klasoru)
-        except AyarDosyasiHatasi as hata:
-            raise HTTPException(409, str(hata)) from hata
+        with ayar_kilidi:
+            if not degisen:
+                return {"tamam": True, "degisen": [], "uyarilar": ortam.ayarlar.get(UYARILAR, [])}
+            try:
+                dosyaya_yaz(ayar_dosyasi, degisen, yedek_klasoru)
+            except AyarDosyasiHatasi as hata:
+                raise HTTPException(409, str(hata)) from hata
 
-        if yeniden_yukleyici is not None:
-            yeni, yeni_tarayici, yeni_kamera = yeniden_yukleyici()
-        else:  # Testler: dosyadan oku, dedektörler aynı kalsın ama proje ve bulut ayarları yenilensin
-            yeni = ayarlari_yukle(ORNEK_DOSYA, ayar_dosyasi)
-            yeni_tarayici, yeni_kamera = ortam.tarayici, ortam.kamera
-            depo.gun_baslangicini_ayarla(gun_ayardan_oku(yeni))
-            depo.gece_tasmasini_ayarla(ayardan_tasma_oku(yeni))
-            takipci.ayarlari_uygula(yeni, takipci.dedektorler)
-            yeni_bulut = yeni.get("bulut", {})
-            bulut.ayarlari_guncelle(
-                yeni_bulut.get("supabase_url", ""),
-                yeni_bulut.get("supabase_anon_key", ""),
-            )
-        ortam.guncelle(yeni, yeni_tarayici, yeni_kamera)
-        return {"tamam": True, "degisen": sorted(degisen), "uyarilar": yeni.get(UYARILAR, [])}
+            if yeniden_yukleyici is not None:
+                yeni, yeni_tarayici, yeni_kamera = yeniden_yukleyici()
+            else:  # Testler: dosyadan oku, dedektörler aynı kalsın ama proje ve bulut ayarları yenilensin
+                yeni = ayarlari_yukle(ORNEK_DOSYA, ayar_dosyasi)
+                yeni_tarayici, yeni_kamera = ortam.tarayici, ortam.kamera
+                depo.gun_baslangicini_ayarla(gun_ayardan_oku(yeni))
+                depo.gece_tasmasini_ayarla(ayardan_tasma_oku(yeni))
+                takipci.ayarlari_uygula(yeni, takipci.dedektorler)
+                yeni_bulut = yeni.get("bulut", {})
+                bulut.ayarlari_guncelle(
+                    yeni_bulut.get("supabase_url", ""),
+                    yeni_bulut.get("supabase_anon_key", ""),
+                )
+            ortam.guncelle(yeni, yeni_tarayici, yeni_kamera)
+            return {"tamam": True, "degisen": sorted(degisen), "uyarilar": yeni.get(UYARILAR, [])}
 
     @app.post("/api/ayarlar")
     def ayarlari_kaydet(istek: AyarDegisikligi):
@@ -468,11 +472,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """
         if ayar_dosyasi is None:
             raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
-        temiz, hatalar = dogrula(istek.degisiklikler)
-        if hatalar:
-            raise HTTPException(400, {"hatalar": hatalar})
-        degisen = degisenleri_bul(ortam.ayarlar, temiz)
-        return _ayar_degisikligini_kaydet_ve_uygula(degisen)
+        with ayar_kilidi:
+            temiz, hatalar = dogrula(istek.degisiklikler)
+            if hatalar:
+                raise HTTPException(400, {"hatalar": hatalar})
+            degisen = degisenleri_bul(ortam.ayarlar, temiz)
+            return _ayar_degisikligini_kaydet_ve_uygula(degisen)
 
     @app.get("/api/editor/kurallar")
     def editor_kurallari():
@@ -487,44 +492,48 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         """[adlar] tablosuna süreç -> okunabilir ad eşlemesi ekler/günceller."""
         if ayar_dosyasi is None:
             raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
-        temiz, hata = editor_ad_degisikligi(ortam.ayarlar, istek.surec, istek.ad)
-        if hata or temiz is None:
-            raise HTTPException(400, hata or "Geçersiz uygulama adı eşlemesi")
-        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
-        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+        with ayar_kilidi:
+            temiz, hata = editor_ad_degisikligi(ortam.ayarlar, istek.surec, istek.ad)
+            if hata or temiz is None:
+                raise HTTPException(400, hata or "Geçersiz uygulama adı eşlemesi")
+            sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+            return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
 
     @app.post("/api/editor/kategori")
     def editor_kategori_guncelle(istek: EditorKategoriIstegi):
         """[kategoriler] tablosunda bir kategoriye uygulama/site etiketi ekler veya çıkarır."""
         if ayar_dosyasi is None:
             raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
-        temiz, hata = editor_kategori_degisikligi(ortam.ayarlar, istek.kategori, istek.uygulama, istek.islem)
-        if hata or temiz is None:
-            raise HTTPException(400, hata or "Geçersiz kategori güncellemesi")
-        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
-        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+        with ayar_kilidi:
+            temiz, hata = editor_kategori_degisikligi(ortam.ayarlar, istek.kategori, istek.uygulama, istek.islem)
+            if hata or temiz is None:
+                raise HTTPException(400, hata or "Geçersiz kategori güncellemesi")
+            sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+            return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
 
     @app.post("/api/editor/kural")
     def editor_kural_ekle(istek: EditorKuralIstegi):
         """Çalışma veya çalışma dışı süreç/kelime/site kuralı ekler."""
         if ayar_dosyasi is None:
             raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
-        temiz, hata = editor_kural_degisikligi(ortam.ayarlar, istek.liste, istek.deger, islem="ekle")
-        if hata or temiz is None:
-            raise HTTPException(400, hata or "Geçersiz kural")
-        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
-        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+        with ayar_kilidi:
+            temiz, hata = editor_kural_degisikligi(ortam.ayarlar, istek.liste, istek.deger, islem="ekle")
+            if hata or temiz is None:
+                raise HTTPException(400, hata or "Geçersiz kural")
+            sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+            return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
 
     @app.delete("/api/editor/kural")
     def editor_kural_sil(istek: EditorKuralIstegi):
         """Çalışma veya çalışma dışı süreç/kelime/site kuralını siler."""
         if ayar_dosyasi is None:
             raise HTTPException(503, "Bu çalıştırmada ayarlar arayüzden kaydedilemez")
-        temiz, hata = editor_kural_degisikligi(ortam.ayarlar, istek.liste, istek.deger, islem="sil")
-        if hata or temiz is None:
-            raise HTTPException(400, hata or "Kural silinemedi")
-        sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
-        return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
+        with ayar_kilidi:
+            temiz, hata = editor_kural_degisikligi(ortam.ayarlar, istek.liste, istek.deger, islem="sil")
+            if hata or temiz is None:
+                raise HTTPException(400, hata or "Kural silinemedi")
+            sonuc = _ayar_degisikligini_kaydet_ve_uygula(degisenleri_bul(ortam.ayarlar, temiz))
+            return {**sonuc, "editor": editor_kurallari_getir(ortam.ayarlar)}
 
     def _odak_analitigi(secili_gun: date) -> dict:
         simdi = depo.simdi()

@@ -2188,35 +2188,44 @@ class BulutSenkronlayici:
                 # Yalnızca yerelde gerçekten oturum kaydı bulunan günler sıfırlanabilir;
                 # boş veya yeni yerel veritabanı buluttaki eski günleri 0'a çekmez.
                 kayitli_gunler = takvim_depo(self.depo).kayitli_gunler(*aralik)
-                self.istemci.gecmis_ozetleri_esitle(
+                gecmis_sonuc = self.istemci.gecmis_ozetleri_esitle(
                     gecmis,
                     aralik=aralik,
                     sifirlanabilir_gunler=kayitli_gunler,
                 )
-                with self._kilit:
-                    self._gecmis_aktarilan_kullanici = uid
+                # Temizlik sorgusu başarısızsa sonraki turda yeniden denenmeli.
+                if not gecmis_sonuc.get("temizleme_hatasi"):
+                    with self._kilit:
+                        self._gecmis_aktarilan_kullanici = uid
                 gecmis_gonderildi = True
             except BulutHatasi:
                 pass
 
-        # Gece yarısı devri (O1): önceki günün son dakikaları ve gece yarısını geçen oturumun
-        # dünkü payı yeni günün ilk eşitlemesinde son hâliyle buluta yazılır.
+        # Gece yarısı devri (O1): son eşitlenen günden düne kadar her gün sırayla gönderilir
+        # (çevrimdışı kalınan günler atlanmaz); biri hata verirse döngü durur ama bugün yine denenir.
+        ilk_gonderilemeyen: date | None = None
+        devir_denendi = False
         if (
             not gecmis_gonderildi
             and not canli_durum_temizle
             and onceki_gun is not None
             and onceki_gun < bugun
         ):
-            try:
-                onceki_ozet = gunluk_ozet_verisi_hazirla(
-                    depo=self.depo,
-                    hedef_sn=hedef_sn,
-                    gun=onceki_gun,
-                    proje_paylas=proje_paylas,
-                )
-                self.istemci.gunluk_ozet_satiri_gonder(onceki_ozet, simdi=simdi_epoch)
-            except BulutHatasi:
-                pass
+            devir_denendi = True
+            gun = max(onceki_gun, bugun - timedelta(days=GECMIS_YUKLEME_GUN_SAYISI))
+            while gun < bugun:
+                try:
+                    onceki_ozet = gunluk_ozet_verisi_hazirla(
+                        depo=self.depo,
+                        hedef_sn=hedef_sn,
+                        gun=gun,
+                        proje_paylas=proje_paylas,
+                    )
+                    self.istemci.gunluk_ozet_satiri_gonder(onceki_ozet, simdi=simdi_epoch)
+                except BulutHatasi:
+                    ilk_gonderilemeyen = gun
+                    break
+                gun += timedelta(days=1)
 
         ozet = gunluk_ozet_verisi_hazirla(
             depo=self.depo,
@@ -2235,7 +2244,12 @@ class BulutSenkronlayici:
         with self._kilit:
             self._son_deneme_mono = time.monotonic()
         sonuc = self.istemci.gunluk_ozet_esitle(ozet=ozet, canli_aktivite=aktivite, simdi=simdi_epoch)
-        if sonuc.get("tamam"):
+        # Devirde hata olduysa yalnızca ilk gönderilemeyen güne kadar ilerle; sonraki tur oradan sürsün.
+        if ilk_gonderilemeyen is not None:
+            with self._kilit:
+                self._son_esitlenen_gun = ilk_gonderilemeyen
+                self._son_esitlenen_kullanici = uid
+        elif sonuc.get("tamam") or devir_denendi:
             with self._kilit:
                 self._son_esitlenen_gun = bugun
                 self._son_esitlenen_kullanici = uid

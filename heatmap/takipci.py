@@ -20,6 +20,9 @@ from heatmap.sinyal import DERS, DEVAM, FIKRIM_YOK, Dedektor, Sinyal
 
 # İki tarama arasında bundan uzun boşluk varsa bilgisayar uyumuş demektir.
 UYKU_ESIGI_SN = 30
+# Saat bundan fazla geri giderse oturum kapatılıp motor sıfırlanır; daha küçük oynamalar
+# olağan saat eşitlemesidir ve oturumu bölmez.
+SAAT_GERI_ESIGI_SN = 5
 # Süren oturumun bitiş anı veritabanına bu sıklıkta yazılır. Program çökse
 # ya da elektrik kesilse bile en fazla bu kadar saniye kaybolur.
 KAYIT_ARALIGI_SN = 5
@@ -57,13 +60,19 @@ class Takipci:
         self._thread = threading.Thread(target=self._dongu, name="takipci", daemon=True)
         self._thread.start()
 
+    def _kapanis_zamani(self, simdi: float) -> float:
+        """Döngü uyku veya saat gerilemesinden sonra henüz tik atmadıysa son tarama anında kapat."""
+        if self._son_tik is not None and (simdi - self._son_tik > UYKU_ESIGI_SN or simdi < self._son_tik):
+            return self._son_tik
+        return simdi
+
     def durdur(self) -> None:
         """Programdan çıkarken: döngüyü bitir, açık oturumu kapat."""
         self._dur.set()
         if self._thread:
             self._thread.join(timeout=5)
         with self._kilit:
-            self._oturumu_kapat(time.time())
+            self._oturumu_kapat(self._kapanis_zamani(time.time()))
         for dedektor in self.dedektorler:
             dedektor.kapat()
 
@@ -72,7 +81,7 @@ class Takipci:
         with self._kilit:
             self.duraklatildi = deger
             if deger:
-                self._oturumu_kapat(time.time())
+                self._oturumu_kapat(self._kapanis_zamani(time.time()))
                 self.motor.sifirla()
                 self._goruntu = {}
 
@@ -182,10 +191,17 @@ class Takipci:
                 self._son_tik = simdi
                 return
 
-            # Bilgisayar uykudan döndüyse: eski oturumu uyumadan önceki anda kapat.
-            if self._son_tik is not None and simdi - self._son_tik > UYKU_ESIGI_SN:
-                self._oturumu_kapat(self._son_tik)
-                self.motor.sifirla()
+            if self._son_tik is not None:
+                if simdi - self._son_tik > UYKU_ESIGI_SN:
+                    # Bilgisayar uykudan döndüyse: eski oturumu uyumadan önceki anda kapat.
+                    self._oturumu_kapat(self._son_tik)
+                    self.motor.sifirla()
+                elif self._son_tik - simdi > SAAT_GERI_ESIGI_SN:
+                    # Saat geriye alındıysa: yeni oturumla çakışmasın diye simdi'de kapat,
+                    # ama bitiş başlangıçtan önce olmasın.
+                    kapanis = max(self._oturum_baslangic, simdi) if self._oturum_baslangic is not None else simdi
+                    self._oturumu_kapat(kapanis)
+                    self.motor.sifirla()
             self._son_tik = simdi
 
             # 1) Dedektörleri sırayla oku. Her biri öncekilerin sinyallerini görebilir.
@@ -240,7 +256,7 @@ class Takipci:
                 "proje_kaynagi": proje_kaynagi,
                 "oturum_id": self._oturum_id,
                 "oturum_baslangic": datetime.fromtimestamp(self._oturum_baslangic).isoformat(timespec="seconds"),
-                "oturum_suresi_sn": round(simdi - self._oturum_baslangic),
+                "oturum_suresi_sn": max(0, round(simdi - self._oturum_baslangic)),
                 "anlik": {
                     "hukum": anlik.hukum,
                     "kaynak": anlik.kaynak,
@@ -287,7 +303,7 @@ class Takipci:
             goruntu = dict(self._goruntu)
             calisiyor = goruntu.get("hukum") == DERS and not self.duraklatildi
             # Veritabanına henüz yazılmamış son birkaç saniye (sayaç akıcı görünsün diye).
-            yazilmamis = (self._son_tik - self._son_kayit) if calisiyor else 0.0
+            yazilmamis = max(0.0, self._son_tik - self._son_kayit) if calisiyor and self._son_tik is not None else 0.0
             duraklatildi = self.duraklatildi
             aktif_manuel = self._aktif_proje
 
@@ -314,7 +330,13 @@ class Takipci:
             return 0, 0
         with self._kilit:
             calisiyor = self._goruntu.get("hukum") == DERS and not self.duraklatildi
-            son_tik = simdi if simdi is not None else self._son_tik
+            if simdi is None:
+                son_tik = self._son_tik
+            elif self._son_tik is not None and simdi - self._son_tik > UYKU_ESIGI_SN:
+                # Döngü uyku sonrası henüz tik atmadıysa uyku süresini ek süre olarak sayma.
+                son_tik = self._son_tik
+            else:
+                son_tik = simdi
             son_kayit = self._son_kayit
             oturum_bas = self._oturum_baslangic
 

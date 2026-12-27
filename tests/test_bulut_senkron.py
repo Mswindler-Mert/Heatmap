@@ -9,13 +9,17 @@ MIMARI_RAPORU.md'de). Düzeltme gelince test "beklenmeyen başarı" verir; işar
 """
 
 from datetime import date, timedelta
+import io
+import json
 from pathlib import Path
 import tempfile
 import threading
 import unittest
+import urllib.error
 
 from heatmap.bulut import (
     AG_ZAMAN_ASIMI_SN,
+    GECMIS_YUKLEME_GUN_SAYISI,
     BulutIstemci,
     BulutSenkronlayici,
 )
@@ -24,7 +28,7 @@ from heatmap.motor import KararMotoru
 from heatmap.sinyal import DERS_DEGIL
 from heatmap.takipci import Takipci
 from tests.test_bulut import KULLANICI_UUID, ORNEK_ANON, ORNEK_URL, _JsonYanit, _SahteSupabase
-from tests.test_gun import D17, D18, D19, an, oturum_ekle
+from tests.test_gun import D17, D18, D19, D20, an, oturum_ekle
 
 GUNLUK_DK = 60
 
@@ -256,6 +260,146 @@ class GeceYarisiTesti(SenkronTemeli):
         senk.simdi_esitle()
         self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 30 * 60)
         self.assertEqual(self.sahte.son_deger(D19)["total_seconds"], 30 * 60)
+
+    def test_gece_devrinde_dun_hata_verirse_sonraki_turda_dunun_son_degeri_gonderilir(self):
+        oid = oturum_ekle(self.depo, an(D18, 23, 0), an(D18, 23, 50))
+        hatali_gunler: set[str] = set()
+
+        def http(istek, timeout=10):
+            yol = istek.full_url[len(ORNEK_URL):]
+            if yol.startswith("/rest/v1/daily_summaries") and istek.get_method() == "POST":
+                govde = json.loads(istek.data.decode("utf-8"))
+                if isinstance(govde, dict) and govde.get("day") in hatali_gunler:
+                    raise urllib.error.HTTPError(
+                        istek.full_url, 500, "Server Error", {},
+                        io.BytesIO(b'{"message":"gecici ag hatasi"}'),
+                    )
+            return self.sahte(istek, timeout)
+
+        _istemci, senk = self.senkronlayici(http=http)
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 50 * 60)
+
+        self.depo.oturum_bitisini_guncelle(oid, an(D18, 23, 58))
+        self.simdi = an(D19, 0, 5)
+        hatali_gunler.add(D18.isoformat())
+        sonuc = senk.simdi_esitle()
+        self.assertTrue(sonuc["tamam"])
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 50 * 60)
+
+        # Sonraki turda hata kalkar: _son_esitlenen_gun D18'de kaldığı için dünün son değeri gider.
+        hatali_gunler.clear()
+        self.simdi = an(D19, 0, 10)
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 58 * 60)
+
+    def test_iki_gunluk_kesintide_aradaki_gunler_de_gonderilir(self):
+        oid = oturum_ekle(self.depo, an(D17, 10, 0), an(D17, 10, 30))
+        self.simdi = an(D17, 20, 0)
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D17)["total_seconds"], 30 * 60)
+
+        # Bilgisayar 2 tam gün çevrimdışı kaldı; yerelde D17 sonradan uzadı, D18 ve D19 doldu.
+        self.depo.oturum_bitisini_guncelle(oid, an(D17, 10, 40))
+        oturum_ekle(self.depo, an(D18, 9, 0), an(D18, 9, 45))
+        oturum_ekle(self.depo, an(D19, 11, 0), an(D19, 12, 15))
+        oturum_ekle(self.depo, an(D20, 8, 0), an(D20, 8, 20))
+        self.simdi = an(D20, 10, 0)
+
+        sonuc = senk.simdi_esitle()
+        self.assertTrue(sonuc["tamam"])
+        self.assertEqual(self.sahte.son_deger(D17)["total_seconds"], 40 * 60)
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 45 * 60)
+        self.assertEqual(self.sahte.son_deger(D19)["total_seconds"], 75 * 60)
+        self.assertEqual(self.sahte.son_deger(D20)["total_seconds"], 20 * 60)
+
+    def test_coklu_gun_devrinde_ikinci_gun_hata_verirse_oradan_devam_eder(self):
+        oturum_ekle(self.depo, an(D17, 10, 0), an(D17, 10, 30))
+        self.simdi = an(D17, 20, 0)
+        hatali_gunler: set[str] = {D19.isoformat()}
+
+        def http(istek, timeout=10):
+            yol = istek.full_url[len(ORNEK_URL):]
+            if yol.startswith("/rest/v1/daily_summaries") and istek.get_method() == "POST":
+                govde = json.loads(istek.data.decode("utf-8"))
+                if isinstance(govde, dict) and govde.get("day") in hatali_gunler:
+                    raise urllib.error.HTTPError(
+                        istek.full_url, 500, "Server Error", {},
+                        io.BytesIO(b'{"message":"gecici ag hatasi"}'),
+                    )
+            return self.sahte(istek, timeout)
+
+        _istemci, senk = self.senkronlayici(http=http)
+        senk.simdi_esitle()
+
+        oturum_ekle(self.depo, an(D18, 9, 0), an(D18, 10, 0))
+        oturum_ekle(self.depo, an(D19, 9, 0), an(D19, 10, 30))
+        self.simdi = an(D20, 10, 0)
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 60 * 60)
+        self.assertIsNone(self.sahte.son_deger(D19))
+
+        hatali_gunler.clear()
+        onceki_sayim = len(self.sahte.gunluk_ozetler)
+        self.simdi = an(D20, 10, 5)
+        senk.simdi_esitle()
+        yeni_gonderilen = [
+            s["day"] for s in self.sahte.gunluk_ozetler[onceki_sayim:] if isinstance(s, dict)
+        ]
+        self.assertEqual(yeni_gonderilen, [D19.isoformat(), D20.isoformat()])
+
+    def test_devir_penceresi_en_cok_gecmis_yukleme_gun_sayisi_kadar_geriye_gider(self):
+        eski_gun = D20 - timedelta(days=GECMIS_YUKLEME_GUN_SAYISI + 5)
+        sinir_gun = D20 - timedelta(days=GECMIS_YUKLEME_GUN_SAYISI)
+        oturum_ekle(self.depo, an(eski_gun, 9, 0), an(eski_gun, 10, 0))
+        oturum_ekle(self.depo, an(sinir_gun, 9, 0), an(sinir_gun, 10, 0))
+        self.simdi = an(eski_gun, 18, 0)
+        _istemci, senk = self.senkronlayici()
+        senk.simdi_esitle()
+
+        self.simdi = an(D20, 10, 0)
+        onceki_sayim = len(self.sahte.gunluk_ozetler)
+        senk.simdi_esitle()
+        devir_gunleri = [
+            s["day"] for s in self.sahte.gunluk_ozetler[onceki_sayim:] if isinstance(s, dict)
+        ]
+        self.assertEqual(devir_gunleri[0], sinir_gun.isoformat())
+        self.assertNotIn(eski_gun.isoformat(), devir_gunleri)
+
+    def test_gecmis_temizleme_hatasinda_sonraki_turda_yeniden_denenir(self):
+        self.ayarlar["bulut"]["gecmis_yukle"] = True
+        oturum_ekle(self.depo, an(D17, 9, 0), an(D17, 10, 0), hukum=DERS_DEGIL)
+        oturum_ekle(self.depo, an(D18, 9, 0), an(D18, 10, 0))
+        self.sahte.bulut_satirlari = [{"day": D17.isoformat()}]
+        get_hatasi = {"acik": True}
+
+        def http(istek, timeout=10):
+            yol = istek.full_url[len(ORNEK_URL):]
+            if yol.startswith("/rest/v1/daily_summaries") and istek.get_method() == "GET" and get_hatasi["acik"]:
+                raise urllib.error.HTTPError(
+                    istek.full_url, 500, "Server Error", {},
+                    io.BytesIO(b'{"message":"temizlik sorgusu hatasi"}'),
+                )
+            return self.sahte(istek, timeout)
+
+        _istemci, senk = self.senkronlayici(http=http)
+        senk.simdi_esitle()
+        # Temizlik hatası olduğu için _gecmis_aktarilan_kullanici atanmamalı, D17 henüz sıfırlanmamalı.
+        self.assertEqual(senk._gecmis_aktarilan_kullanici, "")
+        self.assertIsNone(self.sahte.son_deger(D17))
+        self.assertEqual(self.sahte.son_deger(D18)["total_seconds"], 3600)
+
+        # Sonraki turda GET düzelir: geçmiş yeniden denenir ve eski dolu gün sıfırlanır.
+        get_hatasi["acik"] = False
+        senk.simdi_esitle()
+        self.assertEqual(senk._gecmis_aktarilan_kullanici, KULLANICI_UUID)
+        self.assertEqual(self.sahte.son_deger(D17)["total_seconds"], 0)
+
+        # Artık aktarım tamamlandığı için 3. turda yeni geçmiş sorgusu atılmaz.
+        onceki_sorgu = self.sahte.gecmis_sorgulari
+        senk.simdi_esitle()
+        self.assertEqual(self.sahte.gecmis_sorgulari, onceki_sorgu)
 
 
 class EszamanliEsitlemeTesti(SenkronTemeli):

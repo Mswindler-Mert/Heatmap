@@ -98,7 +98,8 @@ def esnek_zincir_hesapla(
             tam_sayisi += 1
             if tam_blok % KALKAN_ICIN_TAM_GUN == 0:
                 kalkan_hakki = min(EN_FAZLA_KALKAN, kalkan_hakki + 1)
-        elif kurtarma_sn > 0 and sn >= kurtarma_sn:
+        elif hedef_sn > 0 and kurtarma_sn > 0 and sn >= kurtarma_sn:
+            # Günlük hedef kapalıyken (hedef_sn <= 0) bronz gün ve seri üretilmez.
             tur = "bronz"
             mevcut_seri += 1
             tam_blok = 0

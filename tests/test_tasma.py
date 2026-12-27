@@ -33,7 +33,7 @@ from heatmap.takipci import Takipci
 from heatmap.web.api import uygulama_olustur
 from heatmap.zincir import zincir_durumu
 from tests.test_bulut import ORNEK_ANON, ORNEK_URL
-from tests.test_checkpaper import _CheckPaperSunucu, _oturum_ekle
+from tests.test_checkpaper import CIHAZ_UUID_2, _CheckPaperSunucu, _oturum_ekle
 
 VAKALAR = json.loads((Path(__file__).parent / "tasma_vakalari.json").read_text(encoding="utf-8"))
 D21, D22, D23 = date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)
@@ -279,8 +279,51 @@ class GeceGonderimiTesti(unittest.TestCase):
         oid = _oturum_ekle(self.depo, an(D23, 3), an(D23, 4))
         self.esitle(an(D23, 4), oid)
         self.depo.oturum_duzelt(oid, DERS_DEGIL)                   # Kullanıcı "çalışma değildi" dedi
-        self.esitle(an(D23, 4, 5), oid)
-        self.assertEqual(list(self.bulut().values()), [("ders", "03:00:00", "03:00:01")])
+        self.assertEqual(self.esitle(an(D23, 4, 5), oid), 0)       # Silme gonderilen sayısına girmez
+        self.assertEqual(self.bulut(), {})
+
+    def test_gecici_satir_duzeltilince_hayalet_satir_kalmaz(self):
+        _oturum_ekle(self.depo, an(D23, 1), an(D23, 2))
+        self.esitle(an(D23, 2, 5), None)
+        oid = _oturum_ekle(self.depo, an(D23, 3, 30), an(D23, 3, 55))
+        self.assertEqual(self.esitle(an(D23, 3, 55), oid), 1)
+        self.depo.oturum_duzelt(oid, DERS_DEGIL)
+        self.depo.oturum_bitisini_guncelle(oid, an(D23, 3, 58))
+        self.assertEqual(self.esitle(an(D23, 3, 58), oid), 0)
+        self.depo.oturum_bitisini_guncelle(oid, an(D23, 4, 0))
+        self.esitle(an(D23, 4, 0), None)
+        self.assertEqual(
+            sorted(self.bulut().values(), key=lambda s: s[1:]),
+            [("ders", "01:00:00", "02:00:00"), ("diger", "03:30:00", "04:00:00")],
+        )
+
+    def test_gecici_silme_hata_verirse_sonraki_turda_yeniden_denenir(self):
+        ilk = _oturum_ekle(self.depo, an(D23, 3, 0), an(D23, 3, 30), hukum=DERS_DEGIL)
+        acik = _oturum_ekle(self.depo, an(D23, 3, 30), an(D23, 3, 55))
+        self.esitle(an(D23, 3, 55), acik)
+        uid = self.istemci.kullanici_id()
+        eski_gecici = self.cp.durum_deposu.getir(uid)["gecici"]
+        cihaz_1 = self.cp.durum_deposu.getir(uid)["cihaz_id"]
+        eski_kimlik = eski_gecici["kaynak_oturum_id"]
+        # Başka cihazın aynı kimlikli satırı bu silmeden etkilenmemeli
+        self.sunucu.cp_oturumlar.append({**eski_gecici, "cihaz_id": CIHAZ_UUID_2})
+
+        self.depo.oturum_duzelt(ilk, DERS)
+        self.depo.oturum_bitisini_guncelle(acik, an(D23, 3, 58))
+        self.sunucu.cp_silme_hatasi = True
+        self.sunucu.istekler.clear()
+        self.simdi = an(D23, 3, 58)
+        self.assertFalse(self.cp.esitle(self.simdi, acik)["tamam"])
+        yontemler = [i["yontem"] for i in self.sunucu.istekler if "/rest/v1/sessions" in i["url"]]
+        self.assertEqual(yontemler, ["POST", "DELETE"])
+        self.assertEqual(self.cp.durum_deposu.getir(uid)["gecici"], eski_gecici)
+
+        self.sunucu.cp_silme_hatasi = False
+        self.assertEqual(self.esitle(an(D23, 3, 58), acik), 1)
+        tablo = self.sunucu.cp_tablo()
+        self.assertNotIn((cihaz_1, eski_kimlik), tablo)
+        self.assertIn((CIHAZ_UUID_2, eski_kimlik), tablo)
+        self.assertNotEqual(self.cp.durum_deposu.getir(uid)["gecici"]["kaynak_oturum_id"], eski_kimlik)
 
     def test_kesin_blogun_devami_geri_cekilmez(self):
         ilk = _oturum_ekle(self.depo, an(D23, 3), an(D23, 3, 50))

@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 import random
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -90,6 +91,93 @@ class DuzeltmeYansitmaTesti(unittest.TestCase):
         self.depo.oturum_duzelt(orta, None)
         self._esitle()
         self.assertEqual(self._bulut(), ayri)
+
+    def test_geriye_birlesen_duzeltme_sonrasi_cift_satir_olmaz(self):
+        self._ekle((8, 0), (8, 30))
+        orta = self._ekle((8, 30), (9, 0), DERS_DEGIL)
+        self._ekle((9, 0), (10, 0))
+        self._esitle()
+
+        self.depo.oturum_duzelt(orta, DERS)
+        self._esitle()
+        self._ekle((10, 0), (10, 30))
+        self._esitle()
+        self.assertEqual(self._esitle(), [])
+        self.assertEqual(self._esitle(), [])
+        self.assertEqual(self._bulut(), [self._satir("ders", an(D18, 8, 0), an(D18, 10, 30))])
+
+    def test_tek_kayit_kamera_ders_degil_yapilinca_buluttan_silinir(self):
+        kamera = self._ekle((11, 0), (12, 0), kaynak="kamera", uygulama="")
+        self._esitle()
+        self.assertEqual(self._bulut(), [self._satir("ders", an(D18, 11, 0), an(D18, 12, 0))])
+
+        self.depo.oturum_duzelt(kamera, DERS_DEGIL)
+        self._esitle()
+        self.assertEqual(self._bulut(), [])
+        self.assertEqual(self._esitle(), [])
+
+        self.depo.oturum_duzelt(kamera, None)
+        self._esitle()
+        self.assertEqual(self._bulut(), [self._satir("ders", an(D18, 11, 0), an(D18, 12, 0))])
+
+    def test_yerel_veritabani_bossa_buluta_dokunulmaz(self):
+        self._ekle((11, 0), (12, 0), kaynak="kamera", uygulama="")
+        self._esitle()
+        once = self._bulut()
+        bos_depo = Depo(Path(self.depo.yol).with_name("bos.db"), saat=lambda: self.simdi)
+        cp_bos = CheckPaperSenkron(self.istemci, bos_depo, self.cp.durum_deposu.dosya, pc_adi="PC")
+        self.sunucu.istekler.clear()
+        self.assertTrue(cp_bos.esitle(self.simdi)["tamam"])
+        self.assertEqual(self._yontemler(), [])
+        self.assertEqual(self._bulut(), once)
+
+    def test_tek_kamera_silinirken_suren_oturum_korunur(self):
+        kamera = self._ekle((11, 0), (12, 0), kaynak="kamera", uygulama="")
+        self._esitle()
+        acik = self._ekle((13, 0), (13, 15))
+        self.depo.oturum_duzelt(kamera, DERS_DEGIL)
+        self._esitle(acik)
+        self.assertEqual(self._bulut(), [])
+        self.depo.oturum_bitisini_guncelle(acik, an(D18, 13, 30))
+        self.assertEqual(self._esitle(), ["POST"])
+        self.assertEqual(self._bulut(), [self._satir("ders", an(D18, 13, 0), an(D18, 13, 30))])
+
+    def test_esitle_surerken_yeniden_bagla_bekler_ve_kaydi_sifirlar(self):
+        self._ekle((9, 0), (10, 0))
+        gonderimde = threading.Event()
+        devam = threading.Event()
+        asil_gonder = self.cp._toplu_gonder
+
+        def yavas_gonder(satirlar):
+            gonderimde.set()
+            devam.wait(timeout=5)
+            asil_gonder(satirlar)
+
+        with mock.patch.object(self.cp, "_toplu_gonder", side_effect=yavas_gonder):
+            t_esitle = threading.Thread(target=self.cp.esitle, args=(self.simdi,))
+            t_esitle.start()
+            self.assertTrue(gonderimde.wait(timeout=5))
+
+            bagla_basladi = threading.Event()
+            bagla_bitti = threading.Event()
+
+            def bagla():
+                bagla_basladi.set()
+                self.cp.yeniden_bagla()
+                bagla_bitti.set()
+
+            t_bagla = threading.Thread(target=bagla)
+            t_bagla.start()
+            self.assertTrue(bagla_basladi.wait(timeout=5))
+            # Kilit esitle bitene kadar yeniden_bagla'yı bekletmeli; yoksa esitle eski kaydı geri yazar.
+            self.assertFalse(bagla_bitti.wait(timeout=0.05))
+            devam.set()
+            t_esitle.join(timeout=5)
+            t_bagla.join(timeout=5)
+
+        self.assertFalse(t_esitle.is_alive())
+        self.assertFalse(t_bagla.is_alive())
+        self.assertEqual(self.cp.durum_deposu.getir(self.istemci.kullanici_id()), {})
 
     def test_calisma_degil_denen_kamera_kaydi_buluttan_silinir(self):
         self._ekle((9, 0), (10, 0))
