@@ -43,9 +43,18 @@ class _Kapsam:
     def al(self, istenen: list[tuple]) -> list[tuple]:
         """[(bas, bit, ek), ...] içinden henüz alınmamış parçaları döndürür ve onları kapsama ekler."""
         baslar, bitler = [a[0] for a in self._araliklar], [a[1] for a in self._araliklar]
-        alinan = [(p_bas, p_bit, ek) for bas, bit, ek in istenen if bit > bas
-                  for p_bas, p_bit in _aralik_cikar(bas, bit, baslar, bitler)]
-        self._araliklar = _araliklari_birlestir(self._araliklar + [(a, b) for a, b, _ in alinan])
+        alinan: list[tuple] = []
+        en_ileri: float | None = None   # Aynı çağrıdaki çakışan aralıkları çift saymamak için
+        for bas, bit, ek in sorted(istenen, key=lambda x: x[0]):
+            if en_ileri is not None and bas < en_ileri:
+                bas = en_ileri
+            if bit <= bas:
+                continue
+            en_ileri = bit
+            for p_bas, p_bit in _aralik_cikar(bas, bit, baslar, bitler):
+                alinan.append((p_bas, p_bit, ek))
+        if alinan:
+            self._araliklar = _araliklari_birlestir(self._araliklar + [(a, b) for a, b, _ in alinan])
         return alinan
 
 
@@ -412,6 +421,11 @@ class OdakOturumuYoneticisi:
     def kapat(self, simdi: float) -> None:
         """Program düzgün kapanırken: oturum BİTMEZ, yalnızca son ayakta anı yazılır (açılınca kurtarılır)."""
         with self._kilit:
+            if self._oturum is None:
+                return
+            if self._son_an is not None and simdi - self._son_an > UYKU_ESIGI_SN:
+                self._kesintiyi_isle(self._son_an, simdi)
+            self._son_an = simdi
             if self._oturum is not None:
                 self._nabiz_yaz(simdi)
 

@@ -101,6 +101,19 @@ class EsnekZincirTesti(unittest.TestCase):
         self.assertEqual(sonuc["mevcut_seri"], 1)
         self.assertEqual(sonuc["en_uzun_seri"], 2)
 
+    def test_hedef_kapaliyken_bronz_ve_seri_uretmez(self):
+        bas = date(2026, 11, 10)
+        bugun = bas + timedelta(days=3)
+        gunler = _gun_listesi(bas, [120, 60, 35, 90])
+        sonuc = esnek_zincir_hesapla(gunler, hedef_sn=0, bugun_tarih=bugun, kurtarma_sn=1800)
+        self.assertEqual(sonuc["mevcut_seri"], 0)
+        self.assertEqual(sonuc["en_uzun_seri"], 0)
+        self.assertEqual(sonuc["zincir_uzunlugu"], 0)
+        self.assertEqual(sonuc["tam_sayisi"], 0)
+        self.assertEqual(sonuc["bronz_sayisi"], 0)
+        self.assertEqual(sonuc["bugun_durumu"]["tur"], "bos")
+        self.assertTrue(all(g["tur"] == "bos" for g in sonuc["gunler"]))
+
     def test_manuel_kalkan_bos_gunu_korur(self):
         bas = date(2026, 11, 1)
         gunler = _gun_listesi(bas, [60, 0, 60])

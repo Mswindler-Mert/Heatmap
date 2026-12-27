@@ -339,7 +339,8 @@ class Depo:
         if not 1 <= sure_dk <= 1440:
             raise ValueError("Süre 1 ile 1440 dakika arasında olmalı.")
         sure_sn = float(sure_dk * 60)
-        gun_bas, gun_bit = self.saat_araligi(gun)
+        # Gece taşması varsa dünün sarkan bloğunun üstüne yazmamak için gerçek çalışma aralığını kullan.
+        gun_bas, gun_bit = self.gun_araligi(gun)
         if sure_sn > gun_bit - gun_bas:
             raise ValueError("Seçilen süre bu günün toplam uzunluğunu aşıyor.")
 
@@ -363,7 +364,7 @@ class Depo:
             if simdi is not None and gun_bas < simdi < gun_bit:
                 secilen = _bos_aralik_bul(mevcut, gun_bas, simdi, sure_sn, sondan=True)
             if secilen is None:
-                sabah_bas = min(gun_bit, gun_modulu.duvar_saati_zamani(gun, 9, 0, self._gun_baslangici))
+                sabah_bas = max(gun_bas, min(gun_bit, gun_modulu.duvar_saati_zamani(gun, 9, 0, self._gun_baslangici)))
                 secilen = _bos_aralik_bul(mevcut, sabah_bas, gun_bit, sure_sn, sondan=False)
             if secilen is None:
                 secilen = _bos_aralik_bul(mevcut, gun_bas, gun_bit, sure_sn, sondan=False)

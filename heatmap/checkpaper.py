@@ -366,6 +366,7 @@ class CheckPaperSenkron:
         self.depo = depo
         self.durum_deposu = DurumDeposu(durum_dosyasi)
         self.cihaz_adi = cihaz_adi_olustur(pc_adi)
+        self._kilit = threading.Lock()
 
     # --- arayüz için ---
     def durum(self) -> dict:
@@ -381,11 +382,12 @@ class CheckPaperSenkron:
 
     def yeniden_bagla(self) -> dict:
         """Kullanıcının AÇIK onayıyla iptal kilidini ve eski cihazı sıfırlar (yeni cihaz oluşturulur)."""
-        uid = self.istemci.kullanici_id()
-        if not uid:
+        with self._kilit:
+            uid = self.istemci.kullanici_id()
+            if not uid:
+                return self.durum()
+            self.durum_deposu.yaz(uid, {})   # cihaz, kilit, ilerleme işareti: hepsi sıfırlanır → son 14 gün yeniden
             return self.durum()
-        self.durum_deposu.yaz(uid, {})   # cihaz, kilit, ilerleme işareti: hepsi sıfırlanır → son 14 gün yeniden
-        return self.durum()
 
     # --- sunucu istekleri ---
     def _cihaz_bul_veya_olustur(self) -> str:
@@ -418,6 +420,15 @@ class CheckPaperSenkron:
             "POST", "/rest/v1/sessions?on_conflict=cihaz_id,kaynak_oturum_id", govde=satirlar,
             ek_basliklar={**ISTEK_BASLIKLARI, "Prefer": "resolution=merge-duplicates,return=minimal"},
         )
+
+    def _satirlari_sil(self, cihaz_id: str, kimlikler: list[str]) -> None:
+        for sira in range(0, len(kimlikler), EN_COK_SILME):
+            self.istemci.yetkili_istek(
+                "DELETE",
+                f"/rest/v1/sessions?cihaz_id=eq.{cihaz_id}"
+                f"&kaynak_oturum_id=in.({','.join(kimlikler[sira:sira + EN_COK_SILME])})",
+                ek_basliklar={**ISTEK_BASLIKLARI, "Prefer": "return=minimal"},
+            )
 
     def _buluttaki_satirlar(self, cihaz_id: str, baslangic: float, ust_sinir: float | None) -> dict[str, tuple[float, float]]:
         """YALNIZCA bu cihazın [baslangic, ust_sinir) içinde başlayan satırları: {kimlik: (baslangic, bitis)}."""
@@ -468,7 +479,7 @@ class CheckPaperSenkron:
         baslangic = next((bas for bas, _ in araliklar if bas >= sinir), None)
         tum_bloklar = gonderilecek_bloklar(satirlar, simdi, acik_oturum_id)
         bloklar = [b for b in tum_bloklar if baslangic is not None and b.baslangic >= baslangic]
-        if not bloklar:
+        if baslangic is None or (not bloklar and not onceki):
             return 0   # Yerelde karşılaştırılacak kayıt yok: buluta dokunma
 
         degisen = 0
@@ -490,16 +501,11 @@ class CheckPaperSenkron:
                 # Önce yaz, sonra sil: yarıda kesilirse veri kaybolmaz, sonraki turda kaldığı yerden tamamlanır.
                 for sira in range(0, len(yazilacak), EN_COK_TOPLU):
                     self._toplu_gonder(yazilacak[sira:sira + EN_COK_TOPLU])
-                for sira in range(0, len(silinecek), EN_COK_SILME):
-                    self.istemci.yetkili_istek(
-                        "DELETE",
-                        f"/rest/v1/sessions?cihaz_id=eq.{cihaz_id}"
-                        f"&kaynak_oturum_id=in.({','.join(silinecek[sira:sira + EN_COK_SILME])})",
-                        ek_basliklar={**ISTEK_BASLIKLARI, "Prefer": "return=minimal"},
-                    )
+                self._satirlari_sil(cihaz_id, silinecek)
                 degisen = len(yazilacak) + len(silinecek)
 
-        bitis = max(b.bitis for b in bloklar)
+        bitis = (max(b.bitis for b in bloklar) if bloklar
+                 else (min(araliklar[-1][1], ust_sinir) if ust_sinir is not None else araliklar[-1][1]))
         yeni = {"baslangic": baslangic, "bitis": bitis, "ozet": bloklarin_ozeti(bloklar, baslangic, bitis)}
         if degisen:
             _gunluk.info("CheckPaper düzeltmeleri yansıtıldı: %d satır değişti.", degisen)
@@ -510,40 +516,38 @@ class CheckPaperSenkron:
         return degisen
 
     def _gecici_plan(self, kayit: dict, satirlar: list[dict], bloklar: list[Blok], gonderilecek: list,
-                     simdi: float, acik_oturum_id: int | None) -> tuple[list[dict], dict]:
-        """Gece penceresinde süren blok için (gönderilecek ek satırlar, yeni `gecici` durumu).
+                     simdi: float, acik_oturum_id: int | None) -> tuple[list[dict], str | None, dict]:
+        """Gece penceresinde süren blok için (gönderilecek ek satırlar, silinecek kimlik, yeni `gecici`).
 
         `kayit["gecici"]`: buluta geçici bitişle yazılmış satır. Blok kapanınca kesin hâli ana akıştan aynı
-        kimlikle gider; ana akış atladıysa ya da blok yerelde artık yoksa burada düzeltilir.
+        kimlikle gider; ana akış atladıysa burada güncellenir, blok yerelde kalmadıysa buluttan silinir.
         """
         onceki = kayit.get("gecici") or {}
         kalan = self.depo.gece_penceresine_kalan_sn(simdi)
         if not onceki and kalan != 0:
-            return [], {}
+            return [], None, {}
         aday_blok = gecici_blok(satirlar, simdi, acik_oturum_id)
         aday = oturum_satiri("-", aday_blok) if aday_blok is not None else None
 
         ek: list[dict] = []
+        silinecek: str | None = None
         yeni = onceki
         if onceki and (aday is None or aday["kaynak_oturum_id"] != onceki["kaynak_oturum_id"]):
             kimlik = onceki["kaynak_oturum_id"]
             kesin = next((s for s in (oturum_satiri("-", b) for b in bloklar) if s["kaynak_oturum_id"] == kimlik), None)
             if kesin is None:
-                # Blok yerelde kalmadı (ör. düzeltildi ya da motor tümüyle geri çekti): hemen 1 saniyeye
-                # indirilir ki süreye katılmasın; düzeltme ise karşılaştırma eski satırı siler.
-                kayit.pop("fark", None)
-                bas = datetime.fromisoformat(onceki["baslangic"]).timestamp()
-                ek.append({**onceki, "bitis": _iso(bas + 1)})
+                # Blok yerelde kalmadı (ör. düzeltildi ya da motor tümüyle geri çekti): buluttaki geçici satır silinir.
+                silinecek = kimlik
             elif all(satir["kaynak_oturum_id"] != kimlik for _, satir in gonderilecek):
                 ek.append(kesin)
             yeni = {}
         if kalan == 0 and aday is not None and aday["bitis"] != yeni.get("bitis"):
             son_blok = kayit.get("son_blok") or {}
             if aday["kaynak_oturum_id"] == son_blok.get("id") and aday["bitis"] <= son_blok.get("bitis", ""):
-                return ek, yeni   # Kesin gönderilmiş bloğun devamı: pay yüzünden bitişi geri çekme
+                return ek, silinecek, yeni   # Kesin gönderilmiş bloğun devamı: pay yüzünden bitişi geri çekme
             ek.append(aday)
             yeni = aday
-        return ek, yeni
+        return ek, silinecek, yeni
 
     # --- ana akış ---
     def esitle(self, simdi: float, acik_oturum_id: int | None = None) -> dict:
@@ -552,86 +556,97 @@ class CheckPaperSenkron:
         Gece taşması penceresinde süren ders bloğu da geçici bitişle gönderilir (bkz. `_gecici_plan`).
         Ardından, gönderilmiş bloklara sonradan yapılan düzeltmeler yansıtılır (bkz. `_duzeltmeleri_yansit`).
         """
-        if not self.istemci.giris_yapildi_mi():
-            return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
-        uid = self.istemci.kullanici_id()
-        kayit = self.durum_deposu.getir(uid)
-        if kayit.get("iptal_edildi"):
-            return {"tamam": False, "atlandi": True, "neden": "Cihaz iptal edilmiş.", "iptal_edildi": True}
+        with self._kilit:
+            if not self.istemci.giris_yapildi_mi():
+                return {"tamam": False, "atlandi": True, "neden": "Giriş yapılmamış."}
+            uid = self.istemci.kullanici_id()
+            kayit = self.durum_deposu.getir(uid)
+            if kayit.get("iptal_edildi"):
+                return {"tamam": False, "atlandi": True, "neden": "Cihaz iptal edilmiş.", "iptal_edildi": True}
 
-        # Gönderimden ÖNCE okunur: arada yapılan bir düzeltme özete girmez, sonraki turda fark edilir.
-        fark_siniri = simdi - ILK_GERIYE_GUN * 86_400
-        fark_satirlari = self.depo.checkpaper_oturumlari(
-            min(fark_siniri, (kayit.get("fark") or {}).get("baslangic", fark_siniri)))
+            # Tek okuma (gönderimden ÖNCE): hem yeni bloklar hem düzeltme karşılaştırması tam geçmişi
+            # görür; geriye birleşen bir düzeltme sonrası yarım başlangıçlı blok ya da yanlış silme oluşmaz.
+            pencere_bas = simdi - ILK_GERIYE_GUN * 86_400
+            sinirlar = [pencere_bas]
+            isaret = kayit.get("watermark")
+            if isinstance(isaret, (int, float)):
+                sinirlar.append(float(isaret))
+            fark_bas = (kayit.get("fark") or {}).get("baslangic")
+            if isinstance(fark_bas, (int, float)):
+                sinirlar.append(float(fark_bas))
+            satirlar = self.depo.checkpaper_oturumlari(min(sinirlar))
 
-        isaret = kayit.get("watermark")
-        baslangic_siniri = float(isaret) if isinstance(isaret, (int, float)) else simdi - ILK_GERIYE_GUN * 86_400
-        son_bitis = kayit.get("son_gonderilen_bitis")
-        son_bitis_f = float(son_bitis) if isinstance(son_bitis, (int, float)) else None
-        satirlar = self.depo.checkpaper_oturumlari(baslangic_siniri)
-        bloklar = gonderilecek_bloklar(satirlar, simdi, acik_oturum_id)
-        son_blok = kayit.get("son_blok") or {}
-        gonderilecek = []
-        for blok in bloklar:
-            # Önceki başarılı gruplarda zaten gönderilen parçaları atla.
-            if son_bitis_f is not None and blok.bitis <= son_bitis_f:
-                continue
-            satir = oturum_satiri("-", blok)
-            if (satir["kaynak_oturum_id"], satir["bitis"]) != (son_blok.get("id"), son_blok.get("bitis")):
-                gonderilecek.append((blok, satir))
-        ek_satirlar, gecici = self._gecici_plan(
-            kayit, satirlar, bloklar, gonderilecek, simdi, acik_oturum_id)
+            son_bitis = kayit.get("son_gonderilen_bitis")
+            son_bitis_f = float(son_bitis) if isinstance(son_bitis, (int, float)) else None
+            bloklar = gonderilecek_bloklar(satirlar, simdi, acik_oturum_id)
+            son_blok = kayit.get("son_blok") or {}
+            gonderilecek = []
+            for blok in bloklar:
+                # Önceki başarılı gruplarda zaten gönderilen parçaları atla.
+                if son_bitis_f is not None and blok.bitis <= son_bitis_f:
+                    continue
+                satir = oturum_satiri("-", blok)
+                if (satir["kaynak_oturum_id"], satir["bitis"]) != (son_blok.get("id"), son_blok.get("bitis")):
+                    gonderilecek.append((blok, satir))
+            ek_satirlar, gecici_sil, gecici = self._gecici_plan(
+                kayit, satirlar, bloklar, gonderilecek, simdi, acik_oturum_id)
 
-        gonderilen = duzeltilen = 0
-        try:
-            cihaz_id = kayit.get("cihaz_id") or ""
-            if not cihaz_id and (gonderilecek or ek_satirlar):
-                cihaz_id = self._cihaz_bul_veya_olustur()
-                kayit["cihaz_id"] = cihaz_id
+            gonderilen = duzeltilen = 0
+            try:
+                cihaz_id = kayit.get("cihaz_id") or ""
+                if not cihaz_id and (gonderilecek or ek_satirlar):
+                    cihaz_id = self._cihaz_bul_veya_olustur()
+                    kayit["cihaz_id"] = cihaz_id
+                    self.durum_deposu.yaz(uid, kayit)
+
+                # Aynı kimlikli iki satır tek istekte olursa PostgreSQL reddeder: sonuncuyu tut.
+                tekil: dict[str, tuple[Blok, dict]] = {}
+                for blok, satir in gonderilecek:
+                    satir = {**satir, "cihaz_id": cihaz_id}
+                    tekil[satir["kaynak_oturum_id"]] = (blok, satir)
+                sirali = list(tekil.values())
+
+                for bas in range(0, len(sirali), EN_COK_TOPLU):
+                    grup = sirali[bas:bas + EN_COK_TOPLU]
+                    self._toplu_gonder([satir for _, satir in grup])
+                    gonderilen += len(grup)
+                    son, son_satir = grup[-1]
+                    # Her başarılı grup sonrası ilerleme işareti: yarıda kesilirse buradan devam edilir.
+                    kayit["watermark"] = son.kaynak_baslangic
+                    kayit["son_gonderilen_bitis"] = son.bitis
+                    kayit["son_blok"] = {"id": son_satir["kaynak_oturum_id"], "bitis": son_satir["bitis"]}
+                    kayit["son_senkron"] = _iso(simdi)
+                    kayit["son_hata"] = ""
+                    self.durum_deposu.yaz(uid, kayit)
+
+                # Geçici satır EN SON gider ve ilerleme işaretine dokunmaz (kesin bitiş sonra gönderilecek).
+                # Önce yazılacaklar gönderilir, sonra yerelde kalmayan geçici satır silinir; silme hata
+                # verirse `kayit["gecici"]` eski hâliyle kalır ve sonraki turda yeniden denenir.
+                if ek_satirlar:
+                    self._toplu_gonder([{**satir, "cihaz_id": cihaz_id} for satir in ek_satirlar])
+                    gonderilen += len(ek_satirlar)
+                    kayit["son_senkron"] = _iso(simdi)
+                    kayit["son_hata"] = ""
+                if gecici_sil and cihaz_id:
+                    self._satirlari_sil(cihaz_id, [gecici_sil])
+                    kayit["son_senkron"] = _iso(simdi)
+                    kayit["son_hata"] = ""
+                if ek_satirlar or gecici_sil or gecici != (kayit.get("gecici") or {}):
+                    kayit["gecici"] = gecici
+                    self.durum_deposu.yaz(uid, kayit)
+
+                if cihaz_id:
+                    duzeltilen = self._duzeltmeleri_yansit(kayit, uid, cihaz_id, satirlar, simdi, acik_oturum_id)
+            except BulutHatasi as hata:
+                if iptal_hatasi_mi(hata):
+                    kayit.update({"iptal_edildi": True, "son_hata": IPTAL_UYARISI})
+                    _gunluk.warning("CheckPaper cihazı iptal edilmiş; gönderim durduruldu.")
+                else:
+                    kayit["son_hata"] = str(hata)[:300]
                 self.durum_deposu.yaz(uid, kayit)
-
-            # Aynı kimlikli iki satır tek istekte olursa PostgreSQL reddeder: sonuncuyu tut.
-            tekil: dict[str, tuple[Blok, dict]] = {}
-            for blok, satir in gonderilecek:
-                satir = {**satir, "cihaz_id": cihaz_id}
-                tekil[satir["kaynak_oturum_id"]] = (blok, satir)
-            sirali = list(tekil.values())
-
-            for bas in range(0, len(sirali), EN_COK_TOPLU):
-                grup = sirali[bas:bas + EN_COK_TOPLU]
-                self._toplu_gonder([satir for _, satir in grup])
-                gonderilen += len(grup)
-                son, son_satir = grup[-1]
-                # Her başarılı grup sonrası ilerleme işareti: yarıda kesilirse buradan devam edilir.
-                kayit["watermark"] = son.kaynak_baslangic
-                kayit["son_gonderilen_bitis"] = son.bitis
-                kayit["son_blok"] = {"id": son_satir["kaynak_oturum_id"], "bitis": son_satir["bitis"]}
-                kayit["son_senkron"] = _iso(simdi)
+                return {"tamam": False, "gonderilen": gonderilen, "iptal_edildi": bool(kayit.get("iptal_edildi")),
+                        "hata": kayit["son_hata"]}
+            if kayit.get("son_hata"):   # Gönderilecek yeni blok yoksa da başarılı tur eski hatayı kapatır
                 kayit["son_hata"] = ""
                 self.durum_deposu.yaz(uid, kayit)
-
-            # Geçici satır EN SON gider ve ilerleme işaretine dokunmaz (kesin bitiş sonra gönderilecek).
-            if ek_satirlar:
-                self._toplu_gonder([{**satir, "cihaz_id": cihaz_id} for satir in ek_satirlar])
-                gonderilen += len(ek_satirlar)
-                kayit["son_senkron"] = _iso(simdi)
-                kayit["son_hata"] = ""
-            if ek_satirlar or gecici != (kayit.get("gecici") or {}):
-                kayit["gecici"] = gecici
-                self.durum_deposu.yaz(uid, kayit)
-
-            if cihaz_id:
-                duzeltilen = self._duzeltmeleri_yansit(kayit, uid, cihaz_id, fark_satirlari, simdi, acik_oturum_id)
-        except BulutHatasi as hata:
-            if iptal_hatasi_mi(hata):
-                kayit.update({"iptal_edildi": True, "son_hata": IPTAL_UYARISI})
-                _gunluk.warning("CheckPaper cihazı iptal edilmiş; gönderim durduruldu.")
-            else:
-                kayit["son_hata"] = str(hata)[:300]
-            self.durum_deposu.yaz(uid, kayit)
-            return {"tamam": False, "gonderilen": gonderilen, "iptal_edildi": bool(kayit.get("iptal_edildi")),
-                    "hata": kayit["son_hata"]}
-        if kayit.get("son_hata"):   # Gönderilecek yeni blok yoksa da başarılı tur eski hatayı kapatır
-            kayit["son_hata"] = ""
-            self.durum_deposu.yaz(uid, kayit)
-        return {"tamam": True, "gonderilen": gonderilen, "duzeltilen": duzeltilen}
+            return {"tamam": True, "gonderilen": gonderilen, "duzeltilen": duzeltilen}
