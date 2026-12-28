@@ -607,8 +607,8 @@ def _supabase_hata_cevir(kod: int, ham_govde: str) -> str:
         return "Bu e-posta adresiyle zaten kayıtlı bir hesap var."
     if "profiles_username_key" in kucuk or ("duplicate key" in kucuk and "username" in kucuk):
         return "Bu kullanıcı adı zaten alınmış; başka bir kullanıcı adı dene."
-    if "password should be at least" in kucuk:
-        return "Şifre en az 6 karakter olmalı."
+    if "password should be at least" in kucuk or "weak password" in kucuk:
+        return "Şifre en az 8 karakter olmalı."
     if "rate limit" in kucuk or kod == 429:
         return "Çok sık istek gönderildi; lütfen biraz bekleyip tekrar dene."
     if "permission denied" in kucuk:
@@ -921,8 +921,8 @@ class BulutIstemci:
         temiz_eposta = (eposta or "").strip().lower()
         if "@" not in temiz_eposta or len(temiz_eposta) < 5:
             raise ValueError("Geçerli bir e-posta adresi gir.")
-        if len(sifre or "") < 6:
-            raise ValueError("Şifre en az 6 karakter olmalı.")
+        if len(sifre or "") < 8:
+            raise ValueError("Şifre en az 8 karakter olmalı.")
         temiz_kullanici = kullanici_adi_temizle(kullanici_adi)
         temiz_gorunen = (gorunen_ad or "").strip()[:60] or temiz_kullanici
 
