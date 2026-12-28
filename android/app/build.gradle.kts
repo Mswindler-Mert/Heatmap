@@ -25,11 +25,11 @@ val supabaseAnonKeyDegeri: String =
         ?: ""
 
 android {
-    namespace = "io.github.mswindlermert.heatmap"
+    namespace = "app.heatmap.android"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.mswindlermert.heatmap"
+        applicationId = "app.heatmap.android"
         minSdk = 28
         targetSdk = 35
         versionCode = 2
