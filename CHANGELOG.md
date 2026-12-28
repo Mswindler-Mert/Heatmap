@@ -4,6 +4,9 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Yeni hesaplarda en kısa şifre 8 karakter (`heatmap/bulut.py`):** Var olan hesaplar eski şifreleriyle girmeye devam eder.
+- **Heatmap Mobil kalıcı imzayla derlenebiliyor (`.github/workflows/android.yml`, `android/`):** Dört `HEATMAP_*` secret'ı girilince her APK aynı anahtarla imzalanır ve yeni sürüm eskisinin üzerine kurulur. Eski (debug imzalı) kopya bir kez kaldırılmalı.
+- **Heatmap Mobil'in paket adı `app.heatmap.android` oldu (`android/`):** Android bunu ayrı bir uygulama sayar; eski kopya kaldırılıp yenisi kurulmalı ve hesaba yeniden bağlanmalı.
 - **Düzeltme sonrası çift kayıt engellendi (`heatmap/checkpaper.py`):** Bir oturumu düzeltip çalışmaya devam edince aynı süre CheckPaper'a ikinci kez yazılabiliyordu; artık tek satır uzuyor. Gece süren çalışmaya "çalışma değildi" denince buluttaki geçici satır siliniyor, son 14 günün tek kaydı kamera olsa da düzeltme yansıyor. "Yeniden bağla" süren eşitlemeyle çakışınca geri alınmıyor.
 - **Elle eklenen süre doğru güne yazılıyor (`heatmap/depo.py`):** Gece taşması olan günün sabahında eklenen kayıt bir önceki güne düşebiliyordu.
 - **Kaçan günler buluta sonradan gidiyor (`heatmap/bulut.py`):** Gece yarısı devrinde ağ hatası olursa ya da bilgisayar birkaç gün çevrimdışı kalırsa, eksik günlük özetler sonraki eşitlemede gönderilir (en çok 30 gün geriye). Geçmiş yüklemesinde temizlik yarım kalırsa yeniden denenir.
