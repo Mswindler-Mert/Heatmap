@@ -53,7 +53,9 @@ Python masaüstü uygulamasından tamamen bağımsız bir Gradle projesidir (`an
 
 ## 3. Samsung Tablet (One UI) Kurulum ve Önerilen Ayarlar
 
-1. **APK Kurulumu:** GitHub Actions `Android (APK)` çalışmasının *Artifacts* bölümünden `HeatmapMobil-debug-apk` paketini indirip tablete yükle.
+1. **APK Kurulumu:** GitHub Actions `Android (APK)` çalışmasının *Artifacts* bölümünden `HeatmapMobil-apk` paketini indirip tablete yükle.
+   - Eski (debug imzalı) sürüm kuruluysa önce onu kaldır: imza farklı olduğu için üzerine kurulmaz. Sonraki sürümler doğrudan üzerine kurulur.
+   - Çıktının adı `HeatmapMobil-gecici-imzali-apk` ise kalıcı anahtar tanımlı değildir.
 2. **Bulut Girişi:** Masaüstü Heatmap'te kullandığın aynı bulut e-posta ve şifresiyle giriş yap.
    - APK kendi derlemende gömülü anahtar olmadan üretildiyse *Giriş* ekranındaki **Gelişmiş (Supabase Sunucu Ayarları)** kutusunu açıp masaüstü `config/config.toml` içindeki `supabase_url` ve `supabase_anon_key` değerlerini yapıştır.
 3. **Kullanım Erişimi (Zorunlu):**
@@ -74,9 +76,11 @@ Python masaüstü uygulamasından tamamen bağımsız bir Gradle projesidir (`an
 `.github/workflows/android.yml` iş akışı `android/**` değiştiğinde veya *Actions* sekmesinden elle tetiklendiğinde otomatik olarak:
 1. `gradle testDebugUnitTest` (JVM birim testleri)
 2. `gradle lintDebug` (Android Lint statik denetimi)
-3. `gradle assembleDebug` (Debug APK üretimi)
+3. `gradle assembleRelease` (APK üretimi) ve imza doğrulaması
 
-adımlarını çalıştırır ve APK'yı `HeatmapMobil-debug-apk` çıktısı olarak yükler.
+adımlarını çalıştırır ve APK'yı `HeatmapMobil-apk` çıktısı olarak yükler.
+
+Kalıcı imza için dört secret gerekir: `HEATMAP_KEYSTORE_BASE64`, `HEATMAP_KEYSTORE_PASSWORD`, `HEATMAP_KEY_ALIAS`, `HEATMAP_KEY_PASSWORD`. Anahtar dosyası repoya asla girmez.
 
 APK içine varsayılan Supabase bağlantı bilgisini gömmek istersen GitHub deposunda **Settings > Secrets and variables > Actions > Variables** altına şu iki depo değişkenini (`Repository variables`) ekleyebilirsin (boş bırakılırsa derleme yine yeşil geçer, kullanıcı uygulama içindeki *Gelişmiş* kutusundan girebilir):
 

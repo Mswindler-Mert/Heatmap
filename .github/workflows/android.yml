@@ -1,5 +1,5 @@
 # Heatmap Mobil (Android / Tablet) birim testlerini, Android Lint taramasini ve
-# Debug APK derlemesini calistirir. Yalnizca android/ veya bu is akisi degistiginde
+# APK derlemesini calistirir. Yalnizca android/ veya bu is akisi degistiginde
 # ya da Actions sekmesinden elle tetiklendiginde calisir.
 name: Android (APK)
 
@@ -56,8 +56,37 @@ jobs:
       - name: Android Lint kontrolu
         run: gradle lintDebug
 
-      - name: Debug APK derle
-        run: gradle assembleDebug
+      - name: Kalici imza anahtarini hazirla (varsa)
+        id: imza
+        env:
+          KEYSTORE_B64: ${{ secrets.HEATMAP_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.HEATMAP_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HEATMAP_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HEATMAP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::notice::Kalici anahtar yok; APK gecici debug anahtariyla imzalanir."
+            echo "ad=HeatmapMobil-gecici-imzali-apk" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/heatmap.jks"
+          {
+            echo "HEATMAP_KEYSTORE_PATH=$RUNNER_TEMP/heatmap.jks"
+            echo "HEATMAP_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "HEATMAP_KEY_ALIAS=$KEY_ALIAS"
+            echo "HEATMAP_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "ad=HeatmapMobil-apk" >> "$GITHUB_OUTPUT"
+
+      - name: APK derle
+        run: gradle assembleRelease
+
+      - name: APK imzasini dogrula
+        run: |
+          SDK_KOK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          ARAC=$(find "$SDK_KOK/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$ARAC" verify --print-certs app/build/outputs/apk/release/app-release.apk
 
       - name: Test ve Lint raporlarini sakla
         if: always()
@@ -70,9 +99,9 @@ jobs:
             android/app/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: ignore
 
-      - name: Debug APK ciktisini sakla
+      - name: APK ciktisini sakla
         uses: actions/upload-artifact@v4
         with:
-          name: HeatmapMobil-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: ${{ steps.imza.outputs.ad }}
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error

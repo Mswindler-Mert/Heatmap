@@ -25,11 +25,11 @@ val supabaseAnonKeyDegeri: String =
         ?: ""
 
 android {
-    namespace = "io.github.mswindlermert.heatmap"
+    namespace = "app.heatmap.android"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.mswindlermert.heatmap"
+        applicationId = "app.heatmap.android"
         minSdk = 28
         targetSdk = 35
         versionCode = 2
@@ -43,9 +43,24 @@ android {
         buildConfig = true
     }
 
+    // Anahtar repoya hic girmez: CI onu GitHub Secrets'tan yazar. Yoksa release derlemesi debug
+    // anahtarina duser; oyle bir APK'nin uzerine kalici imzali surum kurulamaz.
+    val anahtarYolu = System.getenv("HEATMAP_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (anahtarYolu != null) {
+            create("kalici") {
+                storeFile = file(anahtarYolu)
+                storePassword = System.getenv("HEATMAP_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HEATMAP_KEY_ALIAS")
+                keyPassword = System.getenv("HEATMAP_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName(if (anahtarYolu != null) "kalici" else "debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -22,9 +22,9 @@ UsageStats olayları  ──►  oturumlar ──►  public.cihaz_oturumlari  �
 
 - **Yer:** Heatmap reposunda `android/` klasörü. Python kodundan tamamen ayrı bir Gradle projesi;
   Python testleri ve `.exe` paketlemesi ondan etkilenmez.
-- **Paket adı (applicationId):** önerim `io.github.mswindlermert.heatmap`. Kurulduktan sonra
-  değiştirilemez (değişirse ayrı bir uygulama sayılır), Play Store'da da benzersiz olması gerekir;
-  GitHub kullanıcı adından türetilen bu ad başkasıyla çakışmaz. Görünen ad: **Heatmap Mobil**.
+- **Paket adı (applicationId):** `app.heatmap.android`. Kurulduktan sonra değiştirilemez (değişirse
+  ayrı bir uygulama sayılır). Görünen ad: **Heatmap Mobil**. İlk ad GitHub kullanıcı adını
+  içeriyordu; kalıcı imzalı ilk sürümden önce değiştirildi (2026-12-28).
 - **Teknik:** Kotlin, `minSdk 28`, `targetSdk 35`, ek arayüz/HTTP kütüphanesi yok (yalnızca
   `androidx.work`). Sürümler CheckPaper ile aynı (AGP 8.9.1, Kotlin 2.1.0, Gradle 8.12.1, JDK 17).
 - **CheckPaper'a bağımlılık yok.** Aşağıdaki dosyalar **kopyalanıp uyarlanacak**; her dosyanın başına
