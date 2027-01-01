@@ -1,6 +1,7 @@
 """Sistem tepsisi menüsü testleri. Gerçek tepsi ikonu oluşturulmaz (pystray.Icon sahteyle
 değiştirilir) ve gerçek kayıt defterine dokunulmaz (otomatik başlatma çağrıları sahte)."""
 
+import sqlite3
 import threading
 import unittest
 from unittest import mock
@@ -131,6 +132,17 @@ class TepsiKapanisTesti(unittest.TestCase):
         self.assertTrue(t.ikon.dongu_basladi.is_set())
         t.ikon.thread.join(timeout=3)
         self.assertFalse(t.ikon.thread.is_alive())
+
+    def test_gecici_hata_donguyu_durdurmaz(self):
+        # Veritabanı bir an meşgulse durum() hata verir; ikon ve bildirimler sonraki turda sürmeli.
+        t, _ = self.kur()
+        saglam = t.takipci.durum
+        t.takipci.durum = mock.Mock(side_effect=[sqlite3.OperationalError("database is locked"), saglam()])
+        with mock.patch("builtins.print"):
+            t.ikon.run(setup=t._guncelleme_dongusu)
+            t._dur.set()
+            t.ikon.thread.join(timeout=3)
+        self.assertTrue(t.ikon.dongu_basladi.is_set())
 
     def test_windows_kapat_mesaji_cikis_gibi_calisir(self):
         with mock.patch.object(tepsi_modulu.pystray, "Icon") as sahte_ikon:

@@ -4,6 +4,8 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Mini sayaca tıklayınca donma düzeldi (`heatmap/windows_api.py`):** Sayaç öndeyken takip döngüsü ile sayaç penceresi birbirini bekleyip kilitlenebiliyor, "Python yanıt vermiyor" uyarısı çıkıyor ve takip duruyordu.
+- **Tepsi ikonu geçici hatada durmuyor (`heatmap/tepsi.py`):** Veritabanı bir an meşgul olunca ikonun rengi ve bildirimler yeniden başlatana kadar duruyordu; artık sonraki saniyede devam ediyor.
 - **Düzeltme sonrası çift kayıt engellendi (`heatmap/checkpaper.py`):** Bir oturumu düzeltip çalışmaya devam edince aynı süre CheckPaper'a ikinci kez yazılabiliyordu; artık tek satır uzuyor. Gece süren çalışmaya "çalışma değildi" denince buluttaki geçici satır siliniyor, son 14 günün tek kaydı kamera olsa da düzeltme yansıyor. "Yeniden bağla" süren eşitlemeyle çakışınca geri alınmıyor.
 - **Elle eklenen süre doğru güne yazılıyor (`heatmap/depo.py`):** Gece taşması olan günün sabahında eklenen kayıt bir önceki güne düşebiliyordu.
 - **Kaçan günler buluta sonradan gidiyor (`heatmap/bulut.py`):** Gece yarısı devrinde ağ hatası olursa ya da bilgisayar birkaç gün çevrimdışı kalırsa, eksik günlük özetler sonraki eşitlemede gönderilir (en çok 30 gün geriye). Geçmiş yüklemesinde temizlik yarım kalırsa yeniden denenir.

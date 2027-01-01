@@ -130,11 +130,14 @@ class Tepsi:
         ikon.visible = True
         onceki = None
         while not self._dur.is_set():
-            anahtar, ipucu = ikon_durumu(self.takipci.durum())
-            if anahtar != onceki:  # Resmi sadece değişince yenile
-                ikon.icon = self._ikonlar[anahtar]
-                onceki = anahtar
-            ikon.title = ipucu
+            try:
+                anahtar, ipucu = ikon_durumu(self.takipci.durum())
+                if anahtar != onceki:  # Resmi sadece değişince yenile
+                    ikon.icon = self._ikonlar[anahtar]
+                    onceki = anahtar
+                ikon.title = ipucu
+            except Exception as hata:  # Örn. veritabanı bir an meşgul: döngü ölmesin, sonraki turda yenilensin
+                print(f"[tepsi] hata: {hata!r}", flush=True)
             if self.bildirim_kontrol is not None:
                 try:
                     for baslik, mesaj in self.bildirim_kontrol():
