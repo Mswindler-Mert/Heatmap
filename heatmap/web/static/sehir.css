@@ -171,6 +171,39 @@ body[data-tema="sehir"] .sahne-not .yazi-dugme { color: var(--turuncu); }
   cursor: pointer;
 }
 
+/* ================= Ayarlar: beş başlık ================= */
+#sayfa-ayarlar [data-sekme][hidden] { display: none; }
+#sayfa-ayarlar .sayfa-ust { align-items: center; }
+#sayfa-ayarlar .sayfa-ust h2 { font-size: 1.75rem; }
+#sayfa-ayarlar .ayar-sekmeler { flex: 0 1 auto; flex-wrap: wrap; }
+/* Ad ve açıklama solda, kutu sağda; geniş ekranda gruplar iki sütun */
+.ayar-alan { grid-template-columns: 1fr auto; gap: .125rem 1.25rem; padding: .625rem 0; align-items: center; }
+.ayar-alan > label { padding-top: 0; }
+.ayar-alan:not(.liste) .giris { display: contents; }
+.ayar-alan:not(.liste) .satir { grid-column: 2; grid-row: 1 / span 2; }
+.ayar-alan:not(.liste) .aciklama { grid-column: 1; line-height: 1.35; }
+.ayar-alan .hata { grid-column: 1 / -1; }
+.ayar-alan .hata:empty { display: none; }
+.ayar-alan input[type="checkbox"] { width: 1.5rem; height: 1.5rem; }
+.ayar-alan input[type="text"], .ayar-alan input[type="password"] { width: 16rem; }
+.ayar-alan.liste { grid-template-columns: 11rem 1fr; align-items: start; }
+.ayar-alan.liste > label { padding-top: .375rem; }
+.ayar-katlanir > summary { font-size: 1.0625rem; font-weight: 800; cursor: pointer; }
+.ayar-katlanir[open] > summary { margin-bottom: .75rem; }
+@media (min-width: 1081px) {
+  .ayar-formu:is([data-acik="hedefler"], [data-acik="uygulamalar"], [data-acik="gelismis"]) { display: block; columns: 2; column-gap: 1.125rem; }
+  .ayar-formu .ayar-grup { break-inside: avoid; margin-bottom: 1.125rem; }
+}
+@media (max-width: 620px) {
+  .ayar-alan.liste { grid-template-columns: 1fr; }
+  .ayar-alan input[type="text"], .ayar-alan input[type="password"] { width: 9rem; }
+  .ayar-alan input[type="number"] { width: 5rem; }
+}
+#sayfa-ayarlar .ayar-sekmeler button { padding: 0 1.125rem; font-size: 1.0625rem; }
+.liste-cekmece summary { padding: .375rem 0; font-size: .9375rem; color: var(--soluk); cursor: pointer; }
+.liste-cekmece[open] summary { margin-bottom: .375rem; }
+.liste-cekmece .aciklama { display: block; margin-top: .25rem; }
+
 /* ================= Kararlar ================= */
 .karar-akis { position: relative; min-height: calc(100vh - 4.5rem); }
 .karar-sahne { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 0; pointer-events: none; }

@@ -2492,7 +2492,9 @@ function ayarAlani(alan) {
   const giris = el("div", "giris");
   let girdi;
 
+  let cekmece = null;
   if (alan.tur === "liste") {
+    cekmece = listeCekmecesi(alan);
     girdi = el("textarea");
     girdi.value = (alan.deger || []).join("\n");
     girdi.rows = Math.min(10, Math.max(3, (alan.deger || []).length + 1));
@@ -2544,7 +2546,14 @@ function ayarAlani(alan) {
   const satir = el("div", "satir");
   satir.append(girdi);
   if (alan.birim) satir.append(el("span", "soluk", alan.birim));
-  giris.append(satir, el("span", "aciklama", alan.aciklama || ""), el("span", "hata"));
+  const aciklama = el("span", "aciklama", alan.aciklama || "");
+  if (cekmece) {
+    kutu.classList.add("liste");
+    cekmece.append(satir, aciklama);
+    giris.append(cekmece, el("span", "hata"));
+  } else {
+    giris.append(satir, aciklama, el("span", "hata"));
+  }
   kutu.append(etiket, giris);
   return kutu;
 }
@@ -2557,12 +2566,15 @@ async function ayarlariYukle() {
   const form = $("ayar-formu");
   form.replaceChildren(...d.gruplar.map((grup) => {
     const kume = el("fieldset", "ayar-grup");
+    kume.dataset.sekme = grup.sekme;
     for (const alan of grup.alanlar) {
       ayarOncekiDegerler[alan.anahtar] = alan.deger;
     }
     kume.append(el("legend", "", grup.ad), ...grup.alanlar.map(ayarAlani));
     return kume;
   }));
+
+  ayarSekmesiAc();
 
   tabloTanimlari = {};
   tabloDurumu = {};
@@ -2597,9 +2609,12 @@ function ayarHatalariniGoster(hatalar) {
     aktifTablo = tabloHatasi[0];
     tabloyuCiz();
     $("tablo-hata").textContent = tabloHatasi[1];
+    $("tablo-cekmece").open = true;
+    ayarSekmesiAc("gelismis");
   } else {
     $("tablo-hata").textContent = "";
   }
+  hataliAyariGoster();
 }
 
 function projeAdlariTemizlemeSor() {
@@ -3457,6 +3472,7 @@ function geriSayimBicimi(kalanSn) {
 
 $("sosyal-ayarlara-git").addEventListener("click", () => {
   sayfaAc("ayarlar");
+  ayarSekmesiAc("bulut");
   const bulutKart = $("bulut-ayar-karti");
   if (bulutKart && bulutKart.scrollIntoView) {
     bulutKart.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -4282,3 +4298,4 @@ gokyuzunuCiz();
 kararlariKur();
 bugunKur();
 gecmisKur();
+ayarlariKur();

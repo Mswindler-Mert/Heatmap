@@ -4,6 +4,7 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Ayarlar beş başlık (`ayarlar.js`, `ayar_duzenleyici.py`):** Genel, Hedefler, Uygulamalar, Bulut, Gelişmiş. Uzun listeler kapalı geliyor, teknik ayarlar Gelişmiş'te. Hiçbir ayar silinmedi; kaydetme hepsini birden kaydediyor, hatalı alan başka başlıktaysa o başlık açılıyor.
 - **Gizli liste (`takipci.py`, Ayarlar > Gizlilik):** Yazdığın uygulama, site ya da kelimelerin adı ve başlığı kayda geçmiyor; yalnızca "Gizli" ve süresi kalıyor. Çalışma sayılmıyor, karar listesine düşmüyor, buluta gitmiyor. Önceki kayıtlar değişmiyor.
 - **Mola hatırlatması (`bildirim.py`):** 90 dakika ara vermeden çalışınca bir kez bildirim geliyor. 3 dakikadan kısa aralar sayılmıyor, odak oturumu açıkken susuyor. `bildirim.mola_hatirlatma_dk = 0` kapatıyor.
 - **Uzun aradan dönünce soru (`bugun.js`, `/api/ekransiz-araliklar`):** 15 dakikadan uzun ayrılıp dönünce Bugün ekranı "defterden mi çalıştın?" diye soruyor. Evet deyince süre ekleniyor, "Geri al" ile kalkıyor. `bosta.donuste_sor = false` kapatıyor.
