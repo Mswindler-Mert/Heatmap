@@ -2,6 +2,8 @@ package app.heatmap.android
 
 import android.app.AppOpsManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -182,7 +184,7 @@ object EsitlemeKilidi {
 
 /**
  * WorkManager arka plan esitleme iscisi.
- * Ag baglantisi varken 15 dakikada bir veya kullanici tetiklediginde calisir.
+ * 15 dakikada bir veya kullanici tetiklediginde calisir; gonderim yalnizca ag varken yapilir.
  */
 class EsitlemeIscisi(
     appContext: Context,
@@ -207,7 +209,8 @@ class EsitlemeIscisi(
             saat = Saat { System.currentTimeMillis() }
         )
 
-        val sonuc = esitleyici.esitle()
+        // Ag yoksa da calisir: olaylar kuyruga alinir, uzun cevrimdisi donem kaybolmaz.
+        val sonuc = if (agVarMi()) esitleyici.esitle() else esitleyici.kuyrugaTopla()
         // Ana ekran widget'i en son yerel olcumu gostersin (kendi hatasini yakalar).
         DersSuresiWidget.yenile(applicationContext)
 
@@ -223,6 +226,13 @@ class EsitlemeIscisi(
             }
         }
     }
+
+    private fun agVarMi(): Boolean {
+        val yonetici = applicationContext.getSystemService(ConnectivityManager::class.java) ?: return true
+        val ag = yonetici.activeNetwork ?: return false
+        return yonetici.getNetworkCapabilities(ag)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
 }
 
 object EsitlemePlanlayici {
@@ -230,19 +240,17 @@ object EsitlemePlanlayici {
     private const val PERIYODIK_IS_ADI = "heatmap_mobil_periyodik_esitleme"
     private const val ANLIK_IS_ADI = "heatmap_mobil_anlik_esitleme"
 
-    /** Ag baglantisi kosuluyla 15 dakikada bir arka plan esitlemesini planlar (`KEEP`). */
+    /**
+     * 15 dakikada bir arka plan esitlemesini planlar. Ag kosulu yoktur (bkz. [EsitlemeIscisi]);
+     * `UPDATE`, eski surumun ag kosullu planini da degistirir.
+     */
     fun periyodikPlanla(context: Context) {
-        val kisitlar = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
         val istek = PeriodicWorkRequestBuilder<EsitlemeIscisi>(15, TimeUnit.MINUTES)
-            .setConstraints(kisitlar)
             .build()
 
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             PERIYODIK_IS_ADI,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             istek
         )
     }

@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -25,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -171,7 +173,18 @@ class MainActivity : Activity() {
         // Izin ya da pil ayarindan donunce durum hemen tazelensin.
         if ((aktifEkran == Ekran.ANA || aktifEkran == Ekran.AYARLAR) && depo.girisYapildiMi) {
             anaEkraniYenile()
+        } else if (aktifEkran == Ekran.FILTRE) {
+            filtreEkraniniDoldur()
         }
+    }
+
+    /**
+     * Manifest dondurme ve pencere boyutu degisimini buraya yonlendirir: ekran yeniden kurulmaz,
+     * acik sayfa ve suren giris islemi korunur. Yalnizca tablet sutun genisligi yeniden hesaplanir.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        tabletGenisliginiSinirla()
     }
 
     @Suppress("DEPRECATION")
@@ -279,8 +292,11 @@ class MainActivity : Activity() {
      */
     private fun tabletGenisliginiSinirla() {
         val azami = resources.getDimensionPixelSize(R.dimen.kart_azami_genislik)
-        if (azami <= 0) return
-        val genislik = min(azami, resources.displayMetrics.widthPixels)
+        val genislik = if (azami > 0) {
+            min(azami, resources.displayMetrics.widthPixels)
+        } else {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        }
         val kimlikler = intArrayOf(
             R.id.icerik_giris,
             R.id.icerik_ayarlar,
@@ -300,7 +316,7 @@ class MainActivity : Activity() {
         }
         // Ana ekranda sehir kenardan kenara kalir; yalnizca yazilar ortadaki sutuna toplanir.
         val kenar = resources.getDimensionPixelSize(R.dimen.ekran_yatay_bosluk)
-        val yan = kenar + (resources.displayMetrics.widthPixels - genislik) / 2
+        val yan = if (azami > 0) kenar + (resources.displayMetrics.widthPixels - genislik) / 2 else kenar
         for (kimlik in intArrayOf(R.id.kutu_ana_ust, R.id.kutu_ana_alt)) {
             val kutu = findViewById<View>(kimlik)
             kutu.setPadding(yan, kutu.paddingTop, yan, kutu.paddingBottom)
@@ -479,7 +495,7 @@ class MainActivity : Activity() {
                 if (oturum.userId.isEmpty()) {
                     throw BulutIstemciHatasi("Sunucu kullanıcı kimliği döndürmedi.")
                 }
-                depo.oturumKaydet(oturum)
+                depo.oturumKaydet(oturum, System.currentTimeMillis())
                 EsitlemePlanlayici.periyodikPlanla(applicationContext)
 
                 runOnUiThread {
@@ -722,6 +738,14 @@ class MainActivity : Activity() {
         listeFiltreSatirlari.removeAllViews()
         metinFiltreBos.visibility = View.GONE
         if (paketler.isEmpty()) {
+            metinOdakDetay.text = OzetMetni.odakDetay(
+                GunlukOzetHesabi.hesapla(
+                    oturumlar = emptyList(),
+                    simdiMs = System.currentTimeMillis(),
+                    saatDilimi = ZoneId.systemDefault(),
+                    gunBaslangici = depo.gunBaslangici
+                )
+            )
             metinFiltreBos.text = "Hiç ders uygulaması seçili değil; hiçbir uygulama okunmuyor."
             metinFiltreBos.visibility = View.VISIBLE
             return
@@ -737,6 +761,7 @@ class MainActivity : Activity() {
             val adlar = satirlar.associate { it.paket to uygulamaAdiniBul(packageManager, it.paket) }
             runOnUiThread {
                 if (isFinishing || isDestroyed || aktifEkran != Ekran.FILTRE) return@runOnUiThread
+                metinOdakDetay.text = OzetMetni.odakDetay(ozet)
                 listeFiltreSatirlari.removeAllViews()
                 if (satirlar.isEmpty()) {
                     metinFiltreBos.text = "Seçili uygulamalar geçerli değil; hiçbir uygulama okunmuyor."
@@ -799,7 +824,9 @@ class MainActivity : Activity() {
             .setPositiveButton("Evet, temizle") { _, _ ->
                 // Eşitleme kilidi ağ çağrısı boyunca tutulabilir: ana iş parçacığını bekletme.
                 arkaPlanHavuzu.execute {
-                    synchronized(EsitlemeKilidi.kilit) { depo.bekleyenKuyruguTemizle() }
+                    synchronized(EsitlemeKilidi.kilit) {
+                        depo.bekleyenKuyruguTemizle(System.currentTimeMillis())
+                    }
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         if (aktifEkran == Ekran.FILTRE) filtreEkraniniDoldur()
@@ -916,6 +943,7 @@ class MainActivity : Activity() {
 
         islemSuruyor = true
         dugmeBulutVerisiniSil.isEnabled = false
+        val nesil = depo.oturumNesli   // kilit beklenirken yapilan cikisi da yakalar
 
         val istemci = SupabaseIstemci(
             urlSaglayici = { depo.etkinSupabaseUrl },
@@ -927,19 +955,27 @@ class MainActivity : Activity() {
                 synchronized(EsitlemeKilidi.kilit) {
                     val guncelJeton = depo.yenilemeJetoni.trim().ifEmpty { kayitliJeton }
                     val yeniOturum = istemci.tokenYenile(guncelJeton)
-                    if (yeniOturum.yenilemeJetoni.isNotBlank() && yeniOturum.yenilemeJetoni != guncelJeton) {
-                        depo.yenilemeJetoni = yeniOturum.yenilemeJetoni
+                    synchronized(OturumKilidi) {
+                        if (depo.oturumNesli == nesil && yeniOturum.yenilemeJetoni.isNotBlank() &&
+                            yeniOturum.yenilemeJetoni != guncelJeton
+                        ) {
+                            depo.yenilemeJetoni = yeniOturum.yenilemeJetoni
+                        }
                     }
                     val hedefUserId = yeniOturum.userId.ifBlank { kayitliUserId }
                     istemci.bulutVerisiniSil(
                         erisimJetoni = yeniOturum.erisimJetoni,
                         userId = hedefUserId
                     )
-                    depo.sonBasariliMs = null
-                    depo.sonGonderilenSayisi = 0
-                    depo.sonHata = ""
-                    // Silinen bulut verisi bekleyen yerel kuyruktan yeniden yuklenmesin.
-                    depo.bekleyenKuyruguTemizle()
+                    synchronized(OturumKilidi) {
+                        // Arada cikis yapildiysa silme tamamlanir ama yerel duruma dokunulmaz.
+                        if (depo.oturumNesli != nesil) return@synchronized
+                        depo.sonBasariliMs = null
+                        depo.sonGonderilenSayisi = 0
+                        depo.sonHata = ""
+                        // Silinen veri ne kuyruktan ne de yeniden taramadan geri yuklensin.
+                        depo.bekleyenKuyruguTemizle(System.currentTimeMillis())
+                    }
                 }
 
                 runOnUiThread {
@@ -985,6 +1021,9 @@ class MainActivity : Activity() {
             .setPositiveButton("Çıkış yap") { _, _ ->
                 EsitlemePlanlayici.iptalEt(this)
                 depo.cikisYap()
+                // Widget cikis yapan hesabin suresini gostermeye devam etmesin.
+                val uygulama = applicationContext
+                Thread { DersSuresiWidget.yenile(uygulama) }.start()
                 girisAlanlariniHazirla()
                 ekraniGoster(Ekran.GIRIS)
             }

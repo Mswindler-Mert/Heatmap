@@ -18,6 +18,8 @@ class UsageOlayKaynagi(
     private val dersPaketSaglayici: () -> Set<String>
 ) : OlayKaynagi {
 
+    override fun izinVarMi(): Boolean = KullanimIzni.verildiMi(context)
+
     override fun olaylariOku(baslangicMs: Long, bitisMs: Long): List<KullanimOlayi> {
         if (bitisMs <= baslangicMs) return emptyList()
         if (!KullanimIzni.verildiMi(context)) return emptyList()

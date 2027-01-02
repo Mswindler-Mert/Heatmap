@@ -31,6 +31,9 @@ class BulutYetkiHatasi(
 ) : BulutIstemciHatasi(kullaniciMesaji, durumKodu)
 
 interface OlayKaynagi {
+    /** Kullanim erisimi yoksa bos liste "hic oturum yok" demek degildir. */
+    fun izinVarMi(): Boolean = true
+
     fun olaylariOku(baslangicMs: Long, bitisMs: Long): List<KullanimOlayi>
 }
 
@@ -48,6 +51,14 @@ interface EsitlemeDeposu {
     var dersPaketleri: Set<String>
     var sonBasariliMs: Long?
 
+    /** Bu andan oncesi bir daha okunmaz (bulut silme, kuyruk temizleme, baska hesaba gecis). */
+    val taramaAltSiniriMs: Long?
+        get() = null
+
+    /** Her giris ve cikista artar: suren esitleme kapanan oturumun verisini geri yazmasin. */
+    val oturumNesli: Long
+        get() = 0L
+
     /** Sonraki taramanin baslangici (`OturumToplayici.bolmeyenBaslangic`); null = henuz kaydedilmedi. */
     val sonrakiTaramaMs: Long?
     var sonHata: String
@@ -64,6 +75,9 @@ interface EsitlemeDeposu {
     fun basariliEsitlemeKaydet(zamanMs: Long, gonderilenSayisi: Int, sonrakiTaramaMs: Long)
     fun hataKaydet(mesaj: String)
 }
+
+/** Oturum nesli kontrolu ile yazmayi cikisa karsi kilitler. Ag cagrisi boyunca tutulmaz. */
+object OturumKilidi
 
 fun interface Saat {
     fun simdiMs(): Long
@@ -94,9 +108,10 @@ class Esitleyici(
 
     /** Esitlemeyi calistirir ve sonucu yerel gunluge yazar (jeton/sifre icermez). */
     fun esitle(): EsitlemeSonucu {
-        val sonuc = esitleIc()
+        val nesil = depo.oturumNesli
+        val sonuc = esitleIc(nesil)
         try {
-            gunlugeYaz(sonuc)
+            oturumAyniysa(nesil) { gunlugeYaz(sonuc) }
         } catch (_: Exception) {
             // Gunluk yazimi esitleme sonucunu asla bozmaz.
         }
@@ -128,28 +143,80 @@ class Esitleyici(
             EsitlemeGunlugu.yaz(EsitlemeGunlugu.ekle(mevcut, kayit.copy(bekleyen = bekleyen)))
     }
 
-    private fun esitleIc(): EsitlemeSonucu {
+    /** Ag yokken yalnizca yerel olcumu kuyruga alir: imlecler ilerlemez, ag cagrisi yapilmaz. */
+    fun kuyrugaTopla(): EsitlemeSonucu {
+        val nesil = depo.oturumNesli
+        val userId = depo.userId.trim()
+        if (depo.yenilemeJetoni.isBlank() || !Payload.uuidGecerliMi(userId) || !olayKaynagi.izinVarMi()) {
+            return EsitlemeSonucu.Atlandi("Kuyruğa alınacak ölçüm yok.")
+        }
+        return try {
+            val simdi = saat.simdiMs()
+            val yerel = yerelOturumlar(simdi)
+            oturumAyniysa(nesil) {
+                val mevcut = CevrimdisiKuyruk.oku(depo.bekleyenOturumlarJson, simdi)
+                val birlesmis = CevrimdisiKuyruk.birlestir(mevcut, satirlaraCevir(yerel.oturumlar, userId), simdi)
+                depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(birlesmis)
+            }
+            EsitlemeSonucu.Atlandi("Ağ yok; oturumlar cihazda bekliyor.")
+        } catch (_: Exception) {
+            EsitlemeSonucu.Atlandi("Yerel ölçüm okunamadı.")
+        }
+    }
+
+    private class YerelOlcum(
+        val paketler: Set<String>,
+        val baslangicMs: Long,
+        val olaylar: List<KullanimOlayi>,
+        val oturumlar: List<DersOturumu>
+    )
+
+    private fun yerelOturumlar(simdi: Long): YerelOlcum {
+        val paketler = DersUygulamalari.listeyiTemizle(depo.dersPaketleri)
+        val (baslangic, bitis) = taramaPenceresi(
+            simdi, depo.sonBasariliMs, depo.sonrakiTaramaMs, depo.taramaAltSiniriMs
+        )
+        val olaylar = if (paketler.isEmpty()) emptyList() else olayKaynagi.olaylariOku(baslangic, bitis)
+        val oturumlar = OturumToplayici.topla(
+            olaylar = olaylar,
+            dersPaketleri = paketler,
+            pencereBitisMs = bitis
+        )
+        return YerelOlcum(paketler, baslangic, olaylar, oturumlar)
+    }
+
+    /** Giris/cikis yapilmadiysa [yaz] calisir; yapildiysa eski oturumun verisi diske donmez. */
+    private fun oturumAyniysa(nesil: Long, yaz: () -> Unit): Boolean = synchronized(OturumKilidi) {
+        if (depo.oturumNesli != nesil) {
+            false
+        } else {
+            yaz()
+            true
+        }
+    }
+
+    private fun esitleIc(nesil: Long): EsitlemeSonucu {
         val kayitliJeton = depo.yenilemeJetoni.trim()
         val kayitliUserId = depo.userId.trim()
         if (kayitliJeton.isEmpty() || kayitliUserId.isEmpty()) {
             return EsitlemeSonucu.Atlandi("Bulut hesabına henüz giriş yapılmamış.")
         }
 
-        val temizPaketler = DersUygulamalari.listeyiTemizle(depo.dersPaketleri)
         val simdi = saat.simdiMs()
-        val (pencereBaslangicMs, pencereBitisMs) = taramaPenceresi(simdi, depo.sonBasariliMs, depo.sonrakiTaramaMs)
+        // Izin yoksa tarama yapilmis sayilmaz: imlecler ilerlemez, yalnizca bekleyen kuyruk gonderilir.
+        val izinVar = olayKaynagi.izinVarMi()
+        if (!izinVar && CevrimdisiKuyruk.oku(depo.bekleyenOturumlarJson, simdi).isEmpty()) {
+            return EsitlemeSonucu.Atlandi("Süre ölçmek için kullanım erişimi izni gerekiyor.")
+        }
+        val cikisYapildi = EsitlemeSonucu.Atlandi("Çıkış yapıldı; eşitleme durduruldu.")
 
         return try {
-            val hamOlaylar = if (temizPaketler.isEmpty()) {
-                emptyList()
-            } else {
-                olayKaynagi.olaylariOku(pencereBaslangicMs, pencereBitisMs)
-            }
-            val oturumlar = OturumToplayici.topla(
-                olaylar = hamOlaylar,
-                dersPaketleri = temizPaketler,
-                pencereBitisMs = pencereBitisMs
-            )
+            val olcum = yerelOturumlar(simdi)
+            val temizPaketler = olcum.paketler
+            val pencereBaslangicMs = olcum.baslangicMs
+            val pencereBitisMs = simdi
+            val hamOlaylar = olcum.olaylar
+            val oturumlar = olcum.oturumlar
 
             // 1. Adim: Ag isteginden ONCE toplanan oturumlari kalici cevrimdisi kuyruga al.
             // Boylece internet yoksa veya UsageStatsManager eski olaylari budasa bile veri kaybolmaz.
@@ -157,7 +224,7 @@ class Esitleyici(
             var kuyruk = if (Payload.uuidGecerliMi(kayitliUserId)) {
                 val yerelSatirlar = satirlaraCevir(oturumlar, kayitliUserId)
                 val birlesmis = CevrimdisiKuyruk.birlestir(mevcutKuyruk, yerelSatirlar, simdi)
-                depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(birlesmis)
+                oturumAyniysa(nesil) { depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(birlesmis) }
                 birlesmis
             } else {
                 mevcutKuyruk
@@ -166,17 +233,19 @@ class Esitleyici(
             // 2. Adim: Token yenileme: erisim jetonu yalnizca bu metodun yerel degiskeninde kalir.
             val yeniOturum = bulutGonderici.tokenYenile(kayitliJeton)
             val donenYenileme = yeniOturum.yenilemeJetoni.trim()
-            if (donenYenileme.isNotEmpty() && donenYenileme != kayitliJeton) {
-                depo.yenilemeJetoni = donenYenileme
-            }
-
             val etkinUserId = yeniOturum.userId.trim().ifEmpty { kayitliUserId }
-            if (etkinUserId != kayitliUserId && Payload.uuidGecerliMi(etkinUserId)) {
-                depo.userId = etkinUserId
-                val guncelSatirlar = satirlaraCevir(oturumlar, etkinUserId)
-                kuyruk = CevrimdisiKuyruk.birlestir(mevcutKuyruk, guncelSatirlar, simdi)
-                depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(kuyruk)
+            val halaAyni = oturumAyniysa(nesil) {
+                if (donenYenileme.isNotEmpty() && donenYenileme != kayitliJeton) {
+                    depo.yenilemeJetoni = donenYenileme
+                }
+                if (etkinUserId != kayitliUserId && Payload.uuidGecerliMi(etkinUserId)) {
+                    depo.userId = etkinUserId
+                    val guncelSatirlar = satirlaraCevir(oturumlar, etkinUserId)
+                    kuyruk = CevrimdisiKuyruk.birlestir(mevcutKuyruk, guncelSatirlar, simdi)
+                    depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(kuyruk)
+                }
             }
+            if (!halaAyni) return cikisYapildi
 
             // 3. Adim: Kuyruktaki satirlari 100'erlik paketlerle gonder; her basarili paketi dus.
             val gonderilecekler = kuyruk.filter { it.userId == etkinUserId }
@@ -184,22 +253,30 @@ class Esitleyici(
             var kalanKuyruk = kuyruk
             var toplamGonderilen = 0
             for (grup in gruplar) {
+                if (depo.oturumNesli != nesil) return cikisYapildi
                 bulutGonderici.oturumlariGonder(yeniOturum.erisimJetoni, grup)
                 toplamGonderilen += grup.size
                 kalanKuyruk = CevrimdisiKuyruk.gonderilenleriCikar(kalanKuyruk, grup)
-                depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(kalanKuyruk)
+                oturumAyniysa(nesil) { depo.bekleyenOturumlarJson = CevrimdisiKuyruk.yaz(kalanKuyruk) }
             }
 
-            depo.basariliEsitlemeKaydet(
-                zamanMs = simdi,
-                gonderilenSayisi = toplamGonderilen,
-                sonrakiTaramaMs = OturumToplayici.bolmeyenBaslangic(
-                    olaylar = hamOlaylar,
-                    dersPaketleri = temizPaketler,
-                    pencereBitisMs = pencereBitisMs,
-                    adayMs = simdi - ORTUSME_SAAT * SAAT_MS
+            val yazildi = oturumAyniysa(nesil) {
+                if (!izinVar) {
+                    depo.sonHata = ""
+                    return@oturumAyniysa
+                }
+                depo.basariliEsitlemeKaydet(
+                    zamanMs = simdi,
+                    gonderilenSayisi = toplamGonderilen,
+                    sonrakiTaramaMs = OturumToplayici.bolmeyenBaslangic(
+                        olaylar = hamOlaylar,
+                        dersPaketleri = temizPaketler,
+                        pencereBitisMs = pencereBitisMs,
+                        adayMs = simdi - ORTUSME_SAAT * SAAT_MS
+                    )
                 )
-            )
+            }
+            if (!yazildi) return cikisYapildi
             EsitlemeSonucu.Basarili(
                 gonderilenSayisi = toplamGonderilen,
                 istekSayisi = gruplar.size,
@@ -208,17 +285,17 @@ class Esitleyici(
             )
         } catch (yetkiHatasi: BulutYetkiHatasi) {
             val temizMesaj = hataMesajiniTemizle(yetkiHatasi.kullaniciMesaji)
-            depo.hataKaydet(temizMesaj)
+            oturumAyniysa(nesil) { depo.hataKaydet(temizMesaj) }
             EsitlemeSonucu.Hata(mesaj = temizMesaj, geciciMi = false)
         } catch (istemciHatasi: BulutIstemciHatasi) {
             val kod = istemciHatasi.durumKodu
             val gecici = kod == null || kod == 408 || kod == 429 || kod >= 500
             val temizMesaj = hataMesajiniTemizle(istemciHatasi.kullaniciMesaji)
-            depo.hataKaydet(temizMesaj)
+            oturumAyniysa(nesil) { depo.hataKaydet(temizMesaj) }
             EsitlemeSonucu.Hata(mesaj = temizMesaj, geciciMi = gecici)
         } catch (_: Exception) {
             val genelMesaj = "Eşitleme sırasında beklenmeyen ağ veya okuma hatası oluştu."
-            depo.hataKaydet(genelMesaj)
+            oturumAyniysa(nesil) { depo.hataKaydet(genelMesaj) }
             EsitlemeSonucu.Hata(mesaj = genelMesaj, geciciMi = true)
         }
     }
@@ -253,11 +330,13 @@ class Esitleyici(
         /**
          * Simdiki zamana ve son basarili esitlemeye gore `[baslangicMs, bitisMs]` uretir.
          * [sonrakiTaramaMs] yoksa (bu alani bilmeyen surumden guncelleme) 2 saatlik ortusme kullanilir.
+         * [altSinirMs] varsa pencere bu andan oncesine uzanmaz.
          */
         fun taramaPenceresi(
             simdiMs: Long,
             sonBasariliMs: Long?,
-            sonrakiTaramaMs: Long? = null
+            sonrakiTaramaMs: Long? = null,
+            altSinirMs: Long? = null
         ): Pair<Long, Long> {
             val hamBaslangic = if (sonBasariliMs == null) {
                 simdiMs - ILK_TARAMA_SAAT * SAAT_MS
@@ -271,7 +350,8 @@ class Esitleyici(
             } else {
                 hamBaslangic.coerceAtLeast(0L)
             }
-            return Pair(guvenliBaslangic, simdiMs)
+            val sinirli = maxOf(guvenliBaslangic, minOf(altSinirMs ?: 0L, simdiMs))
+            return Pair(sinirli, simdiMs)
         }
 
         /** Hata metninde kazara jeton veya anahtar bulunmasini onler. */

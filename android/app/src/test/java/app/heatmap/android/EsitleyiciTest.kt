@@ -19,6 +19,9 @@ class EsitleyiciTest {
         var sonBaslangicMs: Long = -1L
         var sonBitisMs: Long = -1L
         var okumaSayisi: Int = 0
+        var izinVar: Boolean = true
+
+        override fun izinVarMi(): Boolean = izinVar
 
         override fun olaylariOku(baslangicMs: Long, bitisMs: Long): List<KullanimOlayi> {
             okumaSayisi++
@@ -34,10 +37,12 @@ class EsitleyiciTest {
         var donenUserId: String = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
         var firlatilacakHata: Exception? = null
         var gondermeHatasi: Exception? = null
+        var yenilemeSirasinda: () -> Unit = {}
         val gonderilenGruplar: MutableList<List<BulutOturumSatiri>> = mutableListOf()
 
         override fun tokenYenile(yenilemeJetoni: String): OturumBilgisi {
             tokenYenileSayisi++
+            yenilemeSirasinda()
             firlatilacakHata?.let { throw it }
             return OturumBilgisi(
                 userId = donenUserId,
@@ -63,6 +68,8 @@ class EsitleyiciTest {
         override var dersPaketleri: Set<String> = setOf("com.samsung.android.app.notes")
         override var sonBasariliMs: Long? = null
         override var sonrakiTaramaMs: Long? = null
+        override var taramaAltSiniriMs: Long? = null
+        override var oturumNesli: Long = 0L
         override var sonHata: String = ""
         override var sonGonderilenSayisi: Int = 0
         override var bekleyenOturumlarJson: String = ""
@@ -78,6 +85,69 @@ class EsitleyiciTest {
         override fun hataKaydet(mesaj: String) {
             sonHata = mesaj
         }
+    }
+
+    private fun ikiDakikalikOturum() = listOf(
+        KullanimOlayi(simdiSabit - 180_000L, notlar, OlayTuru.ON_PLANA),
+        KullanimOlayi(simdiSabit - 60_000L, notlar, OlayTuru.ARKA_PLANA)
+    )
+
+    @Test
+    fun kullanimIzniYokkenImlecIlerlemez() {
+        val kaynak = SahteOlayKaynagi().apply { izinVar = false }
+        val bulut = SahteBulutGonderici()
+        val depo = SahteEsitlemeDeposu()
+
+        val sonuc = Esitleyici(kaynak, bulut, depo, Saat { simdiSabit }).esitle()
+
+        assertTrue(sonuc is EsitlemeSonucu.Atlandi)
+        assertNull(depo.sonBasariliMs)
+        assertEquals(0, kaynak.okumaSayisi)
+        assertEquals(0, bulut.tokenYenileSayisi)
+    }
+
+    @Test
+    fun altSinirOncesiYenidenTaranmaz() {
+        val sinir = simdiSabit - saatMs
+        val kaynak = SahteOlayKaynagi()
+        val depo = SahteEsitlemeDeposu().apply { taramaAltSiniriMs = sinir }
+
+        Esitleyici(kaynak, SahteBulutGonderici(), depo, Saat { simdiSabit }).esitle()
+
+        assertEquals(sinir, kaynak.sonBaslangicMs)
+    }
+
+    @Test
+    fun esitlemeSirasindaCikisYapilirsaJetonVeKuyrukGeriYazilmaz() {
+        val depo = SahteEsitlemeDeposu()
+        val bulut = SahteBulutGonderici().apply {
+            yenilemeSirasinda = {
+                depo.oturumNesli++
+                depo.yenilemeJetoni = ""
+                depo.bekleyenOturumlarJson = ""
+            }
+        }
+
+        val sonuc = Esitleyici(SahteOlayKaynagi(ikiDakikalikOturum()), bulut, depo, Saat { simdiSabit }).esitle()
+
+        assertTrue(sonuc is EsitlemeSonucu.Atlandi)
+        assertEquals("", depo.yenilemeJetoni)
+        assertEquals("", depo.bekleyenOturumlarJson)
+        assertEquals("", depo.esitlemeGunluguJson)
+        assertTrue(bulut.gonderilenGruplar.isEmpty())
+        assertNull(depo.sonBasariliMs)
+    }
+
+    @Test
+    fun agYokkenOturumlarKuyrugaAlinirImlecIlerlemez() {
+        val bulut = SahteBulutGonderici()
+        val depo = SahteEsitlemeDeposu()
+
+        Esitleyici(SahteOlayKaynagi(ikiDakikalikOturum()), bulut, depo, Saat { simdiSabit }).kuyrugaTopla()
+
+        assertEquals(1, CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson, simdiSabit))
+        assertEquals(0, bulut.tokenYenileSayisi)
+        assertNull(depo.sonBasariliMs)
     }
 
     @Test
