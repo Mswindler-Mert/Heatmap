@@ -4,6 +4,9 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Gizli liste (`takipci.py`, Ayarlar > Gizlilik):** Yazdığın uygulama, site ya da kelimelerin adı ve başlığı kayda geçmiyor; yalnızca "Gizli" ve süresi kalıyor. Çalışma sayılmıyor, karar listesine düşmüyor, buluta gitmiyor. Önceki kayıtlar değişmiyor.
+- **Mola hatırlatması (`bildirim.py`):** 90 dakika ara vermeden çalışınca bir kez bildirim geliyor. 3 dakikadan kısa aralar sayılmıyor, odak oturumu açıkken susuyor. `bildirim.mola_hatirlatma_dk = 0` kapatıyor.
+- **Uzun aradan dönünce soru (`bugun.js`, `/api/ekransiz-araliklar`):** 15 dakikadan uzun ayrılıp dönünce Bugün ekranı "defterden mi çalıştın?" diye soruyor. Evet deyince süre ekleniyor, "Geri al" ile kalkıyor. `bosta.donuste_sor = false` kapatıyor.
 - **Heatmap Mobil 0.2.0: Gece şehri ve tek ana ekran (`android/`):** Açılışta yalnızca bugünkü süre, günlük hedef, şehir ve sürenin hangi uygulamalardan geldiği görünür. Her bina bir uygulama, her yanan pencere 5 dakika. İzin eksikse ya da eşitleme takıldıysa tek satır uyarı ve çözen düğme çıkar; sorun yoksa çıkmaz. İzinler, pil, gün başlangıcı, gizlilik, günlük ve hesap yeni Ayarlar ekranında. Giriş ekranı yalnızca e-posta ve şifre sorar.
 - **Heatmap Mobil'de günlük hedef:** Ayarlar'dan seçilir (başlangıçta 1 saat), yalnızca cihazda durur. Widget süreyi ve hedefin durumunu gösterir, hedef tutunca ay dolunay olur.
 - **Gece şehri teması (`temalar.css`, `sehir.css`, `sehir.js`):** Yeni varsayılan görünüm; lacivert gök, sarı pencereler, yuvarlak yazı. Yazı tipi uygulamayla gelir, internetten yüklenmez. Eski 5 tema Ayarlar'ın başında duruyor; paylaşım kartında da yeni tema var.

@@ -97,7 +97,7 @@ async function defterSorusunuYenile() {
   $("defter-soru").hidden = !defterAraligi;
   if (!defterAraligi) return;
   const saat = (iso) => iso.slice(11, 16).replace(":", ".");
-  $("defter-soru-yazi").textContent = `${saat(ara.baslangic)} ile ${saat(ara.bitis)} arası ekranda değildin. Defterden mi çalıştın?`;
+  $("defter-soru-yazi").textContent = `${saat(ara.baslangic)}–${saat(ara.bitis)} arası defterden mi çalıştın?`;
 }
 
 async function defterCevabi(evet) {
