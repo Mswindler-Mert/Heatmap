@@ -15,6 +15,7 @@ from datetime import date, datetime
 
 from heatmap.depo import Depo
 from heatmap.ozet import Adlandirici
+from heatmap.sinyal import GIZLI
 
 _BOM = "﻿"
 _FORMUL_ONEKLERI = ("=", "+", "-", "@", "\t", "\r")
@@ -60,7 +61,7 @@ def oturumlar_csv(depo: Depo, adlandirici: Adlandirici, ilk_gun: date, son_gun: 
 
     satirlar = []
     for o in reversed(depo.oturumlari_getir(bas, bit)):  # oturumlari_getir yeniden eskiye verir
-        ad, tur = adlandirici.etiket(o) if o["kaynak"] in ("pencere", "baslik", "manuel") else ("", "")
+        ad, tur = adlandirici.etiket(o) if o["kaynak"] in ("pencere", "baslik", "manuel", GIZLI) else ("", "")
         satir = [
             datetime.fromtimestamp(o["baslangic"]).isoformat(sep=" ", timespec="seconds"),
             datetime.fromtimestamp(o["bitis"]).isoformat(sep=" ", timespec="seconds"),

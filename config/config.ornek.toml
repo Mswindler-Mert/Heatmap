@@ -265,6 +265,7 @@ kurtarma_dk = 30          # Yoğun/hasta günlerde zinciri bronz halkayla kurtar
 hedef_tamam = true        # Günlük hedefe ulaştığında bildir
 aksam_hatirlatma = true   # Zincir devam ediyorsa akşam hedefe kalan süreyi hatırlat
 hatirlatma_saati = 22     # Akşam hatırlatma saati (0-23)
+mola_hatirlatma_dk = 90   # Ara vermeden bu kadar çalışınca bir kez hatırlat (0 = kapalı)
 uzun_odak_bildirim = true # Kesintisiz uzun odak bloğu bitirildiğinde bildir
 uzun_odak_dk = 60         # Uzun odak bloğu eşiği (dakika)
 
@@ -275,6 +276,16 @@ uzun_odak_dk = 60         # Uzun odak bloğu eşiği (dakika)
 [odak]
 distraction_bildirim = true   # Oturum sürerken dağılınca bildir (en çok 10 dakikada bir)
 distraction_bildirim_dk = 2   # Kesintisiz bu kadar dakika dağılınca (1-60)
+
+# ---------------------------------------------------------------------
+#  Gizlilik: buradaki uygulama, site ya da kelimeler geçen pencerelerin adı ve başlığı
+#  kayda YAZILMAZ; yalnızca "Gizli" ve süresi kalır. Çalışma sayılmaz, buluta gitmez.
+#  En az 3 harf, tam kelime. Önceki kayıtları değiştirmez. Örn: ["WhatsApp", "banka"]
+# ---------------------------------------------------------------------
+#  Uygulamayı görünen adıyla da yazabilirsin (örn. "VS Code"). Site adresi yalnızca tarayıcı
+#  eklentisiyle tanınır; eklenti yoksa başlıkta geçen bir kelime yaz.
+[gizlilik]
+gizli_liste = []
 
 # ---------------------------------------------------------------------
 #  Öğrenen tahmin: düzelttiğin (ve kuralların karar verdiği) tarayıcı başlıklarındaki
@@ -314,6 +325,7 @@ etkin = true
 etkin = true
 esik_sn = 120          # Bu kadar süre klavye/fare kullanılmazsa "bilgisayar başında değil"
 video_esik_sn = 1800   # Video izlerken eşik (30 dk). Ders videosunda fareye dokunmazsın.
+donuste_sor = true     # 15 dakikadan uzun ayrılıp dönünce "Defterden mi çalıştın?" diye sor
 
 # ---------------------------------------------------------------------
 #  Modül 4 - Kamera (isteğe bağlı; kurulum: kamera_isci/README.md)

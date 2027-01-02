@@ -202,6 +202,7 @@ function kararBittiPaneli() {
 // ---------- Karar verme ve geri alma ----------
 
 // Alttaki beyaz şerit: "146 pencere işaretlendi [Geri al]"
+// jeton: toplu kararın geri alma jetonu ya da geri almayı yapan fonksiyon
 function kararBildir(metin, jeton, geriAlinca) {
   clearTimeout(kararBildirimZamanlayici);
   const kutu = $("bildirim");
@@ -213,9 +214,10 @@ function kararBildir(metin, jeton, geriAlinca) {
     d.addEventListener("click", async () => {
       d.disabled = true;
       try {
-        await apiGonder("/api/karar-bekleyenler/geri-al", "POST", { jeton });
+        if (typeof jeton === "function") await jeton();
+        else await apiGonder("/api/karar-bekleyenler/geri-al", "POST", { jeton });
         kutu.hidden = true;
-        await geriAlinca();
+        if (geriAlinca) await geriAlinca();
       } catch {
         kararBildir("Geri alınamadı.");
       }

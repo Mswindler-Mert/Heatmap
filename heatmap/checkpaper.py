@@ -39,6 +39,7 @@ import urllib.parse
 from heatmap.bulut import _UUID_RE, BulutHatasi
 from heatmap.dedektorler.baslik import basligi_temizle
 from heatmap.dedektorler.tarayici import CHESS_COACH_ALANI, alan_adini_temizle
+from heatmap.sinyal import GIZLI
 
 _gunluk = logging.getLogger("heatmap.checkpaper")
 
@@ -67,7 +68,8 @@ IPTAL_UYARISI = (
 CIHAZ_ADI_EN_UZUN = 60
 _KIMLIK_RE = re.compile(r"[0-9a-f]{64}")
 # tablet / telefon: Heatmap Mobil'den gelen oturumlar PC kullanımı DEĞİLDİR (bkz. depo.MOBIL_KAYNAKLARI).
-_AKTIF_OLMAYAN_KAYNAKLAR = ("bosta", "manuel", "tablet", "telefon")
+# gizli: kullanıcının gizli listesindeki pencereler; süreleri de buluta gitmez.
+_AKTIF_OLMAYAN_KAYNAKLAR = ("bosta", "manuel", "tablet", "telefon", GIZLI)
 _KILIT_EKRANI = frozenset(("lockapp.exe", "logonui.exe"))
 
 # Eski kayıtlarda alan_adi boş olabilir; yalnızca başlığın SONUNDAKİ kesin site eki yedek sayılır.
