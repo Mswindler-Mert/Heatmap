@@ -463,7 +463,11 @@ def _tek_hafta_ozeti(depo, ilk_gun: date, son_gun: date) -> dict:
 
 
 def haftalik_kiyaslama(depo, bugun: date) -> dict:
-    """Bu hafta (Pzt-Paz) ile geçen haftanın toplam süre, en uzun odak bloğu ve en aktif proje kıyası."""
+    """Bu hafta (Pzt-Paz) ile geçen haftanın toplam süre, en uzun odak bloğu ve en aktif proje kıyası.
+
+    fark_sn / degisim_yuzde geçen haftanın TAMAMIYLA, ayni_gun_* alanları aynı güne kadarki kısmıyla
+    kıyaslar. Arayüz ikincisini gösterir: hafta bitmeden hep geride görünmek yanıltıcıydı.
+    """
     bu_pazartesi = bugun - timedelta(days=bugun.weekday())
     bu_pazar = bu_pazartesi + timedelta(days=6)
     gecen_pazartesi = bu_pazartesi - timedelta(days=7)
@@ -479,9 +483,18 @@ def haftalik_kiyaslama(depo, bugun: date) -> dict:
     else:
         degisim_yuzde = None
 
+    gecen_bas, _ = depo.gun_araligi(gecen_pazartesi)
+    _, gecen_bit = depo.gun_araligi(bugun - timedelta(days=7))
+    gecen_ayni_gun_sn = round(depo.ders_suresi(gecen_bas, gecen_bit))
+    ayni_gun_fark_sn = bu["toplam_sn"] - gecen_ayni_gun_sn
+
     return {
         "bu_hafta": bu,
         "gecen_hafta": gecen,
+        "gecen_ayni_gun_sn": gecen_ayni_gun_sn,
+        "ayni_gun_fark_sn": ayni_gun_fark_sn,
+        "ayni_gun_degisim_yuzde": (round(ayni_gun_fark_sn / gecen_ayni_gun_sn * 100) if gecen_ayni_gun_sn
+                                   else None if bu["toplam_sn"] else 0),
         "fark_sn": fark_sn,
         "degisim_yuzde": degisim_yuzde,
         "blok_fark_sn": bu["en_uzun_blok_sn"] - gecen["en_uzun_blok_sn"],

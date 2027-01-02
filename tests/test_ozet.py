@@ -250,6 +250,14 @@ class HaftalikKiyaslamaTestleri(unittest.TestCase):
         self.assertEqual(k["bu_hafta"]["en_aktif_proje"], {"ad": "Veri Yapıları", "sure_sn": 5400})
         self.assertEqual(k["gecen_hafta"]["en_aktif_proje"], {"ad": "Algoritmalar", "sure_sn": 3600})
 
+    def test_arayuz_kiyasi_ayni_gune_kadardir(self):
+        self.ekle(date(2026, 11, 10), 10.0, 60)   # Geçen hafta salı
+        self.ekle(date(2026, 11, 14), 10.0, 300)  # Geçen hafta cumartesi: bugün perşembe, sayılmamalı
+        self.ekle(date(2026, 11, 17), 10.0, 90)
+        k = haftalik_kiyaslama(self.depo, self.bugun)
+        self.assertEqual((k["gecen_ayni_gun_sn"], k["ayni_gun_fark_sn"], k["ayni_gun_degisim_yuzde"]), (3600, 1800, 50))
+        self.assertEqual(k["fark_sn"], 5400 - 21600)   # Eski alanın anlamı değişmedi
+
 
 class SaatGunMatrisiTestleri(unittest.TestCase):
     def setUp(self):

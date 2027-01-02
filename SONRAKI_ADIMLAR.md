@@ -626,3 +626,9 @@ Tuzaklar:
   (`NotAllowedError`); Brave'de 127.0.0.1 üzerinde tıklamayla çalışması beklenir, denenmedi.
 - Brave eklentisi ve masaüstü dashboard'u gerçek tarayıcıda / duvar kâğıdı aracında denenmedi.
 - Sağlık verisi formu yalnızca önizlemede denendi.
+- Gece şehri arayüzü yalnızca örnek veriyle ve Edge'de denendi; gerçek veriyle ve Brave'de bakılmadı.
+- Mola hatırlatması ile gizli liste birim testleriyle denendi; gerçek Windows bildirimi ve gerçek
+  pencerelerle denenmedi.
+- Heatmap Mobil 0.2.0 ekranları CI'da çizdirilip gözle bakıldı; gerçek telefon ya da tablette denenmedi.
+- Bugün'deki seri esnek zinciri, Geçmiş'teki "Mevcut seri" yalnızca hedefi tutan günleri sayar; ikisi
+  farklı sayı gösterebilir.

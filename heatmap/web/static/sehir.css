@@ -541,6 +541,9 @@ button.gun-satir-ana:hover .gun-ad { text-decoration: underline; text-underline-
 .gun-renk { flex: none; width: 1.125rem; height: 1.625rem; margin-right: 1.125rem; border-radius: .2rem; background: var(--isik3); }
 .gun-renk.ders_degil { background: var(--isaret); }
 .gun-renk.belirsiz { background: var(--belirsiz-renk); }
+/* Karar bekleyen süre her yerde aynı renk: bu temada --sari çalışma sarısıyla aynı */
+.cz.belirsiz, .cizelge .parca.belirsiz, .cizelge-mobil .parca.belirsiz, .canli-nokta.belirsiz { background: var(--belirsiz-renk); }
+.oturum.h-belirsiz { border-left-color: var(--belirsiz-renk); }
 .gun-renk.mola { background: var(--mola-renk); }
 .gun-renk.arti { background: none; text-align: center; font-style: normal; font-weight: 800; line-height: 1.625rem; }
 .gun-renk.arti::before { content: "+"; }
