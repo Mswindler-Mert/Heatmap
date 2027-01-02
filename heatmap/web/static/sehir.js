@@ -188,3 +188,132 @@ function ayCiz(x, y, r, oran) {
   }
   return ay;
 }
+
+// ---------- Sokak: 12 bina = son 12 ay, her pencere bir gün ----------
+
+const TABELA_AYLARI = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const SAHNE_BOYU = 860;            // Çizim birimi; yatay genişlik pencereye göre hesaplanır
+const BINA_ENI = 96;
+const KAT_BOYU = 27;
+const ZEMIN_Y = 742;
+
+// Bitmiş ayların çatıları (sırayla değişir). tepe: çatının oturduğu y
+function catiCiz(tur, tepe, renk) {
+  const g = svg("g");
+  if (tur === 0) {          // Su deposu
+    g.append(svg("path", { d: `M56 ${tepe}v-14h-4v-24h30v24h-4v14`, fill: renk }), svg("path", { d: `M48 ${tepe - 36}l19-13 19 13z`, fill: "bina-kenar" }));
+  } else if (tur === 1) {   // Üçgen çatı
+    g.append(svg("path", { d: `M-2 ${tepe + 1}L48 ${tepe - 34}L98 ${tepe + 1}z`, fill: renk }));
+  } else if (tur === 2) {   // Anten
+    g.append(svg("path", { d: `M48 ${tepe}v-58M38 ${tepe - 50}h20M34 ${tepe - 40}h28`, stroke: renk, "stroke-width": 4 }), svg("circle", { cx: 48, cy: tepe - 60, r: 4, fill: "isaret" }));
+  } else if (tur === 3) {   // Çatı katı
+    g.append(svg("rect", { x: 20, y: tepe - 16, width: 58, height: 17, fill: renk }));
+  } else {                  // Kubbe
+    g.append(svg("path", { d: `M10 ${tepe + 1}a38 34 0 0 1 76 0z`, fill: renk }));
+  }
+  return g;
+}
+
+// ay: { ad, no, gunler: [{ tarih, seviye, gelecek, bugun, aciklama }] } -> { eleman, bugunYeri }
+function binaCiz(ay, sira, gunSecilince) {
+  const renk = `bina-${(sira % 3) + 1}`;
+  const bitmis = !ay.gunler.some((g) => g.gelecek);
+  const gecen = ay.gunler.filter((g) => !g.gelecek).length;
+  const toplamKat = Math.ceil(ay.gunler.length / 4);
+  const kat = bitmis ? toplamKat : Math.max(1, Math.ceil(gecen / 4));   // İçindeki ay hâlâ inşaat
+  const tepe = ZEMIN_Y - 56 - kat * KAT_BOYU;
+  const bina = svg("g");
+  bina.append(svg("rect", { x: 0, y: tepe, width: BINA_ENI, height: ZEMIN_Y - tepe, fill: renk }), svg("rect", { x: 0, y: tepe, width: 10, height: ZEMIN_Y - tepe, fill: "bina-kenar" }));
+  if (bitmis) {
+    bina.append(catiCiz(sira % 5, tepe, renk));
+  } else {
+    const iskele = Math.min(3, toplamKat - kat + 1) * 17 + 2;
+    let yol = "";
+    for (const x of [12, 36, 61, 86]) yol += `M${x} ${tepe}v-${iskele}`;
+    for (let y = 17; y <= iskele; y += 17) yol += `M4 ${tepe - y}h88`;
+    bina.append(svg("path", { d: yol, stroke: "yildiz", "stroke-width": 3, opacity: ".75", fill: "none" }));
+  }
+
+  let bugunYeri = null;
+  ay.gunler.forEach((g, i) => {
+    const katNo = Math.floor(i / 4);
+    if (katNo >= kat) return;
+    const x = 15 + (i % 4) * 18.4;
+    const y = ZEMIN_Y - 69 - katNo * KAT_BOYU;
+    if (g.gelecek) {
+      bina.append(svg("rect", { x, y, width: 13, height: 18, rx: 1.5, fill: "none", stroke: "ikincil", "stroke-width": 1.5 }));
+      return;
+    }
+    const pencere = svg("rect", { x, y, width: 13, height: 18, rx: 1.5, fill: `isik${g.seviye}`, class: g.seviye ? "pencere yanik" : "pencere" });
+    pencere.append(svg("title"));
+    pencere.firstChild.textContent = g.aciklama;
+    pencere.addEventListener("click", () => gunSecilince(g.tarih));
+    bina.append(pencere);
+    if (g.bugun) {
+      bugunYeri = { x: x + 6.5, y };
+      pencere.style.setProperty("fill", "var(--isik3)");
+      bina.append(
+        svg("rect", { x: x - 3, y: y - 3, width: 19, height: 24, rx: 3, fill: "none", stroke: "isaret", "stroke-width": 3, class: "bugun-cerceve" }),
+        svg("path", { d: `M${x + 3} ${y + 18}v-5a3.5 3.5 0 0 1 7 0v5z`, fill: "bina-1" }), svg("circle", { cx: x + 6.5, cy: y + 7, r: 2.8, fill: "bina-1" }));
+    }
+  });
+
+  // Dükkân katı: tente, tabela, kapı
+  const tabela = svg("text", { x: 35, y: 735, "text-anchor": "middle", class: "tabela", fill: "isik-yazi" });
+  tabela.textContent = ay.ad;
+  bina.append(svg("path", { d: "M4 704h88l6 13h-100z", fill: `tente-${(sira % 3) + 1}` }), svg("rect", { x: 12, y: 717, width: 46, height: 25, fill: "tente-krem" }),
+    tabela, svg("rect", { x: 66, y: 717, width: 18, height: 25, fill: "yer" }));
+  return { eleman: bina, bugunYeri };
+}
+
+// Sokağın tamamı. Dönen değer: bugünün penceresinin sahnedeki yeri (baloncuk oraya bakar)
+function sokakCiz(kutu, { aylar, oran, gunSecilince }) {
+  const birim = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+  const en = Math.round(kutu.clientWidth / birim);
+  const adet = Math.max(3, Math.min(aylar.length, Math.floor((en - 40) / 88)));
+  const gorunen = aylar.slice(-adet);
+  const aralik = (en - 64) / adet;
+  const olcek = Math.min(1.12, aralik / 108);
+  const sahne = svg("svg", { viewBox: `0 0 ${en} ${SAHNE_BOYU}`, class: "sokak", role: "img" });
+  sahne.setAttribute("aria-label", `Gece şehri: son ${adet} ay birer bina, her pencere bir gün. Ay, günlük hedefin yüzde ${Math.round(Math.min(1, oran) * 100)} kadarını gösteriyor.`);
+
+  if (en > 1150) {
+    if (oran >= 1) {
+      sahne.append(svg("g", { class: "ay-hale" }, svg("circle", { cx: en * .616, cy: 206, r: 128, fill: "ay", opacity: ".10" }), svg("circle", { cx: en * .616, cy: 206, r: 110, fill: "ay", opacity: ".14" })));
+    }
+    sahne.append(ayCiz(en * .616, 206, 92, oran));
+  }
+  sahne.append(svg("rect", { x: 0, y: ZEMIN_Y, width: en, height: 200, fill: "yer" }));
+
+  let bugunYeri = null;
+  gorunen.forEach((ay, i) => {
+    const x = 32 + aralik * i + (aralik - BINA_ENI * olcek) / 2;
+    const { eleman, bugunYeri: yer } = binaCiz(ay, aylar.length - adet + i, gunSecilince);
+    eleman.setAttribute("transform", `translate(${x} ${ZEMIN_Y * (1 - olcek)}) scale(${olcek})`);
+    sahne.append(eleman);
+    if (yer) bugunYeri = { x: x + yer.x * olcek, y: ZEMIN_Y * (1 - olcek) + yer.y * olcek };
+  });
+
+  // Kaldırım ve raylar
+  sahne.append(
+    svg("rect", { x: 0, y: ZEMIN_Y, width: en, height: 7, fill: "yer-cizgi" }),
+    svg("path", { d: `M0 757H${en}`, stroke: "yer-cizgi", "stroke-width": 2 }),
+    svg("path", { d: `M0 838H${en}`, stroke: "ikincil", "stroke-width": 3 }),
+    svg("path", { d: `M0 845H${en}`, stroke: "ikincil", "stroke-width": 3, "stroke-dasharray": "4 14" }));
+  kutu.replaceChildren(sahne);
+  return bugunYeri;
+}
+
+// Hedef tutunca: ışıklar bugünün penceresinden bütün şehre yayılır
+function isiklariYay(kutu, merkez) {
+  const sahne = kutu.querySelector("svg");
+  const birim = sahne.getBoundingClientRect().width / sahne.viewBox.baseVal.width;
+  const sol = sahne.getBoundingClientRect();
+  for (const p of kutu.querySelectorAll(".pencere.yanik")) {
+    const k = p.getBoundingClientRect();
+    const uzaklik = Math.hypot((k.left - sol.left) / birim - merkez.x, (k.top - sol.top) / birim - merkez.y);
+    p.style.animationDelay = `${(0.4 + uzaklik / 700).toFixed(2)}s`;
+    p.classList.add("yanan");
+  }
+  sahne.classList.add("kutlama");
+}

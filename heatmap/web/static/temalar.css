@@ -128,6 +128,7 @@
   --tente-krem: #ebe4d8;
   --isaret: #f87171;
   --isaret-yazi: #080706;
+  --isik-yazi: #1c1712;      /* Sarı pencere, tabela, dolu vagon üstü */
   --mola-renk: #0d8a72;
   --belirsiz-renk: #a79e92;
   --ana-golge: #9a3f06;
@@ -233,6 +234,7 @@ body[data-tema="kagit"] {
   --tente-krem: #f7f0dc;
   --isaret: #a8362a;
   --isaret-yazi: #fffdf8;
+  --isik-yazi: #1c1712;      /* Sarı pencere, tabela, dolu vagon üstü */
   --mola-renk: #0f766e;
   --belirsiz-renk: #7d7466;
   --ana-golge: #7c2f08;
@@ -338,6 +340,7 @@ body[data-tema="orman"] {
   --tente-krem: #dfece5;
   --isaret: #f87171;
   --isaret-yazi: #060b09;
+  --isik-yazi: #1c1712;      /* Sarı pencere, tabela, dolu vagon üstü */
   --mola-renk: #2f8f80;
   --belirsiz-renk: #90aba0;
   --ana-golge: #1d7f5a;
@@ -443,6 +446,7 @@ body[data-tema="karbon"] {
   --tente-krem: #ededf2;
   --isaret: #fb7185;
   --isaret-yazi: #060607;
+  --isik-yazi: #1c1712;      /* Sarı pencere, tabela, dolu vagon üstü */
   --mola-renk: #2b7f8f;
   --belirsiz-renk: #9b9ba8;
   --ana-golge: #b03205;
@@ -548,6 +552,7 @@ body[data-tema="gruvbox"] {
   --tente-krem: #fbf1c7;
   --isaret: #fb4934;
   --isaret-yazi: #141617;
+  --isik-yazi: #1c1712;      /* Sarı pencere, tabela, dolu vagon üstü */
   --mola-renk: #689d6a;
   --belirsiz-renk: #a89984;
   --ana-golge: #a04f0a;
@@ -654,6 +659,7 @@ body[data-tema="sehir"] {
   --tente-krem: #f7f0dc;
   --isaret: #ff7a6b;
   --isaret-yazi: #2a0906;
+  --isik-yazi: #1c1712;      /* Sarı pencere, tabela, dolu vagon üstü */
   --mola-renk: #2f7f78;
   --belirsiz-renk: #7c97bd;
   --ana-golge: #b98200;

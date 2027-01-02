@@ -87,6 +87,11 @@ class ApiTesti(unittest.TestCase):
         self.assertEqual(istemci.get("/api/ayar-uyarilari").json(), ["'genel.port' sayı olmalı"])
         istemci.close()
 
+    def test_arayuz_dosyalari_her_acilista_tazelenir(self):
+        # Yoksa güncellemeden sonra tarayıcı eski uygulama.js'i yeni sayfayla karıştırıyor
+        for adres in ("/", "/static/uygulama.js", "/static/sehir.css"):
+            self.assertEqual(self.istemci.get(adres).headers.get("cache-control"), "no-cache", adres)
+
     def test_okuma_istekleri_baslik_istemez(self):
         self.assertEqual(self.istemci.get("/api/durum").status_code, 200)
 

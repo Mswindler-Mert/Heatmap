@@ -144,6 +144,11 @@ class TemaSabitRenkVeKontrastTesti(unittest.TestCase):
             ("--kirmizi", "--kirmizi-uzeri-yazi"),
             ("--zemin", "--yazi"),
             ("--kart", "--yazi"),
+            ("--isik3", "--isik-yazi"),        # Dolu vagon
+            ("--tente-krem", "--isik-yazi"),   # Ay tabelası
+            ("--isaret", "--isaret-yazi"),     # "Buradasın" baloncuğu
+            ("--ikincil", "--ikincil-yazi"),
+            ("--secili", "--secili-yazi"),
         )
         for tema, degiskenler in self.bloklar.items():
             for zemin_ad, yazi_ad in ciftler:

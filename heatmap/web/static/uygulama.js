@@ -13,7 +13,6 @@ const HUKUM_ADI = {
 };
 const KAYNAK_ADI = { pencere: "Pencere", tarayici: "Tarayıcı", baslik: "Başlık", bosta: "Boşta", kamera: "Kamera", motor: "Motor", manuel: "Manuel", tablet: "Tablet", telefon: "Telefon" };
 const KURAL_TURU = { surec: "Uygulama", baslik: "Tam başlık", kelime: "Kelime", alan: "Site" };
-const HALKA_CEVRE = 2 * Math.PI * 64;  // SVG r=64 çember çevresi (~402.12)
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const $ = (id) => document.getElementById(id);
@@ -185,6 +184,16 @@ function rozet(hukum) {
 
 // ---------- Sayfalar arası geçiş ----------
 
+// Geçmiş sayfasının iki görünümü: seçili gün ya da genel (haftalar, aylar, dersler)
+function gecmisGorunumu(ad) {
+  for (const g of ["gun", "genel"]) {
+    $(`gecmis-${g}`).hidden = g !== ad;
+    $(`gecis-${g}`).setAttribute("aria-pressed", String(g === ad));
+  }
+}
+$("gecis-gun").addEventListener("click", () => gecmisGorunumu("gun"));
+$("gecis-genel").addEventListener("click", () => gecmisGorunumu("genel"));
+
 function sayfaAc(ad) {
   if (ad === "geribildirim" && aktifSayfa !== "geribildirim") {
     geriBildirimKaynakSekme = aktifSayfa;
@@ -231,58 +240,17 @@ $("kpi-bekleyen-kart").addEventListener("click", () => sayfaAc("bekleyenler"));
 
 // Isı haritası, haftalık grafik ya da zincirden bir güne tıklayınca Oturumlar sekmesini o günle açar.
 function gunuIncele(tarih) {
+  gecmisGorunumu("gun");
   $("tarih").value = tarih;
   if (typeof oturumDisaAktarLinkleriniGuncelle === "function") oturumDisaAktarLinkleriniGuncelle();
   sayfaAc("oturumlar");
 }
 
-// ---------- 1) Şu an ve hedef halkası ----------
+// ---------- 1) Şu an ----------
 
 let duraklatildi = false;
 let sonBugunSn = 0;
 let gunlukHedefSn = 0;
-
-function hedefHalkasiniGuncelle() {
-  const dolgu = $("halka-dolgu");
-  const kutu = $("hedef-halka-kutu");
-  const hap = $("motivasyon-hap");
-  if (!gunlukHedefSn) {
-    dolgu.style.strokeDashoffset = String(HALKA_CEVRE);
-    $("halka-yuzde").textContent = "—";
-    $("halka-hedef").textContent = "hedef kapalı";
-    $("hedef-mesaj").textContent = "";
-    hap.hidden = true;
-    return;
-  }
-  const oran = sonBugunSn / gunlukHedefSn;
-  const yuzde = Math.round(oran * 100);
-  const sinirli = Math.min(1, Math.max(0, oran));
-  dolgu.style.strokeDashoffset = String(HALKA_CEVRE * (1 - sinirli));
-  kutu.classList.toggle("tamam", oran >= 1);
-  $("halka-yuzde").textContent = `%${yuzde}`;
-  $("halka-hedef").textContent = `hedef ${sureBicimi(gunlukHedefSn)}`;
-
-  if (sonBugunSn === 0) {
-    $("hedef-mesaj").textContent = "Başlamaya hazırsın — çalışma uygulamanı açınca sayaç otomatik başlar.";
-    hap.hidden = true;
-  } else if (oran < 0.5) {
-    const kalan = Math.max(0, gunlukHedefSn - sonBugunSn);
-    $("hedef-mesaj").textContent = `İyi başlangıç · Günlük hedefe ${sureBicimi(kalan)} kaldı.`;
-    hap.hidden = true;
-  } else if (oran < 1) {
-    const kalan = Math.max(0, gunlukHedefSn - sonBugunSn);
-    $("hedef-mesaj").textContent = `Harika gidiyorsun! Günlük hedefe sadece ${sureBicimi(kalan)} kaldı.`;
-    hap.textContent = `Hedefe %${yuzde} yaklaştın`;
-    hap.hidden = false;
-  } else {
-    const ekstra = sonBugunSn - gunlukHedefSn;
-    $("hedef-mesaj").textContent = ekstra >= 60
-      ? `Günlük hedef tamamlandı! (+${sureBicimi(ekstra)} ekstra)`
-      : "Günlük hedef tamamlandı!";
-    hap.textContent = "Günlük hedef tamamlandı";
-    hap.hidden = false;
-  }
-}
 
 // Sunucunun "bugün"ü ilk kez geldiğinde ya da gün sınırı geçildiğinde: eski "bugün"de duran tarih kutularını taşır.
 function bugunDegisti(yeniBugun) {
@@ -316,9 +284,8 @@ async function durumuYenile() {
 
   sonBugunSn = d.bugun_ders_sn;
   const saat = saatBicimi(d.bugun_ders_sn);
-  $("sayac").textContent = saat;
   $("mini-sayac").textContent = saat;
-  hedefHalkasiniGuncelle();
+  bugunuCiz(d);
 
   const r = $("durum-rozet");
   const nokta = $("mini-nokta");
@@ -382,7 +349,7 @@ async function durumuYenile() {
 async function haftayiYenile() {
   const [h, s] = await Promise.all([api("/api/ozet/hafta"), api("/api/seri")]);
   gunlukHedefSn = s.hedef_sn || 0;
-  hedefHalkasiniGuncelle();
+  treniCiz(h.gunler);
 
   // Çubuk yükseklikleri haftanın en uzun gününe veya günlük hedefe göre oranlanır (en az 1 saat).
   const enUzun = Math.max(3600, gunlukHedefSn, ...h.gunler.map((g) => g.ders_sn));
@@ -834,6 +801,7 @@ const AY_KISA = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl"
 
 async function isiHaritasiniYenile() {
   const v = await api("/api/isi-haritasi");
+  sehriGuncelle(v);   // Bugün sayfasındaki binalar (bugun.js)
   const bugun = bugunMetni();
 
   const izgara = $("isi-izgara");
@@ -973,18 +941,7 @@ function projeHedefleriniCiz(etiketler, hedefler) {
     if (!oncekiHedefSecim) projeHedefFormunuDoldur(secim.value);
   }
 
-  const odakSecim = $("odak-proje-secim");
-  const oncekiOdakSecim = odakSecim.value;
-  odakSecim.replaceChildren(el("option", "", "Otomatik / Genel"));
-  odakSecim.firstChild.value = "";
-  for (const ad of etiketler) {
-    const opt = el("option", "", ad);
-    opt.value = ad;
-    odakSecim.append(opt);
-  }
-  if (oncekiOdakSecim && etiketler.includes(oncekiOdakSecim)) {
-    odakSecim.value = oncekiOdakSecim;
-  }
+  odakDersleriniCiz(etiketler);   // Odak panelindeki ders çipleri (bugun.js)
 
   const liste = $("proje-hedef-liste");
   const tanimlilar = kayitliProjeHedefleri.filter(
@@ -1168,20 +1125,14 @@ function odakUyarisi(metin) {
   $("odak-olay").hidden = !metin;
 }
 
-function odakSecimi(grupId) {
-  return document.querySelector(`#${grupId} .dugme.aktif`).dataset.deger;
-}
-
 function odakDurumunuCiz(d) {
   const onceki = sonOdakDurumu;
   sonOdakDurumu = d;
   const suruyor = d.durum !== "bosta";
   const molada = d.durum === "mola";
-  $("odak-oturumu-kart").classList.toggle("mola", molada);
-  $("odak-kurulum").hidden = suruyor;
-  $("odak-canli").hidden = !suruyor;
-  $("odak-durum-rozet").hidden = !suruyor;
-  $("odak-proje-rozet").hidden = !(suruyor && d.proje);
+  $("odak-oturumu-kart").hidden = !suruyor;
+  $("odak-oturumu-kart").classList.toggle("molada", molada);
+  $("bugun-akis").hidden = suruyor;
   odakKenarCubugunuCiz(d);
 
   if (!suruyor) {
@@ -1195,29 +1146,22 @@ function odakDurumunuCiz(d) {
   odakBitenKayit = null;
   $("odak-karne").hidden = true;
   const k = d.karne;
-  const rozetEl = $("odak-durum-rozet");
-  rozetEl.className = `rozet ${molada ? "bilgi" : d.suren_sapma ? "ders_degil" : "ders"}`;
-  rozetEl.textContent = molada ? "MOLA" : d.suren_sapma ? "DAĞILDI" : "ODAK";
-  $("odak-proje-rozet").textContent = d.proje;
-
+  $("odak-proje-rozet").textContent = molada ? "Mola" : d.proje || "Odak";
   $("odak-net").textContent = dakikaBicimi(k.net_odak_sn);
   $("odak-ray").hidden = !k.hedef_sn;
   $("odak-cubuk-dolgu").style.width = `${Math.round(Math.min(1, k.hedef_orani || 0) * 100)}%`;
   const satirlar = [];
   if (k.hedef_sn) {
     const kalan = k.hedef_sn - k.net_odak_sn;
-    satirlar.push(kalan > 0 ? `Hedef ${sureBicimi(k.hedef_sn)} · kalan ${sureBicimi(kalan)}`
-      : `Hedef ${sureBicimi(k.hedef_sn)} tamam!`);
-  } else {
-    satirlar.push("Açık uçlu");
+    satirlar.push(kalan > 0 ? `${Math.round(k.hedef_sn / 60)} dakikaya ${sureBicimi(kalan)} kaldı`
+      : `${Math.round(k.hedef_sn / 60)} dakika tamam`);
   }
   if (d.ritim && !molada) satirlar.push(`molaya ${sureBicimi(d.ritim.molaya_kalan_sn)}`);
-  $("odak-hedef-yazi").textContent = satirlar.join(" · ");
+  $("odak-hedef-yazi").textContent = satirlar.join(", ");
 
   $("odak-distraction").textContent = sureBicimi(k.distraction_sn);
   $("odak-distraction").parentElement.classList.toggle("sapma", Boolean(d.suren_sapma));
   $("odak-mola").textContent = sureBicimi(k.mola_sn);
-  $("odak-afk").textContent = sureBicimi(k.afk_sn);
   $("odak-kararsiz").textContent = sureBicimi(k.kararsiz_sn);
   $("odak-mola-dugme").textContent = molada ? "Devam et" : "Mola ver";
 
@@ -1381,7 +1325,7 @@ async function odakGecmisiniYenile(gosterilecekId) {
   if (liste.childElementCount && JSON.stringify(oturumlar) === JSON.stringify(odakGecmisi)) return;
   odakGecmisi = oturumlar;
   if (!oturumlar.length) {
-    liste.replaceChildren(el("div", "bos", "Henüz bitmiş odak oturumu yok. Özet sayfasından bir oturum başlatabilirsin."));
+    liste.replaceChildren(el("div", "bos", "Henüz bitmiş odak oturumu yok. Bugün sayfasından bir oturum başlatabilirsin."));
     return;
   }
   odakGecmisiniCiz();
@@ -2325,26 +2269,6 @@ $("proje-hedef-sec").addEventListener("change", (olay) => {
 $("proje-hedef-form").addEventListener("submit", projeHedefKaydet);
 $("proje-hedef-temizle").addEventListener("click", projeHedefTemizle);
 
-for (const dugme of document.querySelectorAll(".odak-secenek-grup .dugme")) {
-  dugme.addEventListener("click", () => {
-    for (const d of dugme.parentElement.children) {
-      d.classList.toggle("aktif", d === dugme);
-      d.setAttribute("aria-pressed", String(d === dugme));
-    }
-    $("odak-hedef-alan").hidden = odakSecimi("odak-tur-secici") !== "hedefli";
-    $("odak-ozel-alan").hidden = odakSecimi("odak-hedef-secici") !== "ozel";
-  });
-}
-$("odak-baslat-dugme").addEventListener("click", () => {
-  const govde = { islem: "baslat", tur: odakSecimi("odak-tur-secici"), proje: $("odak-proje-secim").value };
-  if (govde.tur === "hedefli") {
-    const secim = odakSecimi("odak-hedef-secici");
-    govde.hedef_dk = secim === "ozel"
-      ? Math.max(1, Math.min(960, Math.round(Number($("odak-ozel-dk").value)) || 90)) : Number(secim);
-  }
-  govde.ritim = odakSecimi("odak-ritim-secici") || null;
-  odakIslem(govde);
-});
 $("odak-mola-dugme").addEventListener("click", () => {
   odakIslem({ islem: sonOdakDurumu && sonOdakDurumu.durum === "mola" ? "devam" : "mola" });
 });
@@ -3093,7 +3017,6 @@ function bulutDurumunuCiz(d) {
   // Yetkili Geri Bildirim görünürlüğü: YALNIZCA tester ve admin
   const yetkili = Boolean(d.geri_bildirim_yetkili);
   $("menu-geribildirim").hidden = !yetkili;
-  $("ust-geribildirim-dugme").hidden = !yetkili;
   if (!yetkili) {
     $("menu-geribildirim-rozet").hidden = true;
     if (aktifSayfa === "geribildirim") {
@@ -3128,7 +3051,6 @@ async function geriBildirimRozetiniGuncelle() {
   rozetEl.textContent = String(yeniSayisi);
 }
 
-$("ust-geribildirim-dugme").addEventListener("click", () => sayfaAc("geribildirim"));
 
 $("bulut-baglanti-kaydet").addEventListener("click", async () => {
   const url = $("bulut-url-girdi").value.trim();
@@ -4185,10 +4107,7 @@ function esnekZinciriCiz(z) {
   $("esnek-sayaclar").textContent =
     `Tam: ${z.tam_sayisi || 0} · Bronz: ${z.bronz_sayisi || 0} · Kalkan: ${z.kalkan_hakki || 0}/${z.en_fazla_kalkan || 2}`;
 
-  // Üst renkli kutudaki Esnek Zincir sayacını yalnızca burası yazar.
-  $("kpi-seri").textContent = `${z.mevcut_seri || 0} gün`;
-  const enUzunMetin = `En uzun: ${z.en_uzun_seri || 0} gün`;
-  $("kpi-en-uzun-seri").textContent = km.sonraki ? `${enUzunMetin} · hedef ${km.sonraki}` : enUzunMetin;
+  seriyiCiz(z);   // Bugün sayfasındaki seri (bugun.js)
 
   const kutu = $("esnek-gunler");
   kutu.replaceChildren(...(z.gunler || []).map((g) => {
@@ -4365,3 +4284,4 @@ if ($("ed-kural-ekle")) {
 document.body.dataset.sayfa = aktifSayfa;
 gokyuzunuCiz();
 kararlariKur();
+bugunKur();

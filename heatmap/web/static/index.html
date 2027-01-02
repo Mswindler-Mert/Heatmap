@@ -6,9 +6,9 @@
   <!-- Bu başlık ayar dosyasındaki "yok_sayilan_basliklar" listesinde: bu sekmeye
        bakmak sayacı etkilemez, önceki durum sürer. Başlığı değiştirirsen ayarı da değiştir. -->
   <title>Takip Paneli</title>
-  <link rel="stylesheet" href="/static/temalar.css">
-  <link rel="stylesheet" href="/static/stil.css">
-  <link rel="stylesheet" href="/static/sehir.css">
+  <link rel="stylesheet" href="/static/temalar.css?s=2">
+  <link rel="stylesheet" href="/static/stil.css?s=2">
+  <link rel="stylesheet" href="/static/sehir.css?s=2">
 </head>
 <body>
   <!-- Bütün sayfaların arkasındaki gece gökyüzü (sehir.js çizer) -->
@@ -64,24 +64,67 @@
         <span class="soluk">Ayarlar sekmesinden veya tepsi menüsündeki "Ayar dosyasını aç" ile düzeltip Heatmap'i yeniden başlat.</span>
       </section>
 
-      <!-- ================= 1) ÖZET SEKMESİ ================= -->
-      <div id="sayfa-ozet" class="sayfa aktif">
-        <div class="sayfa-ust">
-          <div>
-            <div class="ust-etiket">ÇALIŞMA DEFTERİ</div>
-            <h2>Bugünkü Odak</h2>
-          </div>
-          <div class="araclar">
-            <div id="motivasyon-hap" class="motivasyon-hap" hidden></div>
-            <button class="dugme" data-sayfa="kart" type="button">Paylaş</button>
-          </div>
-        </div>
+      <!-- ================= 1) BUGÜN ================= -->
+      <div id="sayfa-ozet" class="sayfa sayfa-sahne aktif">
+        <!-- Şehir: 12 bina = son 12 ay, her pencere bir gün; ay günlük hedefle dolar (bugun.js çizer) -->
+        <div id="bugun-akis" class="bugun-sayfa">
+          <div id="bugun-sehir" class="bugun-sehir"></div>
+
+          <section class="bugun-ust">
+            <div class="bugun-tarih">
+              <h2 id="bugun-baslik">Bugün</h2>
+              <button id="paylas-ac" class="simge-dugme" type="button" title="Paylaş" aria-label="Paylaş" aria-expanded="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.500M7.500 7.500L12 3l4.500 4.500M5 12v6.500A2.500 2.500 0 0 0 7.500 21h9a2.500 2.500 0 0 0 2.500-2.500V12"/></svg>
+              </button>
+            </div>
+            <p id="sayac" class="sayac">0 dk</p>
+            <div id="bugun-cubuk" class="hedef-cubuk" role="img" aria-label="Günlük hedef"><div id="bugun-dolgu"></div></div>
+            <div class="bugun-eylem">
+              <button id="odak-ac" class="buyuk-dugme sari" type="button" aria-expanded="false">Odak başlat</button>
+              <p id="hedef-mesaj"></p>
+            </div>
+          </section>
+
+          <section id="bugun-seri" class="bugun-seri" hidden>
+            <p id="kpi-seri" class="seri-sayi"></p>
+            <p class="seri-alt">ışıklar hiç sönmedi</p>
+            <p id="seri-kalkan" class="seri-kalkan" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 28"><path d="M12 1l11 4v9c0 7-5 11-11 13C6 25 1 21 1 14V5z" style="fill:var(--kalkan-renk)"/><path d="M12 1l11 4v9c0 7-5 11-11 13z" style="fill:var(--kalkan-ic)"/></svg>
+              <span id="seri-kalkan-yazi"></span>
+            </p>
+          </section>
+
+          <button id="buradasin" class="buradasin" type="button" hidden>
+            <span id="buradasin-ust"></span>
+            <span id="buradasin-alt"></span>
+          </button>
+
+          <ol id="bugun-tren" class="tren" aria-label="Bu hafta"></ol>
+
+          <!-- Açılan kutular -->
+          <section id="odak-panel" class="acilan-kutu odak-panel" aria-label="Odak kur" hidden>
+            <fieldset>
+              <legend>Ne çalışacaksın?</legend>
+              <div id="odak-dersler" class="cipler"></div>
+              <input id="odak-ders-yeni" type="text" maxlength="120" list="proje-secenekleri" placeholder="Ders ya da proje adı" aria-label="Ders ya da proje adı" hidden>
+            </fieldset>
+            <fieldset>
+              <legend>Kaç dakika?</legend>
+              <div id="odak-sureler" class="cipler"></div>
+              <input id="odak-ozel-dk" type="number" min="1" max="960" step="5" value="120" aria-label="Özel süre (dakika)" hidden>
+            </fieldset>
+            <details class="odak-ek">
+              <summary>Mola hatırlatması</summary>
+              <div id="odak-ritimler" class="cipler"></div>
+            </details>
+            <button id="odak-baslat-dugme" class="buyuk-dugme sari genis" type="button">Başla</button>
+          </section>
 
       <!-- Hızlı Ders / Proje Etiket Seçici -->
-      <section id="proje-cubuk" class="kart proje-cubuk" aria-label="Ders veya proje etiketi">
+      <section id="proje-cubuk" class="acilan-kutu proje-cubuk" aria-label="Hangi dersi çalışıyorsun?" hidden>
         <div class="proje-cubuk-ust">
           <div class="proje-cubuk-sol">
-            <span class="etiket">DERS / PROJE</span>
+            <strong>Hangi ders?</strong>
             <span id="proje-durum-rozet" class="proje-rozet">Otomatik (IDE)</span>
           </div>
           <div class="araclar">
@@ -90,157 +133,176 @@
             <datalist id="proje-secenekleri"></datalist>
             <button id="proje-ekle-dugme" class="dugme kucuk vurgu" type="button">+ Başlat</button>
             <button id="proje-kapat" class="dugme kucuk" type="button" hidden>✕ Otomatiğe dön</button>
-            <button id="ust-geribildirim-dugme" class="dugme kucuk" type="button" hidden
-                    title="Aktif sekmeyi, temayı ve sürümü otomatik ekleyerek geri bildirim gönder">🐞 Geri Bildirim</button>
           </div>
         </div>
         <div id="proje-etiketleri" class="proje-etiketleri"></div>
       </section>
 
-        <!-- Asimetrik Bento Hero: Sol = Odak Kronometresi (Kâğıt) · Sağ = Dolgun Renkli Hedef & Seri Bloğu -->
-        <section class="bento-hero">
-          <div class="kart odak-sahne" id="hero-kart">
-            <div class="hero-ust-satir">
-              <span class="etiket">BUGÜNKÜ AKTİF SÜRE</span>
-              <span id="durum-rozet" class="rozet">—</span>
+          <section id="paylas-kutu" class="acilan-kutu paylas-kutu" aria-label="Paylaşım kartı" hidden>
+            <div class="bugun-tarih">
+              <h3>Kartını paylaş</h3>
+              <button id="paylas-kapat" class="menu-oge simge" type="button" aria-label="Kapat">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+              </button>
             </div>
-            <div id="sayac" class="sayac">00:00:00</div>
-            <div id="hedef-mesaj" class="hedef-mesaj"></div>
-            <div id="bekleyen" class="bekleyen-bilgi"></div>
-
-            <!-- Şu an algılanan pencere/uygulama -->
-            <div class="algilanan-kutu">
-              <div class="algilanan-satir">
-                <span class="etiket">ŞU AN</span>
-                <span id="algilanan-uygulama" class="uygulama">—</span>
-                <span id="algilanan-proje" class="proje-rozet kucuk" hidden></span>
-              </div>
-              <div id="algilanan-ad" class="baslik-metin soluk"></div>
-              <div id="algilanan-aciklama" class="soluk kucuk-yazi"></div>
+            <div id="paylas-turler" class="cipler esit"></div>
+            <div class="paylas-resim"><img id="paylas-resim" alt="Paylaşım kartı önizlemesi"></div>
+            <div class="paylas-dugmeler">
+              <a id="paylas-indir" class="buyuk-dugme sari" href="#">İndir</a>
+              <button id="paylas-kopyala" class="buyuk-dugme mavi" type="button">Kopyala</button>
             </div>
+            <button class="yazi-dugme" data-sayfa="kart" type="button">Tarihi ve içeriği seç</button>
+          </section>
 
-            <!-- Teknik ayrıntılar varsayılan olarak gizli -->
-            <details class="teknik-cekmece">
-              <summary>Teknik ayrıntı (modül sinyalleri)</summary>
-              <ul id="sinyaller" class="sinyaller"></ul>
-              <!-- Yalnızca kamera modülü ayarlardan etkinse görünür -->
-              <div id="kamera-ayar" class="kamera-ayar" hidden>
-                <label class="salter" title="Kapatınca kamera işçisi durur ve kamera ışığı söner.">
-                  <input id="kamera-acik" type="checkbox">
-                  <span class="salter-ray"></span>
-                  <span>Kamera açık</span>
-                </label>
-                <span id="kamera-aci" class="soluk"></span>
-                <button id="kamera-kalibre" class="dugme kucuk" type="button"
-                        title="6 saniye boyunca ekrana normal bak; bu açı 'ekrana bakıyor' kabul edilir.">Kalibre et</button>
-                <span id="kamera-mesaj" class="soluk"></span>
-              </div>
-            </details>
+          <!-- Biten odak oturumunun karnesi (uygulama.js doldurur) -->
+          <section id="odak-karne" class="acilan-kutu odak-karne karne-kutusu" aria-label="Odak karnesi" hidden></section>
+        </div>
+
+        <!-- Odak sürerken: ışığı yanan pencere -->
+        <div id="odak-oturumu-kart" class="odak-sahnesi" hidden>
+          <svg class="oda-cizimi" aria-hidden="true" viewBox="0 0 846 860" preserveAspectRatio="xMinYMid meet"><rect x="-1200" width="2030" height="860" style="fill:var(--bina-1)"/><rect x="830" width="16" height="860" style="fill:var(--bina-kenar)"/><rect x="100" y="742" width="200" height="130" style="fill:var(--bina-kenar)"/><rect x="110" y="752" width="180" height="120" style="fill:var(--isik0)"/><rect x="196" y="752" width="8" height="120" style="fill:var(--bina-kenar)"/><rect x="324" y="742" width="200" height="130" style="fill:var(--bina-kenar)"/><rect x="334" y="752" width="180" height="120" style="fill:var(--isik0)"/><rect x="420" y="752" width="8" height="120" style="fill:var(--bina-kenar)"/><rect x="548" y="742" width="200" height="130" style="fill:var(--bina-kenar)"/><rect x="558" y="752" width="180" height="120" style="fill:var(--isik2)"/><rect x="644" y="752" width="8" height="120" style="fill:var(--bina-kenar)"/><path d="M558 752h60q-6 60-40 108h-20zM738 752h-50q4 60 32 108h18z" style="fill:color-mix(in srgb, var(--isik2) 80%, black)"/><rect x="62" y="100" width="716" height="544" rx="6" style="fill:var(--bina-kenar)"/><rect x="84" y="122" width="672" height="500" style="fill:var(--isik3)"/><rect x="84" y="452" width="672" height="170" style="fill:color-mix(in srgb, var(--isik3) 60%, var(--isik2))"/><path d="M84 452h672" style="stroke:var(--isik2)" stroke-width="6"/><path d="M120 292h196" stroke="#8a531b" stroke-width="10"/><rect x="132" y="215" width="16" height="72" style="fill:var(--tente-1)"/><rect x="151" y="201" width="20" height="86" style="fill:var(--gok)"/><rect x="174" y="223" width="14" height="64" style="fill:var(--tente-2)"/><rect x="191" y="209" width="22" height="78" style="fill:var(--tente-krem)"/><rect x="216" y="199" width="16" height="88" style="fill:var(--tente-1)"/><rect x="235" y="217" width="18" height="70" style="fill:var(--gok)"/><path d="M262 287l22-66 17 6-20 60z" style="fill:var(--tente-2)"/><rect x="430" y="168" width="124" height="124" rx="4" fill="#8a531b"/><rect x="438" y="176" width="27" height="27" style="fill:var(--tente-krem)"/><rect x="465" y="176" width="27" height="27" style="fill:var(--gok)"/><rect x="492" y="176" width="27" height="27" style="fill:var(--tente-krem)"/><rect x="519" y="176" width="27" height="27" style="fill:var(--gok)"/><rect x="438" y="203" width="27" height="27" style="fill:var(--gok)"/><rect x="465" y="203" width="27" height="27" style="fill:var(--tente-krem)"/><rect x="492" y="203" width="27" height="27" style="fill:var(--gok)"/><rect x="519" y="203" width="27" height="27" style="fill:var(--tente-krem)"/><rect x="438" y="230" width="27" height="27" style="fill:var(--tente-krem)"/><rect x="465" y="230" width="27" height="27" style="fill:var(--gok)"/><rect x="492" y="230" width="27" height="27" style="fill:var(--tente-krem)"/><rect x="519" y="230" width="27" height="27" style="fill:var(--gok)"/><rect x="438" y="257" width="27" height="27" style="fill:var(--gok)"/><rect x="465" y="257" width="27" height="27" style="fill:var(--tente-krem)"/><rect x="492" y="257" width="27" height="27" style="fill:var(--gok)"/><rect x="519" y="257" width="27" height="27" style="fill:var(--tente-krem)"/><g class="masa-isigi"><path d="M646 366L470 522H740V430Z" style="fill:var(--isik4)"/></g><path d="M706 520V430L676 372" style="stroke:var(--gok)" stroke-width="9" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M638 372l44-26 16 26-34 22z" style="fill:var(--tente-1)"/><rect x="676" y="514" width="60" height="10" rx="5" style="fill:var(--gok)"/><path d="M232 622V486q0-26 22-26t22 26v136z" style="fill:var(--gok)"/><path d="M262 622C256 548 262 486 308 470C352 458 392 478 398 528L406 622Z" style="fill:var(--tente-1)"/><path d="M262 622C256 548 262 486 308 470C300 520 296 570 306 622Z" style="fill:color-mix(in srgb, var(--tente-1) 78%, black)"/><path d="M318 474l6-40h40l4 40q-24 20-50 0z" fill="#d99b6c"/><path d="M308 392c0-36 26-54 56-52 30 2 48 24 47 54-1 34-20 56-48 56-32 0-55-24-55-58z" fill="#f0b98a"/><path d="M409 392l10 14-11 6z" fill="#f0b98a"/><path d="M302 398c-8-50 24-78 66-74 26 2 42 14 46 32-22-6-42-6-54 6-10 10-8 26-14 40-8 16-18 26-30 26-8-6-12-18-14-30z" fill="#2a1408"/><circle cx="394" cy="392" r="4.500" fill="#2a1408"/><path d="M390 424q8 4 14-2" stroke="#8a4a2c" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M340 392C326 336 350 312 376 314" style="stroke:var(--gok)" stroke-width="10" fill="none" stroke-linecap="round"/><rect x="326" y="378" width="32" height="44" rx="14" style="fill:var(--gok)"/><rect x="333" y="386" width="12" height="28" rx="6" fill="#57b3ff"/><rect x="400" y="522" width="356" height="20" fill="#8a531b"/><rect x="400" y="542" width="356" height="8" fill="#5f370f"/><rect x="716" y="550" width="18" height="72" fill="#5f370f"/><path d="M548 392l84-18v136l-84-14z" style="fill:var(--gok)"/><path d="M556 400l68-14v112l-68-10z" fill="#57b3ff"/><path d="M566 420l34-6M566 438l48-6M574 455l30-2M566 472l40 2" style="stroke:var(--gok)" stroke-width="5" stroke-linecap="round"/><path d="M588 502v14h-22v8h56v-8h-20v-12z" style="fill:var(--gok)"/><rect x="440" y="513" width="86" height="9" rx="4" style="fill:var(--gok)"/><path d="M330 506C332 546 372 540 446 512" style="stroke:color-mix(in srgb, var(--tente-1) 84%, white)" stroke-width="32" fill="none" stroke-linecap="round"/><circle cx="458" cy="507" r="13" fill="#f0b98a"/><path d="M644 498h26v24h-26z" style="fill:var(--tente-krem)"/><path d="M670 503q12 0 12 8t-12 7" style="stroke:var(--tente-krem)" stroke-width="5" fill="none"/><rect x="50" y="636" width="740" height="26" rx="4" style="fill:var(--ikincil)"/><rect x="50" y="656" width="740" height="8" style="fill:var(--yer)"/><g class="kedi"><path d="M172 638c-34 0-46-22-42-52 3-24 14-34 16-50l-4-22 18 12h20l18-12-3 24c8 14 26 24 28 52 2 30-14 48-51 48z" style="fill:var(--yer)"/><path d="M214 632c34 6 52-10 40-34" style="stroke:var(--yer)" stroke-width="13" fill="none" stroke-linecap="round"/><path class="kedi-goz" d="M160 543h.1M180 543h.1" style="stroke:var(--isik3)" stroke-width="7" stroke-linecap="round"/></g></svg>
+          <section class="odak-canli" aria-label="Süren odak oturumu">
+            <p id="odak-proje-rozet" class="odak-ders"></p>
+            <p id="odak-net" class="odak-sayac">00:00</p>
+            <div id="odak-ray" class="hedef-cubuk"><div id="odak-cubuk-dolgu"></div></div>
+            <p id="odak-hedef-yazi" class="odak-kalan"></p>
+            <div class="karar-dugmeler">
+              <button id="odak-mola-dugme" class="buyuk-dugme mavi" type="button">Mola ver</button>
+              <button id="odak-bitir-dugme" class="buyuk-dugme sari" type="button">Bitir</button>
+            </div>
+            <dl class="odak-olcumler">
+              <div><dt>Dağılma</dt><dd id="odak-distraction">0 dk</dd></div>
+              <div><dt>Mola</dt><dd id="odak-mola">0 dk</dd></div>
+              <div><dt>Kararsız</dt><dd id="odak-kararsiz">0 dk</dd></div>
+            </dl>
+          </section>
+        </div>
+        <div id="odak-olay" class="odak-olay" role="status" hidden></div>
+      </div>
+
+      <!-- ================= 2) OTURUMLAR SEKMESİ ================= -->
+      <div id="sayfa-oturumlar" class="sayfa">
+        <nav class="gecis" aria-label="Görünüm">
+          <button id="gecis-gun" type="button" aria-pressed="true">Gün</button>
+          <button id="gecis-genel" type="button" aria-pressed="false">Genel</button>
+        </nav>
+        <div id="gecmis-gun">
+        <div class="sayfa-ust">
+          <div>
+            <div class="ust-etiket">GÜN KAYDI</div>
+            <h2>Oturumlar & Zaman Çizelgesi</h2>
           </div>
+          <div class="araclar">
+            <button id="onceki-gun" class="dugme kucuk" type="button" aria-label="Önceki gün">◀</button>
+            <input id="tarih" type="date">
+            <button id="sonraki-gun" class="dugme kucuk" type="button" aria-label="Sonraki gün">▶</button>
+            <button id="bugun-dugme" class="dugme kucuk vurgu" type="button">Bugün</button>
+            <a id="oturum-disa-aktar-csv" class="dugme kucuk" href="/api/disa-aktar/oturumlar.csv" download
+               title="Seçili günün oturumlarını CSV olarak indir">CSV</a>
+            <a id="oturum-disa-aktar-md" class="dugme kucuk" href="/api/disa-aktar/ozet.md" download
+               title="Seçili günün Markdown özetini indir">MD Özet</a>
+          </div>
+        </div>
 
-          <!-- Sağ Blok: Gerçek dolgun renkli Hedef & Zincir kartı -->
-          <div class="kart renkli-hedef" id="hedef-halka-kutu">
-            <div class="renkli-ust">
-              <span class="renkli-etiket">GÜNLÜK HEDEF</span>
-              <span id="halka-hedef" class="renkli-alt-etiket">hedef —</span>
-            </div>
-            <div class="halka-kutu">
-              <svg class="halka" viewBox="0 0 160 160" width="156" height="156" aria-hidden="true">
-                <circle class="halka-ray" cx="80" cy="80" r="64"/>
-                <circle class="halka-dolgu" id="halka-dolgu" cx="80" cy="80" r="64"
-                        stroke-dasharray="402.12" stroke-dashoffset="402.12"/>
-              </svg>
-              <div class="halka-orta">
-                <div id="halka-yuzde" class="halka-yuzde">%0</div>
-                <div class="halka-alt-yazi">tamamlandı</div>
-              </div>
-            </div>
-            <div class="renkli-alt">
-              <div>
-                <div class="renkli-etiket">ESNEK ZİNCİR</div>
-                <div id="kpi-seri" class="renkli-deger">0 gün</div>
-              </div>
-              <div id="kpi-en-uzun-seri" class="renkli-alt-etiket">En uzun: —</div>
+        <section class="kart">
+          <div class="kart-baslik">
+            <h3>Günlük akış</h3>
+            <span class="cizelge-lejant">
+              <span><i class="cz ders"></i> Çalışma</span>
+              <span><i class="cz belirsiz"></i> Belirsiz</span>
+              <span><i class="cz ders_degil"></i> Çalışma değil</span>
+              <span><i class="cz bosta"></i> Başında değil</span>
+              <span id="cizelge-mobil-lejant" hidden><i class="cz mobil"></i> Tablet / Telefon</span>
+            </span>
+          </div>
+          <div class="cizelge-kutu">
+            <div id="cizelge" class="cizelge" role="img" aria-label="Günün zaman çizelgesi"></div>
+            <div id="cizelge-mobil" class="cizelge-mobil" role="img" aria-label="Tablet ve telefon zaman çizelgesi" hidden></div>
+            <div id="cizelge-saatler" class="cizelge-saatler"></div>
+            <div class="cizelge-alt">
+              <span id="cizelge-secili" class="soluk">Bir parçanın üzerine gel ya da dokun.</span>
             </div>
           </div>
         </section>
 
-        <!-- Odak Oturumu: kurulum -> canlı görünüm -> karne (tek kartta) -->
-        <section class="kart odak-oturumu-kart" id="odak-oturumu-kart">
+        <section class="kart" id="odak-gecmis-kart">
           <div class="kart-baslik">
-            <div class="odak-baslik-sol">
-              <h3>Odak Oturumu</h3>
-              <span id="odak-durum-rozet" class="rozet ders" hidden></span>
-              <span id="odak-proje-rozet" class="proje-rozet kucuk" hidden></span>
+            <div>
+              <h3>Odak Oturumları</h3>
+              <span class="soluk">Son 30 günün karneleri. Bir oturuma tıklayınca karnesi açılır; silmek takip kayıtlarına dokunmaz.</span>
             </div>
           </div>
+          <div id="odak-gecmis-liste" class="odak-gecmis-liste"></div>
+        </section>
 
-          <!-- 1) Bitince çıkan karne (uygulama.js doldurur) -->
-          <div id="odak-karne" class="odak-karne" hidden></div>
-
-          <!-- 2) Oturum açık değilken: kurulum -->
-          <div id="odak-kurulum" class="odak-kurulum">
-            <div class="odak-alanlar">
-              <span class="odak-alan-etiket">Tür</span>
-              <div class="odak-secenek-grup" id="odak-tur-secici" role="group" aria-label="Oturum türü">
-                <button class="dugme kucuk aktif" data-deger="hedefli" type="button" aria-pressed="true">Hedefli</button>
-                <button class="dugme kucuk" data-deger="acik" type="button" aria-pressed="false">Açık uçlu</button>
-              </div>
+        <section class="kart manuel-ekle-kart" id="manuel-calisma-kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Manuel Çalışma Ekle</h3>
+              <span class="soluk">Bilgisayar dışında çalıştığın süreler (kütüphane, defter, fiziksel kitap) tüm özet, ısı haritası ve hedeflere dahil olur.</span>
             </div>
-            <div class="odak-alanlar" id="odak-hedef-alan">
-              <span class="odak-alan-etiket">Net odak hedefi</span>
-              <div class="odak-secenek-grup" id="odak-hedef-secici" role="group" aria-label="Net odak hedefi">
-                <button class="dugme kucuk" data-deger="25" type="button" aria-pressed="false">25 dk</button>
-                <button class="dugme kucuk aktif" data-deger="50" type="button" aria-pressed="true">50 dk</button>
-                <button class="dugme kucuk" data-deger="120" type="button" aria-pressed="false">2 sa</button>
-                <button class="dugme kucuk" data-deger="240" type="button" aria-pressed="false">4 sa</button>
-                <button class="dugme kucuk" data-deger="ozel" type="button" aria-pressed="false">Özel</button>
-              </div>
-              <label id="odak-ozel-alan" class="odak-ozel-alan" hidden>
-                <input id="odak-ozel-dk" type="number" min="1" max="960" step="5" value="90" aria-label="Özel hedef (dakika)"> dk
+          </div>
+          <form id="manuel-calisma-form" class="manuel-calisma-form">
+            <label>Tarih
+              <input id="manuel-tarih" type="date" required>
+            </label>
+            <label>Süre (dk)
+              <input id="manuel-sure" type="number" min="1" max="1440" step="1" placeholder="60" required>
+            </label>
+            <label>Başlangıç (isteğe bağlı)
+              <input id="manuel-saat" type="time" title="Boş bırakırsan o günkü uygun bir boşluğa otomatik yerleştirilir.">
+            </label>
+            <label>Ders / Proje etiketi
+              <input id="manuel-proje" type="text" maxlength="120" list="proje-secenekleri" placeholder="örn. Veri Yapıları">
+            </label>
+            <label class="manuel-not-alan">Not
+              <input id="manuel-not" type="text" maxlength="240" placeholder="örn. Kütüphane, defter veya fiziksel kitap">
+            </label>
+            <div class="manuel-eylemler">
+              <button id="manuel-ekle-dugme" class="dugme vurgu" type="submit">+ Çalışma Ekle</button>
+              <span id="manuel-mesaj" class="soluk" role="status"></span>
+            </div>
+          </form>
+        </section>
+
+        <section class="kart">
+          <div class="kart-baslik">
+            <div>
+              <h3>Kayıtlı oturumlar</h3>
+              <span id="oturum-sonuc-bilgi" class="soluk kucuk-yazi"></span>
+            </div>
+            <div class="araclar">
+              <label class="salter" title="1 dakikadan kısa oturumlar listede gösterilmez (süreleri yine sayılır).">
+                <input id="kisalari-gizle" type="checkbox" checked>
+                <span class="salter-ray"></span>
+                <span>Kısaları gizle</span>
               </label>
             </div>
-            <div class="odak-alanlar">
-              <span class="odak-alan-etiket">Mola ritmi</span>
-              <div class="odak-secenek-grup" id="odak-ritim-secici" role="group" aria-label="Mola ritmi">
-                <button class="dugme kucuk aktif" data-deger="" type="button" aria-pressed="true">Yok</button>
-                <button class="dugme kucuk" data-deger="25_5" type="button" aria-pressed="false">25/5</button>
-                <button class="dugme kucuk" data-deger="50_10" type="button" aria-pressed="false">50/10</button>
-              </div>
-            </div>
-            <div class="odak-alanlar">
-              <label class="odak-alan-etiket" for="odak-proje-secim">Ders / proje</label>
-              <select id="odak-proje-secim">
-                <option value="">Otomatik / Genel</option>
-              </select>
-              <button id="odak-baslat-dugme" class="dugme vurgu" type="button">Oturumu başlat</button>
-            </div>
           </div>
-
-          <!-- 3) Oturum sürerken: canlı görünüm -->
-          <div id="odak-canli" class="odak-govde" hidden>
-            <div class="odak-sayac-kutu">
-              <div class="odak-alan-etiket">Net odak</div>
-              <div id="odak-net" class="odak-sure">00:00</div>
-              <div id="odak-ray" class="odak-ray"><div id="odak-cubuk-dolgu" class="odak-cubuk-dolgu"></div></div>
-              <div id="odak-hedef-yazi" class="soluk"></div>
-            </div>
-            <div class="odak-kontroller">
-              <div class="odak-analitik-izgara odak-canli-izgara">
-                <div class="odak-metrik"><span class="soluk">Distraction</span><strong id="odak-distraction">0 dk</strong></div>
-                <div class="odak-metrik"><span class="soluk">Mola</span><strong id="odak-mola">0 dk</strong></div>
-                <div class="odak-metrik"><span class="soluk">Bilgisayar başında değil</span><strong id="odak-afk">0 dk</strong></div>
-                <div class="odak-metrik"><span class="soluk">Kararsız</span><strong id="odak-kararsiz">0 dk</strong></div>
-              </div>
-              <div class="araclar">
-                <button id="odak-mola-dugme" class="dugme" type="button">Mola ver</button>
-                <button id="odak-bitir-dugme" class="dugme vurgu" type="button">Bitir ve karneyi gör</button>
-              </div>
-            </div>
+          <div class="oturum-filtre-cubuk" id="oturum-filtre-cubuk">
+            <input id="oturum-ara" type="search" placeholder="Hızlı ara: ders/proje, kategori, uygulama veya not…" aria-label="Oturumlarda ara">
+            <select id="filtre" aria-label="Oturum durum filtresi">
+              <option value="hepsi">Tüm durumlar</option>
+              <option value="belirsiz">Yalnızca karar bekleyenler</option>
+            </select>
+            <select id="filtre-proje" aria-label="Ders veya proje filtresi">
+              <option value="">Tüm ders / projeler</option>
+            </select>
+            <select id="filtre-kategori" aria-label="Kategori filtresi">
+              <option value="">Tüm kategoriler</option>
+            </select>
+            <button id="oturum-filtre-temizle" class="dugme kucuk" type="button" hidden>Temizle</button>
           </div>
-          <div id="odak-olay" class="odak-olay" role="status" hidden></div>
+          <p class="soluk ipucu">
+            Program emin olamadığı süreyi saymaz. “Çalışmaydı” veya “Çalışma değildi” diye işaretlediğinde
+            “bundan sonra da böyle say” seçiliyse aynı uygulama/başlık sonraki sefer otomatik tanınır.
+          </p>
+          <div id="oturumlar" class="oturumlar"></div>
         </section>
+        </div>
 
+        <!-- Genel: haftalar, aylar, dersler -->
+        <div id="gecmis-genel" hidden>
         <!-- Odak Puanı & Derin Çalışma Analitiği (Rize tarzı 0-100) -->
         <section class="kart odak-analitik-kart" id="odak-analitik-kart">
           <div class="kart-baslik">
@@ -515,122 +577,7 @@
             <span id="isi-seri" class="soluk"></span>
           </div>
         </section>
-      </div>
-
-      <!-- ================= 2) OTURUMLAR SEKMESİ ================= -->
-      <div id="sayfa-oturumlar" class="sayfa">
-        <div class="sayfa-ust">
-          <div>
-            <div class="ust-etiket">GÜN KAYDI</div>
-            <h2>Oturumlar & Zaman Çizelgesi</h2>
-          </div>
-          <div class="araclar">
-            <button id="onceki-gun" class="dugme kucuk" type="button" aria-label="Önceki gün">◀</button>
-            <input id="tarih" type="date">
-            <button id="sonraki-gun" class="dugme kucuk" type="button" aria-label="Sonraki gün">▶</button>
-            <button id="bugun-dugme" class="dugme kucuk vurgu" type="button">Bugün</button>
-            <a id="oturum-disa-aktar-csv" class="dugme kucuk" href="/api/disa-aktar/oturumlar.csv" download
-               title="Seçili günün oturumlarını CSV olarak indir">CSV</a>
-            <a id="oturum-disa-aktar-md" class="dugme kucuk" href="/api/disa-aktar/ozet.md" download
-               title="Seçili günün Markdown özetini indir">MD Özet</a>
-          </div>
         </div>
-
-        <section class="kart">
-          <div class="kart-baslik">
-            <h3>Günlük akış</h3>
-            <span class="cizelge-lejant">
-              <span><i class="cz ders"></i> Çalışma</span>
-              <span><i class="cz belirsiz"></i> Belirsiz</span>
-              <span><i class="cz ders_degil"></i> Çalışma değil</span>
-              <span><i class="cz bosta"></i> Başında değil</span>
-              <span id="cizelge-mobil-lejant" hidden><i class="cz mobil"></i> Tablet / Telefon</span>
-            </span>
-          </div>
-          <div class="cizelge-kutu">
-            <div id="cizelge" class="cizelge" role="img" aria-label="Günün zaman çizelgesi"></div>
-            <div id="cizelge-mobil" class="cizelge-mobil" role="img" aria-label="Tablet ve telefon zaman çizelgesi" hidden></div>
-            <div id="cizelge-saatler" class="cizelge-saatler"></div>
-            <div class="cizelge-alt">
-              <span id="cizelge-secili" class="soluk">Bir parçanın üzerine gel ya da dokun.</span>
-            </div>
-          </div>
-        </section>
-
-        <section class="kart" id="odak-gecmis-kart">
-          <div class="kart-baslik">
-            <div>
-              <h3>Odak Oturumları</h3>
-              <span class="soluk">Son 30 günün karneleri. Bir oturuma tıklayınca karnesi açılır; silmek takip kayıtlarına dokunmaz.</span>
-            </div>
-          </div>
-          <div id="odak-gecmis-liste" class="odak-gecmis-liste"></div>
-        </section>
-
-        <section class="kart manuel-ekle-kart" id="manuel-calisma-kart">
-          <div class="kart-baslik">
-            <div>
-              <h3>Manuel Çalışma Ekle</h3>
-              <span class="soluk">Bilgisayar dışında çalıştığın süreler (kütüphane, defter, fiziksel kitap) tüm özet, ısı haritası ve hedeflere dahil olur.</span>
-            </div>
-          </div>
-          <form id="manuel-calisma-form" class="manuel-calisma-form">
-            <label>Tarih
-              <input id="manuel-tarih" type="date" required>
-            </label>
-            <label>Süre (dk)
-              <input id="manuel-sure" type="number" min="1" max="1440" step="1" placeholder="60" required>
-            </label>
-            <label>Başlangıç (isteğe bağlı)
-              <input id="manuel-saat" type="time" title="Boş bırakırsan o günkü uygun bir boşluğa otomatik yerleştirilir.">
-            </label>
-            <label>Ders / Proje etiketi
-              <input id="manuel-proje" type="text" maxlength="120" list="proje-secenekleri" placeholder="örn. Veri Yapıları">
-            </label>
-            <label class="manuel-not-alan">Not
-              <input id="manuel-not" type="text" maxlength="240" placeholder="örn. Kütüphane, defter veya fiziksel kitap">
-            </label>
-            <div class="manuel-eylemler">
-              <button id="manuel-ekle-dugme" class="dugme vurgu" type="submit">+ Çalışma Ekle</button>
-              <span id="manuel-mesaj" class="soluk" role="status"></span>
-            </div>
-          </form>
-        </section>
-
-        <section class="kart">
-          <div class="kart-baslik">
-            <div>
-              <h3>Kayıtlı oturumlar</h3>
-              <span id="oturum-sonuc-bilgi" class="soluk kucuk-yazi"></span>
-            </div>
-            <div class="araclar">
-              <label class="salter" title="1 dakikadan kısa oturumlar listede gösterilmez (süreleri yine sayılır).">
-                <input id="kisalari-gizle" type="checkbox" checked>
-                <span class="salter-ray"></span>
-                <span>Kısaları gizle</span>
-              </label>
-            </div>
-          </div>
-          <div class="oturum-filtre-cubuk" id="oturum-filtre-cubuk">
-            <input id="oturum-ara" type="search" placeholder="Hızlı ara: ders/proje, kategori, uygulama veya not…" aria-label="Oturumlarda ara">
-            <select id="filtre" aria-label="Oturum durum filtresi">
-              <option value="hepsi">Tüm durumlar</option>
-              <option value="belirsiz">Yalnızca karar bekleyenler</option>
-            </select>
-            <select id="filtre-proje" aria-label="Ders veya proje filtresi">
-              <option value="">Tüm ders / projeler</option>
-            </select>
-            <select id="filtre-kategori" aria-label="Kategori filtresi">
-              <option value="">Tüm kategoriler</option>
-            </select>
-            <button id="oturum-filtre-temizle" class="dugme kucuk" type="button" hidden>Temizle</button>
-          </div>
-          <p class="soluk ipucu">
-            Program emin olamadığı süreyi saymaz. “Çalışmaydı” veya “Çalışma değildi” diye işaretlediğinde
-            “bundan sonra da böyle say” seçiliyse aynı uygulama/başlık sonraki sefer otomatik tanınır.
-          </p>
-          <div id="oturumlar" class="oturumlar"></div>
-        </section>
       </div>
 
       <!-- ================= 3) KARAR BEKLEYENLER SEKMESİ ================= -->
@@ -806,6 +753,11 @@
               <span class="salter-ray"></span>
               <span>Açılışta başlat</span>
             </label>
+            <label class="salter" title="Hedef tutunca dolunay ve ışık dalgası gibi kısa, sessiz kutlamalar.">
+              <input id="sehir-tepkileri" type="checkbox">
+              <span class="salter-ray"></span>
+              <span>Şehir tepkileri</span>
+            </label>
           </div>
           <div class="alt-linkler">
             <span id="surum" class="surum-etiket">v—</span>
@@ -813,6 +765,43 @@
             <a href="/api/disa-aktar/oturumlar.csv" title="Her oturum bir satır; pencere başlıkları dahil değil">Oturum CSV</a>
             <a href="/api/docs">API</a>
           </div>
+        </section>
+
+        <!-- Şu an ne algılanıyor (sorun ararken işe yarar) -->
+        <section class="kart" id="algilama-karti">
+          <div class="kart-baslik">
+            <h3>Şu an ne görüyorum?</h3>
+            <span id="durum-rozet" class="rozet">—</span>
+          </div>
+          <div id="bekleyen" class="bekleyen-bilgi"></div>
+          <!-- Şu an algılanan pencere/uygulama -->
+          <div class="algilanan-kutu">
+            <div class="algilanan-satir">
+              <span class="etiket">ŞU AN</span>
+              <span id="algilanan-uygulama" class="uygulama">—</span>
+              <span id="algilanan-proje" class="proje-rozet kucuk" hidden></span>
+            </div>
+            <div id="algilanan-ad" class="baslik-metin soluk"></div>
+            <div id="algilanan-aciklama" class="soluk kucuk-yazi"></div>
+          </div>
+
+          <!-- Teknik ayrıntılar varsayılan olarak gizli -->
+          <details class="teknik-cekmece">
+            <summary>Teknik ayrıntı (modül sinyalleri)</summary>
+            <ul id="sinyaller" class="sinyaller"></ul>
+            <!-- Yalnızca kamera modülü ayarlardan etkinse görünür -->
+            <div id="kamera-ayar" class="kamera-ayar" hidden>
+              <label class="salter" title="Kapatınca kamera işçisi durur ve kamera ışığı söner.">
+                <input id="kamera-acik" type="checkbox">
+                <span class="salter-ray"></span>
+                <span>Kamera açık</span>
+              </label>
+              <span id="kamera-aci" class="soluk"></span>
+              <button id="kamera-kalibre" class="dugme kucuk" type="button"
+                      title="6 saniye boyunca ekrana normal bak; bu açı 'ekrana bakıyor' kabul edilir.">Kalibre et</button>
+              <span id="kamera-mesaj" class="soluk"></span>
+            </div>
+          </details>
         </section>
 
         <!-- Sürüm & Veri Güvenli Otomatik Güncelleyici -->
@@ -1348,8 +1337,9 @@
   <div id="bildirim" class="bildirim" role="status" hidden></div>
 
   <!-- Önce yalnızca fonksiyon tanımlayan dosyalar; sayfayı başlatan uygulama.js en sonda -->
-  <script src="/static/sehir.js"></script>
-  <script src="/static/kararlar.js"></script>
-  <script src="/static/uygulama.js"></script>
+  <script src="/static/sehir.js?s=2"></script>
+  <script src="/static/kararlar.js?s=2"></script>
+  <script src="/static/bugun.js?s=2"></script>
+  <script src="/static/uygulama.js?s=2"></script>
 </body>
 </html>
