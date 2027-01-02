@@ -38,7 +38,7 @@ const BINA_RENKLERI = {
 
 function gunBinasi(blok, x, en, zemin, sira) {
   const renk = BINA_RENKLERI[blok.tur] || BINA_RENKLERI.belirsiz;
-  const kat = Math.max(2, Math.min(6, 1 + Math.round(blok.sure / 60 / 9)));
+  const kat = Math.max(2, Math.min(6, 1 + Math.round((blok.katSure || blok.sure) / 60 / 9)));
   const boy = 46 + kat * 27;
   const tepe = zemin - boy;
   const r = tohumluRastgele(Math.round(blok.bas) + 3);
@@ -113,7 +113,7 @@ function gunSokaginiCiz() {
     // Çok uzun çalışma tek geniş duvar yerine yan yana binalar olur
     const adet = Math.max(1, Math.round(genis / 120));
     for (let i = 0; i < adet; i++) {
-      sahne.append(gunBinasi({ ...b, bas: b.bas + i * 7, sure: adet > 1 ? Math.min(b.sure, 2400 + (i % 3) * 540) : b.sure }, sol + (genis / adet) * i + 1, genis / adet - 2, zemin, sira++));
+      sahne.append(gunBinasi({ ...b, bas: b.bas + i * 7, katSure: adet > 1 ? Math.min(b.sure, 2400 + (i % 3) * 540) : 0 }, sol + (genis / adet) * i + 1, genis / adet - 2, zemin, sira++));
     }
   }
 
@@ -196,8 +196,13 @@ function kararDugmeleri(grup) {
     dugme.type = "button";
     dugme.addEventListener("click", async () => {
       for (const d of kutu.children) d.disabled = true;
-      for (const o of grup.uyeler) await apiGonder(`/api/oturumlar/${o.id}/duzelt`, "POST", { hukum, ogren: false, kelime: null, site_ogren: false });
-      await hepsiniYenile(true);
+      try {
+        for (const o of grup.uyeler) await apiGonder(`/api/oturumlar/${o.id}/duzelt`, "POST", { hukum, ogren: false, kelime: null, site_ogren: false });
+      } catch {
+        kararBildir("Kaydedilemedi, tekrar dener misin?");
+        for (const d of kutu.children) d.disabled = false;
+      }
+      await hepsiniYenile(true);   // Bir kısmı kaydedilmiş olabilir
     });
     kutu.append(dugme);
   }
@@ -269,12 +274,15 @@ function dersleriTopla(ogeler) {
   return diger >= 60 ? [...adli.slice(0, 4), { ad: "Diğer", sure_sn: diger }] : adli.slice(0, 4);
 }
 
-function gunDersleriniCiz() {
-  const toplam = new Map();
-  for (const o of gunOturumlari) {
-    if (o.etkin_hukum === "ders") toplam.set(o.proje || "Etiketsiz", (toplam.get(o.proje || "Etiketsiz") || 0) + o.sure_sn);
-  }
-  const ogeler = dersleriTopla([...toplam].map(([ad, sure_sn]) => ({ ad, sure_sn })));
+// Oturum süreleri burada toplanmaz: güne kırpma ve bilgisayar + tablet çakışması sunucuda hesaplanır.
+async function gunDersleriniCiz() {
+  const gun = $("tarih").value;
+  let dokum;
+  try {
+    dokum = await api(`/api/dokum?baslangic=${gun}&bitis=${gun}&gruplama=proje`);
+  } catch { return; }
+  if (gun !== $("tarih").value) return;
+  const ogeler = dersleriTopla(dokum.uygulamalar);
   $("gun-dersler-baslik").hidden = !ogeler.length;
   dersCubuklari($("gun-dersler"), ogeler);
 }

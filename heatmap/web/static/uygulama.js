@@ -69,6 +69,7 @@ let yarisSonBitisYenileme = 0;
 let ayarOkuyucular = {};
 let ayarOncekiDegerler = {};
 let tabloTanimlari = {};
+let tabloOncekiDegerler = {};   // Sunucudan en son gelen tablolar ("Hızlı ekle" sonrası fark için)
 let tabloDurumu = {};   // adlar|siteler|kategoriler -> [{ anahtar, deger, kilitli }]
 let aktifTablo = "adlar";
 let ayarKaydedilebilir = true;
@@ -192,6 +193,7 @@ function sayfaAc(ad) {
     geriBildirimKaynakSekme = ad;
   }
   aktifSayfa = ad;
+  kutuyuAc(null);   // Açık kalan kutu yeni sayfanın üstünde asılı durmasın
   for (const s of document.querySelectorAll(".sayfa")) {
     s.classList.toggle("aktif", s.id === `sayfa-${ad}`);
   }
@@ -211,8 +213,8 @@ function sayfaAc(ad) {
     geriYuklemeyiYenile().catch(() => {});
     if (typeof bulutDurumuYenile === "function") bulutDurumuYenile().catch(() => {});
     if (typeof guncellemeDurumuYenile === "function") guncellemeDurumuYenile().catch(() => {});
-  } else if (ad === "kart" && !kartIlkAcildi) {
-    kartIlkAcildi = true;
+  } else if (ad === "kart") {
+    kartIlkAcildi = true;   // Her açılışta yenilenir: tarih başka sayfadan değiştirilmiş olabilir
     kartiOlustur();
   } else if (ad === "oturumlar") {
     oturumlariYenile(true).catch(() => {});
@@ -252,7 +254,7 @@ function bugunDegisti(yeniBugun) {
   for (const kimlik of ["tarih", "kart-tarih", "manuel-tarih", "saglik-tarih"]) {
     const kutu = $(kimlik);
     if (!kutu) continue;
-    if (kimlik !== "tarih") kutu.max = yeniBugun;
+    kutu.max = yeniBugun;
     if (kutu.value === eski && eski !== yeniBugun) kutu.value = yeniBugun;
   }
   if (eski === yeniBugun) return;   // Tarayıcı ve sunucu aynı günü söylüyor: yenilemeye gerek yok
@@ -648,6 +650,8 @@ async function bekleyenleriYenile() {
   // Menüdeki nokta: yalnızca beklemeye değer süre birikince (yarım saat); küçük kayıtlar acele değil
   $("menu-bekleyen-rozet").hidden = sayim.toplam_sure_sn < 1800;
 
+  // Sayfa bağlantı yokken açıldıysa boş kalmıştır
+  if (aktifSayfa === "bekleyenler" && !kararAsama) kararlariAc().catch(() => {});
   if (aktifSayfa === "bekleyenler" && kararAsama === "liste") {
     bekleyenListesiniCiz();
     tahminBilgisiniYenile().catch(() => {});
@@ -1113,9 +1117,16 @@ let odakGecmisiTumu = false;     // false: yalnızca son ODAK_GECMIS_ILK oturum
 const ODAK_GECMIS_ILK = 5;
 const acikKarneler = new Set();  // Geçmiş listesinde açılmış karneler (yenilemede kapanmasın)
 
+let odakUyarisiZamanlayici = 0;
+
 function odakUyarisi(metin) {
+  clearTimeout(odakUyarisiZamanlayici);
   $("odak-olay").textContent = metin || "";
   $("odak-olay").hidden = !metin;
+  // Oturum yokken onu temizleyecek bir şey yok; haftanın treninin üstünde kalmasın
+  if (metin && (!sonOdakDurumu || sonOdakDurumu.durum === "bosta")) {
+    odakUyarisiZamanlayici = setTimeout(() => odakUyarisi(""), 8000);
+  }
 }
 
 function odakDurumunuCiz(d) {
@@ -1346,11 +1357,17 @@ async function odakYenile() {
 }
 
 async function odakIslem(govde) {
-  const yanit = await fetch("/api/odak-oturumu", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
-    body: JSON.stringify(govde),
-  });
+  let yanit;
+  try {
+    yanit = await fetch("/api/odak-oturumu", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Heatmap": "1" },
+      body: JSON.stringify(govde),
+    });
+  } catch {
+    odakUyarisi("Bağlantı yok, işlem yapılamadı.");
+    return;
+  }
   const veri = await yanit.json().catch(() => ({}));
   if (!yanit.ok) {   // 409: "Takip duraklatılmış..." gibi, kullanıcıya gösterilecek açıklama
     odakUyarisi(typeof veri.detail === "string" ? veri.detail : "İşlem yapılamadı.");
@@ -2583,6 +2600,7 @@ async function ayarlariYukle() {
   tabloDurumu = {};
   for (const t of d.tablolar || []) {
     tabloTanimlari[t.anahtar] = t;
+    tabloOncekiDegerler[t.anahtar] = t.deger || {};
     const kilitliler = new Set(t.varsayilan_anahtarlar || []);
     tabloDurumu[t.anahtar] = Object.entries(t.deger || {}).map(([anahtar, deger]) => ({
       anahtar,
@@ -4234,12 +4252,48 @@ async function editorIstek(yol, yontem, govde, basariMetni) {
     }
     if (veri.editor) gorselEditoruCiz({ ...veri.editor, kaydedilebilir: true });
     if (mesaj) mesaj.textContent = basariMetni;
+    await editorDegisiklikleriniFormaAl();
     await hepsiniYenile(false);
     return true;
   } catch {
     if (mesaj) mesaj.textContent = "Bağlantı hatası.";
     return false;
   }
+}
+
+// "Hızlı ekle" config'e hemen yazar. Açık form eski listeyi tutarsa "Ayarları kaydet" o eklemeyi
+// silerdi. Yalnızca sunucuda değişen öğeler forma işlenir; kaydedilmemiş diğer düzenlemeler kalır.
+async function editorDegisiklikleriniFormaAl() {
+  if (!Object.keys(ayarOkuyucular).length) return;   // Form henüz yüklenmedi
+  const d = await api("/api/ayarlar");
+  for (const alan of d.gruplar.flatMap((grup) => grup.alanlar)) {
+    const eski = ayarOncekiDegerler[alan.anahtar];
+    if (alan.tur !== "liste" || JSON.stringify(eski) === JSON.stringify(alan.deger)) continue;
+    const yazili = ayarOkuyucular[alan.anahtar]().map((s) => s.trim()).filter(Boolean);
+    const silinen = new Set(eski.filter((oge) => !alan.deger.includes(oge)));
+    const eklenen = alan.deger.filter((oge) => !eski.includes(oge) && !yazili.includes(oge));
+    const kutu = document.querySelector(`#ayar-formu [data-anahtar="${alan.anahtar}"]`);
+    kutu.replaceWith(ayarAlani({ ...alan, deger: [...yazili.filter((oge) => !silinen.has(oge)), ...eklenen] }));
+    ayarOncekiDegerler[alan.anahtar] = alan.deger;
+  }
+  for (const t of d.tablolar || []) {
+    const eski = tabloOncekiDegerler[t.anahtar] || {};
+    const yeni = t.deger || {};
+    const satirlar = tabloDurumu[t.anahtar] || [];
+    for (const anahtar of new Set([...Object.keys(eski), ...Object.keys(yeni)])) {
+      if (JSON.stringify(eski[anahtar]) === JSON.stringify(yeni[anahtar])) continue;
+      const sira = satirlar.findIndex((s) => s.anahtar === anahtar);
+      if (!(anahtar in yeni)) {
+        if (sira >= 0) satirlar.splice(sira, 1);
+        continue;
+      }
+      const deger = Array.isArray(yeni[anahtar]) ? [...yeni[anahtar]] : yeni[anahtar];
+      if (sira >= 0) satirlar[sira].deger = deger;
+      else satirlar.unshift({ anahtar, deger, kilitli: false });
+    }
+    tabloOncekiDegerler[t.anahtar] = yeni;
+  }
+  tabloyuCiz();
 }
 
 async function editorKategoriGonder(kategori, uygulama, islem) {
