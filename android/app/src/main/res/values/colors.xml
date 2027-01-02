@@ -1,15 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Gece sehri: renkler bilgisayardaki Heatmap ile ayni (heatmap/web/static/temalar.css, "sehir") -->
 <resources>
-    <color name="arka_plan">#0D1117</color>
-    <color name="kart_arka_plan">#161B22</color>
-    <color name="kart_kenarlik">#30363D</color>
-    <color name="girdi_arka_plan">#0D1117</color>
-    <color name="metin_ana">#E6EDF3</color>
-    <color name="metin_ikincil">#8B949E</color>
-    <color name="yesil_birincil">#238636</color>
-    <color name="yesil_acik">#3FB950</color>
-    <color name="uyari_turuncu">#D29922</color>
-    <color name="hata_kirmizi">#F85149</color>
-    <color name="tehlike_arka_plan">#2D1519</color>
-    <color name="ikincil_dugme_arka_plan">#21262D</color>
+    <!-- Sehir -->
+    <color name="gok">#12305A</color>
+    <color name="siluet_1">#183F73</color>
+    <color name="siluet_2">#14355F</color>
+    <color name="bina">#0B2445</color>
+    <color name="bina_kenar">#17396A</color>
+    <color name="yer">#06172E</color>
+    <color name="yer_cizgi">#24508C</color>
+    <color name="isik_sonuk">#1F4577</color>
+    <color name="isik_az">#D99A1E</color>
+    <color name="isik_orta">#FFCF3F</color>
+    <color name="isik_cok">#FFF3C4</color>
+    <color name="yildiz">#7FA6D8</color>
+    <color name="ay">#FFE9AD</color>
+    <color name="ay_krater">#F0CD78</color>
+    <color name="ay_golge">#1D4A83</color>
+    <color name="tente_kirmizi">#C2473D</color>
+    <color name="tente_yesil">#2F7F78</color>
+    <color name="tente_sari">#D99A1E</color>
+
+    <!-- Arayuz -->
+    <color name="arka_plan">#12305A</color>
+    <color name="kart_arka_plan">#0B2445</color>
+    <color name="girdi_arka_plan">#071A33</color>
+    <color name="metin_ana">#FFFFFF</color>
+    <color name="metin_ikincil">#D5E4F8</color>
+    <color name="metin_ipucu">#A9C4E6</color>
+    <color name="ana_dugme">#FFCF3F</color>
+    <color name="ana_dugme_golge">#B98200</color>
+    <color name="ana_dugme_yazi">#1B1400</color>
+    <color name="ikincil_dugme_arka_plan">#2B5C9B</color>
+    <color name="ikincil_dugme_golge">#1A3F70</color>
+    <color name="vurgu">#FFCF3F</color>
+    <color name="uyari">#FF7A6B</color>
+    <color name="uyari_yazi">#2A0906</color>
+    <color name="uyari_turuncu">#FFCF3F</color>
+    <color name="hata_kirmizi">#FF9A8E</color>
+    <color name="tehlike_arka_plan">#3A1F33</color>
 </resources>

@@ -137,6 +137,13 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
             prefs.edit().putString(ANAHTAR_GUN_BASLANGICI, temiz).apply()
         }
 
+    /** Bu cihazdaki gunluk calisma hedefi (dakika); 0 = hedef yok. Yalnizca cihazda durur. */
+    var gunlukHedefDk: Int
+        get() = prefs.getInt(ANAHTAR_GUNLUK_HEDEF, VARSAYILAN_HEDEF_DK).coerceIn(0, 24 * 60)
+        set(deger) {
+            prefs.edit().putInt(ANAHTAR_GUNLUK_HEDEF, deger.coerceIn(0, 24 * 60)).apply()
+        }
+
     /** Kullanicinin Gelismis bolumunden elle girdigi Supabase URL'si (bossa BuildConfig kullanilir). */
     var ozelSupabaseUrl: String
         get() = prefs.getString(ANAHTAR_OZEL_URL, null)?.trim().orEmpty()
@@ -219,6 +226,8 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
         private const val ANAHTAR_BEKLEYEN_OTURUMLAR = "bekleyen_oturumlar_json"
         private const val ANAHTAR_ESITLEME_GUNLUGU = "esitleme_gunlugu_json"
         private const val ANAHTAR_GUN_BASLANGICI = "gun_baslangici"
+        private const val ANAHTAR_GUNLUK_HEDEF = "gunluk_hedef_dk"
+        private const val VARSAYILAN_HEDEF_DK = 60
         private const val ANAHTAR_OZEL_URL = "ozel_supabase_url"
         private const val ANAHTAR_OZEL_ANON_KEY = "ozel_supabase_anon_key"
     }

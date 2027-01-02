@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget'taki ay: hedefe daha var -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="44dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <path
+        android:fillColor="@color/ay_golge"
+        android:pathData="M22,22m-20,0a20,20 0,1 1,40 0a20,20 0,1 1,-40 0" />
+    <path
+        android:fillColor="@color/ay"
+        android:pathData="M22,2a20,20 0,0 1,0 40a7,20 0,0 1,0 -40z" />
+    <path
+        android:fillColor="@color/ay_krater"
+        android:pathData="M29,13m-3.500,0a3.500,3.500 0,1 1,7 0a3.500,3.500 0,1 1,-7 0M33,25m-2.500,0a2.500,2.500 0,1 1,5 0a2.500,2.500 0,1 1,-5 0M25,31m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>

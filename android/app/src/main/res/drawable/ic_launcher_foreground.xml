@@ -1,37 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Gece sehri: pencereleri yanan bina (simge guvenli alani 21..87 icinde) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Heatmap 3x3 yesil kare izgarasi (adaptive icon guvenli alani 30..78 icinde) -->
     <path
-        android:fillColor="#196C2E"
-        android:pathData="M30,30h13v13h-13z" />
+        android:fillColor="#071A33"
+        android:pathData="M34,34h40v74h-40z" />
     <path
-        android:fillColor="#2EA043"
-        android:pathData="M47.5,30h13v13h-13z" />
+        android:fillColor="#17396A"
+        android:pathData="M34,34h5v74h-5z" />
     <path
-        android:fillColor="#39D353"
-        android:pathData="M65,30h13v13h-13z" />
-
+        android:fillColor="#FFCF3F"
+        android:pathData="M43,40h7v9h-7zM63,40h7v9h-7zM53,53h7v9h-7zM43,66h7v9h-7zM63,66h7v9h-7z" />
     <path
-        android:fillColor="#2EA043"
-        android:pathData="M30,47.5h13v13h-13z" />
+        android:fillColor="#FFF3C4"
+        android:pathData="M63,53h7v9h-7zM53,66h7v9h-7z" />
     <path
-        android:fillColor="#39D353"
-        android:pathData="M47.5,47.5h13v13h-13z" />
+        android:fillColor="#D99A1E"
+        android:pathData="M53,40h7v9h-7zM30,80h48l3,7h-54z" />
     <path
-        android:fillColor="#56D364"
-        android:pathData="M65,47.5h13v13h-13z" />
-
-    <path
-        android:fillColor="#0E4429"
-        android:pathData="M30,65h13v13h-13z" />
-    <path
-        android:fillColor="#2EA043"
-        android:pathData="M47.5,65h13v13h-13z" />
-    <path
-        android:fillColor="#39D353"
-        android:pathData="M65,65h13v13h-13z" />
+        android:fillColor="#1F4577"
+        android:pathData="M43,53h7v9h-7z" />
 </vector>
