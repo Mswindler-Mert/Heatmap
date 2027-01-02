@@ -283,7 +283,6 @@ class MainActivity : Activity() {
         val genislik = min(azami, resources.displayMetrics.widthPixels)
         val kimlikler = intArrayOf(
             R.id.icerik_giris,
-            R.id.icerik_ana,
             R.id.icerik_ayarlar,
             R.id.icerik_gizlilik,
             R.id.icerik_filtre,
@@ -291,10 +290,20 @@ class MainActivity : Activity() {
         )
         for (kimlik in kimlikler) {
             val icerik = findViewById<View>(kimlik)
-            val ebeveynParametre = icerik.layoutParams as? FrameLayout.LayoutParams ?: continue
-            ebeveynParametre.width = genislik
-            ebeveynParametre.gravity = Gravity.CENTER_HORIZONTAL
-            icerik.layoutParams = ebeveynParametre
+            val parametre = icerik.layoutParams
+            parametre.width = genislik
+            when (parametre) {
+                is FrameLayout.LayoutParams -> parametre.gravity = Gravity.CENTER_HORIZONTAL
+                is LinearLayout.LayoutParams -> parametre.gravity = Gravity.CENTER_HORIZONTAL
+            }
+            icerik.layoutParams = parametre
+        }
+        // Ana ekranda sehir kenardan kenara kalir; yalnizca yazilar ortadaki sutuna toplanir.
+        val kenar = resources.getDimensionPixelSize(R.dimen.ekran_yatay_bosluk)
+        val yan = kenar + (resources.displayMetrics.widthPixels - genislik) / 2
+        for (kimlik in intArrayOf(R.id.kutu_ana_ust, R.id.kutu_ana_alt)) {
+            val kutu = findViewById<View>(kimlik)
+            kutu.setPadding(yan, kutu.paddingTop, yan, kutu.paddingBottom)
         }
     }
 
@@ -414,6 +423,7 @@ class MainActivity : Activity() {
     private fun girisAlanlariniHazirla() {
         girdiEposta.setText(depo.eposta)
         girdiSifre.setText("")
+        girdiSifre.typeface = Typeface.DEFAULT   // Android sifre kutusuna daktilo yazisi koyuyor
         girdiSupabaseUrl.setText(depo.ozelSupabaseUrl)
         girdiSupabaseKey.setText(depo.ozelSupabaseAnonKey)
         metinGirisHata.visibility = View.GONE
@@ -513,7 +523,7 @@ class MainActivity : Activity() {
         val kullanimAcik = KullanimIzni.verildiMi(this)
         if (kullanimAcik) {
             metinKullanimIzniDurum.text = "Verildi, süre ölçülüyor"
-            metinKullanimIzniDurum.setTextColor(getColor(R.color.vurgu))
+            metinKullanimIzniDurum.setTextColor(getColor(R.color.metin_ikincil))
         } else {
             metinKullanimIzniDurum.text = "Verilmedi, süre ölçülemiyor"
             metinKullanimIzniDurum.setTextColor(getColor(R.color.uyari_turuncu))
@@ -522,7 +532,7 @@ class MainActivity : Activity() {
         val pilMuaf = PilKisitlamasi.muafMi(this)
         if (pilMuaf) {
             metinPilDurum.text = "Kısıtlanmamış, sorun yok"
-            metinPilDurum.setTextColor(getColor(R.color.vurgu))
+            metinPilDurum.setTextColor(getColor(R.color.metin_ikincil))
         } else {
             metinPilDurum.text = "Kısıtlı. Eşitleme gecikirse Pil > Kısıtlanmamış seç."
             metinPilDurum.setTextColor(getColor(R.color.uyari_turuncu))

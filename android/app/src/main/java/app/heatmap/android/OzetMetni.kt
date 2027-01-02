@@ -13,6 +13,9 @@ data class WidgetIcerigi(
     val alt: String
 )
 
+/** Widget'ta sure ve hedef satiri hep var; digerleri yalnizca yer varsa gorunur. */
+data class WidgetSatirlari(val cubuk: Boolean, val altSatir: Boolean)
+
 /** Ana ekranda en cok bir uyari gorunur; sira onem sirasidir. */
 enum class UyariTuru { IZIN_YOK, UYGULAMA_YOK, ESITLEME_HATASI, PIL_KISITLI }
 
@@ -95,6 +98,10 @@ object OzetMetni {
         }
         return if (bekleyenSayisi > 0) "$son, $bekleyenSayisi oturum bekliyor" else son
     }
+
+    /** Widget yuksekligine (dp) sigan satirlar; yukseklik bilinmiyorsa (`0`) yalnizca cubuk. */
+    fun widgetSatirlari(boyDp: Int): WidgetSatirlari =
+        WidgetSatirlari(cubuk = boyDp <= 0 || boyDp >= 84, altSatir = boyDp >= 100)
 
     /** Bekleyen cevrimdisi kuyruk uyarisi; kuyruk bossa `null`. */
     fun bekleyenMetni(bekleyenSayisi: Int): String? {

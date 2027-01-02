@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 
@@ -33,6 +34,14 @@ class DersSuresiWidget : AppWidgetProvider() {
             }
         }.start()
     }
+
+    /** Widget buyutulup kucultulunce sigan satirlar yeniden secilir. */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) = onUpdate(context, appWidgetManager, intArrayOf(appWidgetId))
 
     companion object {
 
@@ -85,11 +94,17 @@ class DersSuresiWidget : AppWidgetProvider() {
                 gorunum.setTextViewText(R.id.widget_sure, icerik.sure)
                 gorunum.setTextViewText(R.id.widget_detay, icerik.detay)
                 gorunum.setTextViewText(R.id.widget_alt, icerik.alt)
-                gorunum.setViewVisibility(R.id.widget_alt, if (icerik.alt.isEmpty()) View.GONE else View.VISIBLE)
+                // Dikey ekranda gecerli yukseklik; baslatici bildirmezse 0 gelir.
+                val boyDp = yonetici.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                val satirlar = OzetMetni.widgetSatirlari(boyDp)
+                gorunum.setViewVisibility(
+                    R.id.widget_alt,
+                    if (icerik.alt.isNotEmpty() && satirlar.altSatir) View.VISIBLE else View.GONE
+                )
                 gorunum.setProgressBar(R.id.widget_cubuk, 100, yuzde, false)
                 gorunum.setViewVisibility(
                     R.id.widget_cubuk,
-                    if (ozet != null && depo.gunlukHedefDk > 0) View.VISIBLE else View.GONE
+                    if (ozet != null && depo.gunlukHedefDk > 0 && satirlar.cubuk) View.VISIBLE else View.GONE
                 )
                 gorunum.setImageViewResource(
                     R.id.widget_ay,

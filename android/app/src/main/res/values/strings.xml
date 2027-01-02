@@ -50,7 +50,7 @@
     <string name="gizlilik_ekran_baslik">Ne gönderiliyor?</string>
     <string name="geri_don_dugme">Geri</string>
     <string name="gizlilik_giden_baslik">Buluta gönderilenler</string>
-    <string name="gizlilik_giden_maddeler">• Yalnızca işaretlediğin ders uygulamalarının paket adı (örnek: com.samsung.android.app.notes)\n• Ders oturumunun başlangıç ve bitiş zamanı (UTC ISO-8601)\n• Kurulumda rastgele üretilen cihaz kimliği, cihaz modeli ve türü (tablet veya telefon)\n• Sabit kategori etiketi (ders)</string>
+    <string name="gizlilik_giden_maddeler">• Yalnızca işaretlediğin ders uygulamalarının paket adı (örnek: com.samsung.android.app.notes)\n• Ders oturumunun başlangıç ve bitiş zamanı\n• Kurulumda rastgele üretilen cihaz kimliği, cihaz modeli ve türü (tablet veya telefon)\n• Kaydın türü (her zaman \"ders\")</string>
     <string name="gizlilik_gitmeyen_baslik">Asla okunmayan ve gönderilmeyenler</string>
     <string name="gizlilik_gitmeyen_maddeler">• Ders listesinde olmayan hiçbir uygulamanın adı veya kullanım süresi\n• YouTube ve türevleri (kilitlidir, seçilemez ve çift katmanlı filtrelenir)\n• Not içerikleri, PDF/dosya adları, ekran görüntüsü veya klavye girdileri\n• Tarayıcı geçmişi, sekme başlıkları veya ziyaret edilen web adresleri\n• Bildirimler, konum, kamera, mikrofon veya kişiler</string>
     <string name="gizlilik_guvenlik_baslik">Şifreleme ve kontrol</string>

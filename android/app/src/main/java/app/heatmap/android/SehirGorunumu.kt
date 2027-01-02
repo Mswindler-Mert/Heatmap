@@ -68,6 +68,7 @@ class SehirGorunumu @JvmOverloads constructor(
         context.getColor(R.color.tente_kirmizi),
         context.getColor(R.color.tente_yesil)
     )
+    private val antenIsigi = context.getColor(R.color.uyari)
     private val yildiz = context.getColor(R.color.yildiz)
     private val ay = context.getColor(R.color.ay)
     private val ayKrater = context.getColor(R.color.ay_krater)
@@ -82,7 +83,10 @@ class SehirGorunumu @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val olcek = resources.displayMetrics.density
+        // Genis ekranda (tablet) sehir de buyur; alcak ekranda binalar sigsin diye sinirli.
+        val yogunluk = resources.displayMetrics.density
+        val buyutme = minOf(width / yogunluk / 420f, height / yogunluk / 240f).coerceIn(1f, 1.8f)
+        val olcek = yogunluk * buyutme
         canvas.save()
         canvas.scale(olcek, olcek)
         val en = width / olcek
@@ -99,7 +103,7 @@ class SehirGorunumu @JvmOverloads constructor(
         val sol = (en - aralik * cizilecek.size) / 2f
         val enCokKat = ((zemin - 62f) / KAT_BOYU).toInt()
         cizilecek.forEachIndexed { sira, saniye ->
-            val kat = if (saniye <= 0L) 2 + sira % 3 else SehirHesabi.katSayisi(saniye, enCokKat)
+            val kat = if (saniye <= 0L) 4 - sira % 3 else SehirHesabi.katSayisi(saniye, enCokKat)
             binaCiz(canvas, sol + aralik * sira + (aralik - BINA_ENI) / 2f, zemin, kat, saniye, sira)
         }
 
@@ -114,8 +118,9 @@ class SehirGorunumu @JvmOverloads constructor(
         kutu(canvas, x, tepe, x + 6f, zemin, binaKenar)
         when (sira % 3) {
             0 -> {
-                kutu(canvas, x + 34f, tepe - 22f, x + 37f, tepe, bina)
-                kutu(canvas, x + 28f, tepe - 17f, x + 43f, tepe - 14f, bina)
+                kutu(canvas, x + 26f, tepe - 7f, x + 46f, tepe, bina)
+                kutu(canvas, x + 35f, tepe - 24f, x + 37f, tepe, bina)
+                daire(canvas, x + 36f, tepe - 25f, 2.6f, antenIsigi)
             }
             1 -> kutu(canvas, x + 14f, tepe - 9f, x + 42f, tepe, bina)
             else -> {

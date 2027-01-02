@@ -123,6 +123,14 @@ class OzetMetniTest {
     }
 
     @Test
+    fun widgetKucukkenYalnizSiganSatirlarKalir() {
+        assertEquals(WidgetSatirlari(cubuk = false, altSatir = false), OzetMetni.widgetSatirlari(70))
+        assertEquals(WidgetSatirlari(cubuk = true, altSatir = false), OzetMetni.widgetSatirlari(90))
+        assertEquals(WidgetSatirlari(cubuk = true, altSatir = true), OzetMetni.widgetSatirlari(110))
+        assertEquals(WidgetSatirlari(cubuk = true, altSatir = false), OzetMetni.widgetSatirlari(0))
+    }
+
+    @Test
     fun sehirHesabi() {
         assertEquals(0, SehirHesabi.yananPencere(0L))
         assertEquals(1, SehirHesabi.yananPencere(5L))

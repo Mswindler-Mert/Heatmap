@@ -7,7 +7,7 @@
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
-    android:paddingVertical="10dp">
+    android:paddingVertical="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -21,16 +21,18 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:fontFamily="sans-serif-black"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/varsayilan_sure"
             android:textColor="@color/metin_ana"
-            android:textSize="28sp" />
+            android:textSize="26sp" />
 
         <!-- Hedef tutunca dolunay -->
         <ImageView
             android:id="@+id/widget_ay"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="8dp"
             android:contentDescription="@null"
             android:src="@drawable/ay_yarim" />
     </LinearLayout>
@@ -39,8 +41,8 @@
         android:id="@+id/widget_cubuk"
         style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="10dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="8dp"
+        android:layout_marginTop="5dp"
         android:max="100"
         android:progressDrawable="@drawable/cubuk" />
 
@@ -48,8 +50,9 @@
         android:id="@+id/widget_detay"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/metin_ana"
         android:textSize="14sp"
@@ -60,6 +63,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/metin_ipucu"
         android:textSize="12sp" />

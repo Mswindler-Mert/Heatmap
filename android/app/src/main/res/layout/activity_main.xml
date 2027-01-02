@@ -15,161 +15,165 @@
         android:fillViewport="true">
 
         <LinearLayout
-            android:id="@+id/icerik_giris"
-            android:clipToPadding="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
-            android:paddingBottom="@dimen/ekran_dikey_bosluk">
+            android:orientation="vertical">
 
             <app.heatmap.android.SehirGorunumu
                 android:id="@+id/sehir_giris"
                 android:layout_width="match_parent"
                 android:layout_height="190dp"
-                android:layout_marginHorizontal="-20dp"
                 android:importantForAccessibility="no" />
 
-            <TextView
-                style="@style/Metin.Baslik"
-                android:layout_marginTop="20dp"
-                android:text="@string/giris_baslik"
-                android:textSize="34sp" />
-
-            <TextView
-                style="@style/Metin.Soluk"
-                android:layout_marginTop="4dp"
-                android:text="@string/giris_aciklama"
-                android:textSize="17sp" />
-
-            <TextView
-                style="@style/Metin"
-                android:layout_marginTop="20dp"
-                android:labelFor="@id/girdi_eposta"
-                android:text="@string/eposta_etiket"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/girdi_eposta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:autofillHints="emailAddress"
-                android:background="@drawable/bg_girdi"
-                android:hint="@string/eposta_ipucu"
-                android:inputType="textEmailAddress"
-                android:minHeight="52dp"
-                android:paddingHorizontal="16dp"
-                android:textColor="@color/metin_ana"
-                android:textColorHint="@color/metin_ipucu"
-                android:textSize="17sp" />
-
-            <TextView
-                style="@style/Metin"
-                android:layout_marginTop="14dp"
-                android:labelFor="@id/girdi_sifre"
-                android:text="@string/sifre_etiket"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/girdi_sifre"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:autofillHints="password"
-                android:background="@drawable/bg_girdi"
-                android:hint="@string/sifre_ipucu"
-                android:inputType="textPassword"
-                android:minHeight="52dp"
-                android:paddingHorizontal="16dp"
-                android:textColor="@color/metin_ana"
-                android:textColorHint="@color/metin_ipucu"
-                android:textSize="17sp" />
-
-            <TextView
-                android:id="@+id/metin_giris_hata"
-                style="@style/Metin"
-                android:layout_marginTop="14dp"
-                android:accessibilityLiveRegion="polite"
-                android:background="@drawable/bg_uyari"
-                android:padding="14dp"
-                android:textColor="@color/uyari_yazi"
-                android:textStyle="bold"
-                android:visibility="gone" />
-
-            <Button
-                android:id="@+id/dugme_giris_yap"
-                style="@style/Dugme.Ana"
-                android:layout_marginTop="20dp"
-                android:text="@string/giris_yap_dugme"
-                android:textSize="20sp" />
-
-            <Button
-                android:id="@+id/dugme_giris_gizlilik"
-                style="@style/Dugme.Yazi"
-                android:layout_marginTop="10dp"
-                android:text="@string/ne_gonderiliyor_dugme" />
-
-            <Button
-                android:id="@+id/dugme_gelismis_ac"
-                style="@style/Dugme.Yazi"
-                android:text="@string/gelismis_dugme" />
-
             <LinearLayout
-                android:id="@+id/kutu_gelismis"
+                android:id="@+id/icerik_giris"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
                 android:orientation="vertical"
-                android:visibility="gone">
+                android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
+                android:paddingBottom="@dimen/ekran_dikey_bosluk">
 
-            <TextView
-                android:id="@+id/metin_gelismis_ipucu"
-                style="@style/Metin.Soluk" />
+                <TextView
+                    style="@style/Metin.Baslik"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/giris_baslik"
+                    android:textSize="34sp" />
 
-            <TextView
-                style="@style/Metin"
-                android:layout_marginTop="10dp"
-                android:labelFor="@id/girdi_supabase_url"
-                android:text="@string/supabase_url_etiket"
-                android:textStyle="bold" />
+                <TextView
+                    style="@style/Metin.Soluk"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/giris_aciklama"
+                    android:textSize="17sp" />
 
-            <EditText
-                android:id="@+id/girdi_supabase_url"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:importantForAutofill="no"
-                android:background="@drawable/bg_girdi"
-                android:hint="@string/supabase_url_ipucu"
-                android:inputType="textUri"
-                android:minHeight="52dp"
-                android:paddingHorizontal="16dp"
-                android:textColor="@color/metin_ana"
-                android:textColorHint="@color/metin_ipucu"
-                android:textSize="17sp" />
+                <TextView
+                    style="@style/Metin"
+                    android:layout_marginTop="20dp"
+                    android:labelFor="@id/girdi_eposta"
+                    android:text="@string/eposta_etiket"
+                    android:textStyle="bold" />
 
-            <TextView
-                style="@style/Metin"
-                android:layout_marginTop="10dp"
-                android:labelFor="@id/girdi_supabase_key"
-                android:text="@string/supabase_key_etiket"
-                android:textStyle="bold" />
+                <EditText
+                    android:id="@+id/girdi_eposta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:autofillHints="emailAddress"
+                    android:background="@drawable/bg_girdi"
+                    android:hint="@string/eposta_ipucu"
+                    android:inputType="textEmailAddress"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="@color/metin_ana"
+                    android:textColorHint="@color/metin_ipucu"
+                    android:textSize="17sp" />
 
-            <EditText
-                android:id="@+id/girdi_supabase_key"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:importantForAutofill="no"
-                android:background="@drawable/bg_girdi"
-                android:hint="@string/supabase_key_ipucu"
-                android:inputType="textNoSuggestions"
-                android:minHeight="52dp"
-                android:paddingHorizontal="16dp"
-                android:textColor="@color/metin_ana"
-                android:textColorHint="@color/metin_ipucu"
-                android:textSize="17sp" />
+                <TextView
+                    style="@style/Metin"
+                    android:layout_marginTop="14dp"
+                    android:labelFor="@id/girdi_sifre"
+                    android:text="@string/sifre_etiket"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/girdi_sifre"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:autofillHints="password"
+                    android:background="@drawable/bg_girdi"
+                    android:hint="@string/sifre_ipucu"
+                    android:inputType="textPassword"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="@color/metin_ana"
+                    android:textColorHint="@color/metin_ipucu"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/metin_giris_hata"
+                    style="@style/Metin"
+                    android:layout_marginTop="14dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:background="@drawable/bg_uyari"
+                    android:padding="14dp"
+                    android:textColor="@color/uyari_yazi"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/dugme_giris_yap"
+                    style="@style/Dugme.Ana"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/giris_yap_dugme"
+                    android:textSize="20sp" />
+
+                <Button
+                    android:id="@+id/dugme_giris_gizlilik"
+                    style="@style/Dugme.Yazi"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/ne_gonderiliyor_dugme" />
+
+                <Button
+                    android:id="@+id/dugme_gelismis_ac"
+                    style="@style/Dugme.Yazi"
+                    android:text="@string/gelismis_dugme" />
+
+                <LinearLayout
+                    android:id="@+id/kutu_gelismis"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/metin_gelismis_ipucu"
+                    style="@style/Metin.Soluk" />
+
+                <TextView
+                    style="@style/Metin"
+                    android:layout_marginTop="10dp"
+                    android:labelFor="@id/girdi_supabase_url"
+                    android:text="@string/supabase_url_etiket"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/girdi_supabase_url"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:importantForAutofill="no"
+                    android:background="@drawable/bg_girdi"
+                    android:hint="@string/supabase_url_ipucu"
+                    android:inputType="textUri"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="@color/metin_ana"
+                    android:textColorHint="@color/metin_ipucu"
+                    android:textSize="17sp" />
+
+                <TextView
+                    style="@style/Metin"
+                    android:layout_marginTop="10dp"
+                    android:labelFor="@id/girdi_supabase_key"
+                    android:text="@string/supabase_key_etiket"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/girdi_supabase_key"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:importantForAutofill="no"
+                    android:background="@drawable/bg_girdi"
+                    android:hint="@string/supabase_key_ipucu"
+                    android:inputType="textNoSuggestions"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="@color/metin_ana"
+                    android:textColorHint="@color/metin_ipucu"
+                    android:textSize="17sp" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
@@ -193,98 +197,100 @@
             android:orientation="vertical">
 
             <LinearLayout
+                android:id="@+id/kutu_ana_ust"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="@dimen/ekran_yatay_bosluk"
-                android:paddingTop="10dp"
-                android:paddingEnd="10dp">
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/ekran_yatay_bosluk">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingTop="10dp">
+
+                    <TextView
+                        android:id="@+id/metin_gun"
+                        style="@style/Metin.Soluk"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="@string/bugun"
+                        android:textSize="19sp"
+                        android:textStyle="bold" />
+
+                    <ImageButton
+                        android:id="@+id/dugme_ayarlar"
+                        android:layout_width="52dp"
+                        android:layout_height="52dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/ayarlar"
+                        android:src="@drawable/ic_ayarlar" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/metin_gun"
-                    style="@style/Metin.Soluk"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:text="@string/bugun"
-                    android:textSize="19sp"
-                    android:textStyle="bold" />
+                    android:id="@+id/metin_bugun_sure"
+                    style="@style/Metin.Baslik"
+                    android:layout_width="match_parent"
+                    android:layout_height="76dp"
+                    android:autoSizeMaxTextSize="64sp"
+                    android:autoSizeMinTextSize="28sp"
+                    android:autoSizeTextType="uniform"
+                    android:gravity="center_vertical"
+                    android:maxLines="1"
+                    android:text="@string/varsayilan_sure" />
 
-                <ImageButton
-                    android:id="@+id/dugme_ayarlar"
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/ayarlar"
-                    android:src="@drawable/ic_ayarlar" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/metin_bugun_sure"
-                style="@style/Metin.Baslik"
-                android:layout_width="match_parent"
-                android:layout_height="76dp"
-                android:autoSizeMaxTextSize="64sp"
-                android:autoSizeMinTextSize="28sp"
-                android:autoSizeTextType="uniform"
-                android:gravity="center_vertical"
-                android:maxLines="1"
-                android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
-                android:text="@string/varsayilan_sure" />
-
-            <ProgressBar
-                android:id="@+id/cubuk_hedef"
-                style="@android:style/Widget.ProgressBar.Horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="22dp"
-                android:layout_marginHorizontal="@dimen/ekran_yatay_bosluk"
-                android:importantForAccessibility="no"
-                android:max="100"
-                android:progressDrawable="@drawable/cubuk" />
-
-            <TextView
-                android:id="@+id/metin_hedef"
-                style="@style/Metin"
-                android:layout_marginTop="8dp"
-                android:paddingHorizontal="@dimen/ekran_yatay_bosluk"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <!-- Yalniz bir sorun varken gorunen tek satir uyari -->
-            <LinearLayout
-                android:id="@+id/kutu_uyari"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="@dimen/ekran_yatay_bosluk"
-                android:layout_marginTop="14dp"
-                android:accessibilityLiveRegion="polite"
-                android:background="@drawable/bg_uyari"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingVertical="10dp"
-                android:paddingStart="16dp"
-                android:paddingEnd="10dp"
-                android:visibility="gone">
+                <ProgressBar
+                    android:id="@+id/cubuk_hedef"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="22dp"
+                    android:importantForAccessibility="no"
+                    android:max="100"
+                    android:progressDrawable="@drawable/cubuk" />
 
                 <TextView
-                    android:id="@+id/metin_uyari"
+                    android:id="@+id/metin_hedef"
                     style="@style/Metin"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:textColor="@color/uyari_yazi"
+                    android:layout_marginTop="8dp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
-                <Button
-                    android:id="@+id/dugme_uyari"
-                    style="@style/Dugme.Ana"
-                    android:layout_width="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:background="@drawable/bg_uyari_dugme"
-                    android:minHeight="48dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:textColor="@color/metin_ana"
-                    android:textSize="16sp" />
+                <!-- Yalniz bir sorun varken gorunen tek satir uyari -->
+                <LinearLayout
+                    android:id="@+id/kutu_uyari"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:background="@drawable/bg_uyari"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingVertical="10dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="10dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/metin_uyari"
+                        style="@style/Metin"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:textColor="@color/uyari_yazi"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/dugme_uyari"
+                        style="@style/Dugme.Ana"
+                        android:layout_width="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:background="@drawable/bg_uyari_dugme"
+                        android:minHeight="48dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:textColor="@color/metin_ana"
+                        android:textSize="16sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Her bina bir ders uygulamasi, her yanan pencere 5 dakika -->
@@ -298,6 +304,7 @@
                 android:minHeight="210dp" />
 
             <LinearLayout
+                android:id="@+id/kutu_ana_alt"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@color/kart_arka_plan"
@@ -637,10 +644,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:fontFamily="sans-serif-black"
                 android:text="@string/ders_ekran_baslik"
                 android:textColor="@color/metin_ana"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+                android:textSize="26sp" />
 
             <Button
                 android:id="@+id/dugme_ders_geri"
@@ -763,7 +770,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/gizlilik_giden_baslik"
-                    android:textColor="@color/vurgu"
+                    android:textColor="@color/metin_ana"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -789,7 +796,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/gizlilik_gitmeyen_baslik"
-                    android:textColor="@color/uyari_turuncu"
+                    android:textColor="@color/metin_ana"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
