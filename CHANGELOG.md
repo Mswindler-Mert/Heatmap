@@ -5,6 +5,12 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 ## Yayınlanmamış
 
 - **Gece şehri teması (`temalar.css`, `sehir.css`, `sehir.js`):** Yeni varsayılan görünüm; lacivert gök, sarı pencereler, yuvarlak yazı. Yazı tipi uygulamayla gelir, internetten yüklenmez. Eski 5 tema Ayarlar'ın başında duruyor; paylaşım kartında da yeni tema var.
+- **Bugün tek ekran (`bugun.js`):** Süre, günlük hedef, seri ve "Buradasın" baloncuğu; altında son 12 ayın sokağı. Her bina bir ay, her pencere bir gün; pencereye tıklayınca o gün açılır. Ay, günlük hedef doldukça dolunay olur. Haftanın günleri trende durur. Ekrandaki yazı 703 kelimeden 56'ya indi.
+- **Odak başlatma kutusu ve odak sahnesi:** Ders ve süre seçip başlatılır; son seçim hatırlanır. Oturum sürerken sayfa, ışığı yanan pencereye döner. `/#odak=<ders>&dk=<dakika>` bağlantısı kutuyu dolu açar ama oturumu kendiliğinden başlatmaz.
+- **Hedef tutunca kutlama:** Işıklar bugünün penceresinden bütün şehre yayılır. Günde bir kez olur, Ayarlar'daki "Şehir tepkileri" ile kapanır; Windows'ta animasyonlar kapalıysa hiç oynamaz.
+- **Hızlı paylaşım:** Bugün ekranındaki paylaş simgesi günlük, haftalık ya da yıllık kartı hazırlar.
+- **Eski özet kartları duruyor:** Odak puanı, ısı haritası, ders hedefleri, zincirler ve kıyaslama Geçmiş sayfasındaki "Genel" bölümüne taşındı. Algılama ayrıntısı Ayarlar'da.
+- **Güncellemeden sonra bozuk sayfa düzeltildi (`api.py`):** Tarayıcı eski `uygulama.js` dosyasını önbellekten açıp yeni sayfayla karıştırabiliyordu. Arayüz dosyaları artık her açılışta tazeleniyor.
 - **Menü üçe indi:** Bugün, Geçmiş, Kararlar. Arkadaşlar ve Ayarlar sağ üstte simge. Sol menüdeki duraklatma, mini sayaç, açılışta başlatma ve CSV bağlantıları Ayarlar'ın başına taşındı.
 - **Kararlar tek ekran (`kararlar.js`):** Önce emin olunan pencereler tek düğmeyle işaretlenir, sonra en uzun 20 kayıt tek tek sorulur (C: çalışmaydı, D: değildi, boşluk: geç). Kalan küçük kayıtlar "Yine de göster" ile açılır.
 - **Kararlarda "Geri al" (`POST /api/karar-bekleyenler/geri-al`):** Hem toplu hem tek karar geri alınabilir (Z tuşu da olur); o kararla eklenen kalıcı kural da silinir. Uygulama yeniden başlayınca eski kararlar geri alınamaz.

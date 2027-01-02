@@ -413,7 +413,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     async def degistiren_istekleri_koru(istek, sonraki):
         if istek.method not in ("GET", "HEAD", "OPTIONS") and istek.headers.get("x-heatmap") != "1":
             return JSONResponse({"detail": "X-Heatmap başlığı eksik"}, status_code=403)
-        return await sonraki(istek)
+        yanit = await sonraki(istek)
+        # Arayüz dosyaları: tarayıcı saklasın ama her açılışta "değişti mi?" diye sorsun.
+        # Yoksa güncellemeden sonra eski uygulama.js yeni index.html ile karışıp sayfa bozuluyor.
+        if not istek.url.path.startswith("/api/"):
+            yanit.headers.setdefault("Cache-Control", "no-cache")
+        return yanit
 
     # ------------------------------------------------------------------
     #  Okuma uçları
