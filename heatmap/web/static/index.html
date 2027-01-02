@@ -138,22 +138,6 @@
         <div id="proje-etiketleri" class="proje-etiketleri"></div>
       </section>
 
-          <section id="paylas-kutu" class="acilan-kutu paylas-kutu" aria-label="Paylaşım kartı" hidden>
-            <div class="bugun-tarih">
-              <h3>Kartını paylaş</h3>
-              <button id="paylas-kapat" class="menu-oge simge" type="button" aria-label="Kapat">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
-              </button>
-            </div>
-            <div id="paylas-turler" class="cipler esit"></div>
-            <div class="paylas-resim"><img id="paylas-resim" alt="Paylaşım kartı önizlemesi"></div>
-            <div class="paylas-dugmeler">
-              <a id="paylas-indir" class="buyuk-dugme sari" href="#">İndir</a>
-              <button id="paylas-kopyala" class="buyuk-dugme mavi" type="button">Kopyala</button>
-            </div>
-            <button class="yazi-dugme" data-sayfa="kart" type="button">Tarihi ve içeriği seç</button>
-          </section>
-
           <!-- Biten odak oturumunun karnesi (uygulama.js doldurur) -->
           <section id="odak-karne" class="acilan-kutu odak-karne karne-kutusu" aria-label="Odak karnesi" hidden></section>
         </div>
@@ -181,27 +165,76 @@
       </div>
 
       <!-- ================= 2) OTURUMLAR SEKMESİ ================= -->
-      <div id="sayfa-oturumlar" class="sayfa">
-        <nav class="gecis" aria-label="Görünüm">
-          <button id="gecis-gun" type="button" aria-pressed="true">Gün</button>
-          <button id="gecis-genel" type="button" aria-pressed="false">Genel</button>
-        </nav>
-        <div id="gecmis-gun">
-        <div class="sayfa-ust">
-          <div>
-            <div class="ust-etiket">GÜN KAYDI</div>
-            <h2>Oturumlar & Zaman Çizelgesi</h2>
+      <div id="sayfa-oturumlar" class="sayfa sayfa-sahne gecmis">
+        <header class="gecmis-ust">
+          <div id="gecmis-gun-baslik" class="gecmis-gun-baslik">
+            <button id="onceki-gun" class="simge-dugme" type="button" aria-label="Önceki gün"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <h2><button id="gecmis-tarih" type="button" title="Takvimden gün seç"></button><input id="tarih" type="date" tabindex="-1" aria-label="Gün seç"></h2>
+            <button id="sonraki-gun" class="simge-dugme" type="button" aria-label="Sonraki gün"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+            <p id="gecmis-toplam" class="gecmis-toplam"></p>
           </div>
-          <div class="araclar">
-            <button id="onceki-gun" class="dugme kucuk" type="button" aria-label="Önceki gün">◀</button>
-            <input id="tarih" type="date">
-            <button id="sonraki-gun" class="dugme kucuk" type="button" aria-label="Sonraki gün">▶</button>
-            <button id="bugun-dugme" class="dugme kucuk vurgu" type="button">Bugün</button>
+          <div id="gecmis-genel-baslik" class="gecmis-gun-baslik" hidden>
+            <h2>Bu hafta <span id="genel-hafta-sure" class="gecmis-toplam"></span></h2>
+            <p id="genel-hafta-fark" class="soluk"></p>
+          </div>
+          <nav class="gecis" aria-label="Görünüm">
+            <button id="gecis-gun" type="button" aria-pressed="true">Gün</button>
+            <button id="gecis-genel" type="button" aria-pressed="false">Genel</button>
+          </nav>
+          <button id="gecmis-paylas" class="simge-dugme" type="button" title="Paylaş" aria-label="Paylaş">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.500M7.500 7.500L12 3l4.500 4.500M5 12v6.500A2.500 2.500 0 0 0 7.500 21h9a2.500 2.500 0 0 0 2.500-2.500V12"/></svg>
+          </button>
+        </header>
+
+        <div id="gecmis-gun">
+          <div id="gun-sokagi" class="gun-sokagi"></div>
+          <div class="gecmis-alt">
+            <div class="gecmis-sutunlar">
+              <div id="gun-listesi" class="gun-listesi"></div>
+              <aside class="gun-yan">
+                <h3 id="gun-dersler-baslik">Dersler</h3>
+                <div id="gun-dersler"></div>
+                <button id="defter-ac" class="buyuk-dugme mavi" type="button">Defterden çalıştım</button>
+        <section class="acilan-kutu manuel-ekle-kart" id="manuel-calisma-kart" aria-label="Defterden çalıştım" hidden>
+          <div class="kart-baslik">
+            <div>
+              <h3>Defterden çalıştım</h3>
+              <span class="soluk">Kütüphane, defter, kitap: bilgisayar başında olmadığın çalışma.</span>
+            </div>
+          </div>
+          <form id="manuel-calisma-form" class="manuel-calisma-form">
+            <label>Tarih
+              <input id="manuel-tarih" type="date" required>
+            </label>
+            <label>Süre (dk)
+              <input id="manuel-sure" type="number" min="1" max="1440" step="1" placeholder="60" required>
+            </label>
+            <label>Başlangıç (isteğe bağlı)
+              <input id="manuel-saat" type="time" title="Boş bırakırsan o günkü uygun bir boşluğa otomatik yerleştirilir.">
+            </label>
+            <label>Ders / Proje etiketi
+              <input id="manuel-proje" type="text" maxlength="120" list="proje-secenekleri" placeholder="örn. Veri Yapıları">
+            </label>
+            <label class="manuel-not-alan">Not
+              <input id="manuel-not" type="text" maxlength="240" placeholder="örn. Kütüphane, defter veya fiziksel kitap">
+            </label>
+            <div class="manuel-eylemler">
+              <button id="manuel-ekle-dugme" class="dugme vurgu" type="submit">Ekle</button>
+              <span id="manuel-mesaj" class="soluk" role="status"></span>
+            </div>
+          </form>
+        </section>
+              </aside>
+            </div>
+            <details class="eski-ayrinti">
+              <summary>Çizelge, odak karneleri, arama ve dışa aktarma</summary>
+              <div class="eski-icerik">
+        <div class="araclar eski-araclar">
+            <button id="bugun-dugme" class="dugme kucuk vurgu" type="button">Bugüne dön</button>
             <a id="oturum-disa-aktar-csv" class="dugme kucuk" href="/api/disa-aktar/oturumlar.csv" download
                title="Seçili günün oturumlarını CSV olarak indir">CSV</a>
             <a id="oturum-disa-aktar-md" class="dugme kucuk" href="/api/disa-aktar/ozet.md" download
                title="Seçili günün Markdown özetini indir">MD Özet</a>
-          </div>
         </div>
 
         <section class="kart">
@@ -233,36 +266,6 @@
             </div>
           </div>
           <div id="odak-gecmis-liste" class="odak-gecmis-liste"></div>
-        </section>
-
-        <section class="kart manuel-ekle-kart" id="manuel-calisma-kart">
-          <div class="kart-baslik">
-            <div>
-              <h3>Manuel Çalışma Ekle</h3>
-              <span class="soluk">Bilgisayar dışında çalıştığın süreler (kütüphane, defter, fiziksel kitap) tüm özet, ısı haritası ve hedeflere dahil olur.</span>
-            </div>
-          </div>
-          <form id="manuel-calisma-form" class="manuel-calisma-form">
-            <label>Tarih
-              <input id="manuel-tarih" type="date" required>
-            </label>
-            <label>Süre (dk)
-              <input id="manuel-sure" type="number" min="1" max="1440" step="1" placeholder="60" required>
-            </label>
-            <label>Başlangıç (isteğe bağlı)
-              <input id="manuel-saat" type="time" title="Boş bırakırsan o günkü uygun bir boşluğa otomatik yerleştirilir.">
-            </label>
-            <label>Ders / Proje etiketi
-              <input id="manuel-proje" type="text" maxlength="120" list="proje-secenekleri" placeholder="örn. Veri Yapıları">
-            </label>
-            <label class="manuel-not-alan">Not
-              <input id="manuel-not" type="text" maxlength="240" placeholder="örn. Kütüphane, defter veya fiziksel kitap">
-            </label>
-            <div class="manuel-eylemler">
-              <button id="manuel-ekle-dugme" class="dugme vurgu" type="submit">+ Çalışma Ekle</button>
-              <span id="manuel-mesaj" class="soluk" role="status"></span>
-            </div>
-          </form>
         </section>
 
         <section class="kart">
@@ -299,10 +302,31 @@
           </p>
           <div id="oturumlar" class="oturumlar"></div>
         </section>
+              </div>
+            </details>
+          </div>
         </div>
 
-        <!-- Genel: haftalar, aylar, dersler -->
+        <!-- Genel: son 12 ay, verimli saatler, dersler -->
         <div id="gecmis-genel" hidden>
+          <div class="genel-apartman-kutu">
+            <p class="genel-lejant" aria-hidden="true">az <i class="i0"></i><i class="i1"></i><i class="i2"></i><i class="i3"></i><i class="i4"></i> çok</p>
+            <div id="genel-apartman"></div>
+          </div>
+          <div class="gecmis-alt">
+            <div class="gecmis-sutunlar genel">
+              <section>
+                <h3 id="genel-saat-baslik"></h3>
+                <div id="genel-saatler"></div>
+              </section>
+              <section>
+                <h3 id="genel-ders-baslik"></h3>
+                <div id="genel-dersler"></div>
+              </section>
+            </div>
+            <details class="eski-ayrinti">
+              <summary>Odak puanı, zincir, ders hedefleri ve diğer istatistikler</summary>
+              <div class="eski-icerik">
         <!-- Odak Puanı & Derin Çalışma Analitiği (Rize tarzı 0-100) -->
         <section class="kart odak-analitik-kart" id="odak-analitik-kart">
           <div class="kart-baslik">
@@ -577,6 +601,9 @@
             <span id="isi-seri" class="soluk"></span>
           </div>
         </section>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
 
@@ -1319,6 +1346,23 @@
           </section>
         </div>
       </div>
+
+      <!-- Paylaşım kutusu: Bugün ve Geçmiş sayfalarından açılır -->
+      <section id="paylas-kutu" class="acilan-kutu paylas-kutu" aria-label="Paylaşım kartı" hidden>
+        <div class="bugun-tarih">
+          <h3>Kartını paylaş</h3>
+          <button id="paylas-kapat" class="menu-oge simge" type="button" aria-label="Kapat">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+          </button>
+        </div>
+        <div id="paylas-turler" class="cipler esit"></div>
+        <div class="paylas-resim"><img id="paylas-resim" alt="Paylaşım kartı önizlemesi"></div>
+        <div class="paylas-dugmeler">
+          <a id="paylas-indir" class="buyuk-dugme sari" href="#">İndir</a>
+          <button id="paylas-kopyala" class="buyuk-dugme mavi" type="button">Kopyala</button>
+        </div>
+        <button class="yazi-dugme" data-sayfa="kart" type="button">Tarihi ve içeriği seç</button>
+      </section>
     </main>
   </div>
 
@@ -1340,6 +1384,7 @@
   <script src="/static/sehir.js?s=2"></script>
   <script src="/static/kararlar.js?s=2"></script>
   <script src="/static/bugun.js?s=2"></script>
+  <script src="/static/gecmis.js?s=2"></script>
   <script src="/static/uygulama.js?s=2"></script>
 </body>
 </html>

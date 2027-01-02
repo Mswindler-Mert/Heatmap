@@ -11,6 +11,7 @@ let sehirImzasi = "";             // Aynı veri için sokağı boşuna yeniden �
 let bugunPenceresi = null;        // Bugünün penceresinin sahnedeki yeri
 let odakSecimi = { ders: "", sure: "50", ritim: "", ozelDk: 120 };
 let paylasimTuru = "gunluk";
+let paylasimTarihi = "";          // Boşsa bugün; Geçmiş sayfası seçili günü yazar
 
 // localStorage kapalıysa (özel pencere) sessizce varsayılanla devam et
 function hatirla(anahtar, deger) {
@@ -162,7 +163,7 @@ function treniCiz(gunler) {
 
 // ---------- Açılan kutular (odak, ders, paylaş) ----------
 
-const ACILAN_KUTULAR = { "odak-panel": "odak-ac", "paylas-kutu": "paylas-ac", "proje-cubuk": "buradasin" };
+const ACILAN_KUTULAR = { "odak-panel": "odak-ac", "paylas-kutu": "paylas-ac", "proje-cubuk": "buradasin", "manuel-calisma-kart": "defter-ac" };
 
 function kutuyuAc(acilacak) {
   for (const [kutu, dugme] of Object.entries(ACILAN_KUTULAR)) {
@@ -239,12 +240,13 @@ function odakBaglantisiniOku() {
 // ---------- Paylaşım ----------
 
 function paylasimiCiz() {
-  cipleriCiz("paylas-turler", PAYLASIM_TURLERI, paylasimTuru, (tur) => {
+  const turler = PAYLASIM_TURLERI.map(([tur, ad]) => [tur, tur === "gunluk" && paylasimTarihi && paylasimTarihi !== bugunMetni() ? "Gün" : ad]);
+  cipleriCiz("paylas-turler", turler, paylasimTuru, (tur) => {
     paylasimTuru = tur;
     paylasimiCiz();
   });
   $("kart-tur").value = paylasimTuru;
-  $("kart-tarih").value = bugunMetni();
+  $("kart-tarih").value = paylasimTarihi || bugunMetni();
   $("paylas-resim").src = `${kartAdresi()}&t=${Date.now()}`;
   $("paylas-indir").href = `${kartAdresi()}&indir=true`;
   $("paylas-kopyala").textContent = "Kopyala";
@@ -266,6 +268,7 @@ function bugunKur() {
   $("odak-baslat-dugme").addEventListener("click", odakBaslat);
   $("odak-ders-yeni").addEventListener("keydown", (olay) => { if (olay.key === "Enter") odakBaslat(); });
   $("paylas-ac").addEventListener("click", () => {
+    paylasimTarihi = "";
     kutuyuAc("paylas-kutu");
     if (!$("paylas-kutu").hidden) paylasimiCiz();
   });
@@ -282,7 +285,7 @@ function bugunKur() {
 
   // Dışarı tıklayınca ya da Esc ile açık kutu kapanır
   document.addEventListener("pointerdown", (olay) => {
-    if (!olay.target.closest(".acilan-kutu, #odak-ac, #paylas-ac, #buradasin")) kutuyuAc(null);
+    if (!olay.target.closest(".acilan-kutu, #odak-ac, #paylas-ac, #gecmis-paylas, #defter-ac, #buradasin")) kutuyuAc(null);
   });
   document.addEventListener("keydown", (olay) => { if (olay.key === "Escape") kutuyuAc(null); });
   window.addEventListener("resize", () => { if (sehirVerisi) sehriCiz(gunlukHedefSn ? sonBugunSn / gunlukHedefSn : 0); });
