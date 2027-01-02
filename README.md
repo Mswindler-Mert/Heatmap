@@ -387,8 +387,10 @@ indirebilirsin: **günlük özet** (gün gün çalışma dakikası, adım, egzer
 ## Yedek
 
 Heatmap her gün veritabanının bir kopyasını `data/yedek/heatmap-YYYY-AA-GG.db` olarak alır ve son
-7 günü saklar (`[yedek]` ayarı). Bir şey ters giderse: Heatmap'i kapat, `data/heatmap.db` dosyasını
-başka bir adla sakla, istediğin yedeği `data/heatmap.db` adıyla kopyala ve Heatmap'i yeniden aç.
+7 günü saklar (`[yedek]` ayarı). Bir şey ters giderse **Ayarlar > Genel > Yedekten geri yükle**
+bölümünden bir yedek seç: önce kaç günlük kaydın kaybolacağı gösterilir, onayladıktan sonra Heatmap'i
+kapatıp (tepsi simgesi > Çıkış) yeniden açınca uygulanır. Şimdiki veri de
+`heatmap-geri-yukleme-oncesi-…db` adıyla saklanır; bu dosyalar otomatik silinmez.
 
 ## Proje yapısı
 
@@ -412,6 +414,7 @@ Heatmap/
 │   ├── ozet.py               # okunabilir adlar, site ayırma, seri hesabı
 │   ├── kart.py               # paylaşım kartı (PNG) çizimi
 │   ├── yedek.py              # günlük veritabanı yedeği
+│   ├── geri_yukleme.py       # yedekten geri yükleme
 │   ├── tepsi.py              # sistem tepsisi ikonu
 │   └── web/                  # api.py + static/ (HTML, CSS, JS)
 └── tests/                    # motor, sınıflandırıcı ve uçtan uca testler

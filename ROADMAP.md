@@ -185,5 +185,7 @@ Her madde ayrı PR, üst üste zincir. Arayüz kodu `heatmap/web/static/` altın
 
 Örnek verili önizleme: `demo/ornek_demo.py` (port 8766, geçici klasör).
 
-Sırada 🔲: yedekten geri yükleme ekranı; gizli listeye eklenen adları eski kayıtlardan temizleme
+7. 🟡 **Yedekten geri yükleme:** `geri_yukleme.py`, Ayarlar > Genel; açılışta uygulanır.
+
+Sırada 🔲: gizli listeye eklenen adları eski kayıtlardan temizleme
 (veritabanı, WAL ve yedekler birlikte düşünülmeli); Geçmiş'teki eski kartların azaltılması.

@@ -4,6 +4,7 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Yedekten geri yükleme (`geri_yukleme.py`, Ayarlar > Genel):** Yedekler tarih ve boyutla listeleniyor. Birini seçince yedekteki son kayıt ve kaç günlük kaydın kaybolacağı görünüyor; ayrı onay vermeden bir şey olmuyor. Geri yükleme Heatmap yeniden açılınca uygulanıyor, o zamana kadar iptal edilebiliyor. Önce şimdiki verinin "geri yükleme öncesi" yedeği alınıyor ve bu yedek otomatik silinmiyor. Bozuk, tanınmayan ya da daha yeni bir sürümle alınmış yedek reddediliyor; eski sürümün yedeği güncellenerek açılıyor.
 - **Ayarlar beş başlık (`ayarlar.js`, `ayar_duzenleyici.py`):** Genel, Hedefler, Uygulamalar, Bulut, Gelişmiş. Uzun listeler kapalı geliyor, teknik ayarlar Gelişmiş'te. Hiçbir ayar silinmedi; kaydetme hepsini birden kaydediyor, hatalı alan başka başlıktaysa o başlık açılıyor.
 - **Gizli liste (`takipci.py`, Ayarlar > Gizlilik):** Yazdığın uygulama, site ya da kelimelerin adı ve başlığı kayda geçmiyor; yalnızca "Gizli" ve süresi kalıyor. Çalışma sayılmıyor, karar listesine düşmüyor, buluta gitmiyor. Uygulamanın görünen adı da yazılabilir; site adresi için tarayıcı eklentisi gerekir. Önceki kayıtlar değişmiyor.
 - **Mola hatırlatması (`bildirim.py`):** 90 dakika ara vermeden çalışınca bir kez bildirim geliyor. 3 dakikadan kısa aralar sayılmıyor, odak oturumu açıkken susuyor. `bildirim.mola_hatirlatma_dk = 0` kapatıyor.

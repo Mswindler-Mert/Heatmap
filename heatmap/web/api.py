@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from heatmap import __version__, otomatik_baslatma
+from heatmap import __version__, geri_yukleme, otomatik_baslatma
 from heatmap.ayar_duzenleyici import (
     AyarDosyasiHatasi, alanlar_ve_degerler, degisenleri_bul, dogrula, dosyaya_yaz,
     editor_ad_degisikligi, editor_kategori_degisikligi, editor_kural_degisikligi,
@@ -84,6 +84,11 @@ class TopluKarar(BaseModel):
     deger: str = Field(min_length=1, max_length=2000)
     hukum: Literal["ders", "ders_degil"]
     ogren: bool = True   # Kalıcı kural da oluşturulsun (aynı başlık/uygulama bir dahaki sefere tanınsın)
+
+
+class GeriYukleIstegi(BaseModel):
+    ad: str = Field(min_length=1, max_length=200)   # Yalnızca yedek klasöründeki bir dosya adı
+    onay: bool = False                              # Arayüzdeki ayrı "Evet, geri yükle" adımı
 
 
 class KararGeriAl(BaseModel):
@@ -1459,6 +1464,60 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def guncelleme_uygula():
         """Verileri yedekleyip yeni sürümü indirir ve günceller (kaynak modunda bağlantı döndürür)."""
         return guncel.indir_ve_uygula()
+
+    # ------------------------------------------------------------------
+    #  Yedekten geri yükleme (yanıtlarda yalnızca dosya adı, tarih ve sayılar vardır)
+    # ------------------------------------------------------------------
+    geri_kilidi = threading.Lock()   # Aynı anda iki hazırlık birbirinin dosyasını ezmesin
+
+    def _yedek_klasoru_gerekli() -> Path:
+        if yedek_klasoru is None:
+            raise HTTPException(503, "Bu çalıştırmada yedekten geri yükleme yok")
+        return Path(yedek_klasoru)
+
+    def _geri_yukleme_hatasi(hata: geri_yukleme.GeriYuklemeHatasi) -> HTTPException:
+        kod = 404 if isinstance(hata, geri_yukleme.YedekBulunamadi) else 422
+        return HTTPException(kod, str(hata))
+
+    @app.get("/api/yedek")
+    def yedekler():
+        """Geri yüklenebilecek yedekler, bekleyen istek ve son bir haftadaki sonuç."""
+        if yedek_klasoru is None:
+            return {"kullanilabilir": False, "yedekler": [], "bekleyen": None, "sonuc": None}
+        sonuc = geri_yukleme.son_sonuc(depo.yol)
+        if sonuc and depo.simdi() - sonuc.get("uygulandi", 0) > 7 * 86_400:
+            sonuc = None
+        return {"kullanilabilir": True, "yedekler": geri_yukleme.listele(yedek_klasoru),
+                "bekleyen": geri_yukleme.bekleyen(depo.yol), "sonuc": sonuc}
+
+    @app.get("/api/yedek/onizleme")
+    def yedek_onizleme(ad: str = Query(max_length=200)):
+        """Bu yedeğe dönülürse ne olur: yedekteki son kayıt ve kaç günün kaydının eksileceği."""
+        klasor = _yedek_klasoru_gerekli()
+        try:
+            return geri_yukleme.onizle(depo.yol, klasor, ad, depo.gun_baslangici)
+        except geri_yukleme.GeriYuklemeHatasi as hata:
+            raise _geri_yukleme_hatasi(hata) from hata
+
+    @app.post("/api/yedek/geri-yukle")
+    def yedek_geri_yukle(istek: GeriYukleIstegi):
+        """Yedeği denetleyip sıraya koyar; veritabanı ancak program yeniden açılınca değişir."""
+        klasor = _yedek_klasoru_gerekli()
+        if not istek.onay:
+            raise HTTPException(400, "Geri yükleme için onay gerekli")
+        with geri_kilidi:
+            try:
+                return geri_yukleme.hazirla(depo.yol, klasor, istek.ad, depo.simdi())
+            except geri_yukleme.GeriYuklemeHatasi as hata:
+                raise _geri_yukleme_hatasi(hata) from hata
+
+    @app.delete("/api/yedek/geri-yukle")
+    def yedek_geri_yukle_iptal():
+        """Henüz uygulanmamış geri yükleme isteğini kaldırır."""
+        _yedek_klasoru_gerekli()
+        with geri_kilidi:
+            geri_yukleme.iptal(depo.yol)
+        return {"tamam": True}
 
     # ------------------------------------------------------------------
     #  Bulut Hesabı, Günlük Özet Eşitleme ve Yetkili Geri Bildirim
