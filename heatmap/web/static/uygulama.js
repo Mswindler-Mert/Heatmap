@@ -208,6 +208,7 @@ function sayfaAc(ad) {
     kararlariAc().catch(() => {});
   } else if (ad === "ayarlar") {
     if (!Object.keys(ayarOkuyucular).length) ayarlariYukle().catch(() => {});
+    geriYuklemeyiYenile().catch(() => {});
     if (typeof bulutDurumuYenile === "function") bulutDurumuYenile().catch(() => {});
     if (typeof guncellemeDurumuYenile === "function") guncellemeDurumuYenile().catch(() => {});
   } else if (ad === "kart" && !kartIlkAcildi) {

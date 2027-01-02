@@ -1006,6 +1006,19 @@
           </p>
         </section>
 
+        <!-- Yedekten geri yükle ("Açılış ve yedek" ayarlarının altında; içeriği ayarlar.js doldurur) -->
+        <section class="kart" id="geri-yukleme-karti" data-sekme="genel">
+          <div class="kart-baslik">
+            <h3>Yedekten geri yükle</h3>
+          </div>
+          <p id="geri-mesaj" class="geri-mesaj" role="status" hidden></p>
+          <button id="geri-iptal" class="dugme kucuk" type="button" hidden>İptal et</button>
+          <details id="geri-cekmece" class="liste-cekmece">
+            <summary id="geri-ozet">Yedek yok</summary>
+            <ul id="geri-liste" class="geri-liste"></ul>
+          </details>
+        </section>
+
         <!-- Görsel Kural & Kategori Editörü (config.toml açmadan) -->
         <section class="kart gorsel-editor-karti" id="gorsel-editor-karti" data-sekme="uygulamalar">
           <div class="kart-baslik">

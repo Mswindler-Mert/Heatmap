@@ -17,7 +17,7 @@ from pathlib import Path
 
 import uvicorn
 
-from heatmap import otomatik_baslatma
+from heatmap import geri_yukleme, otomatik_baslatma
 from heatmap.ayarlar import KISISEL_DOSYA, UYARILAR, VERI_KLASORU, ayarlari_yukle
 from heatmap.bildirim import BildirimYoneticisi
 from heatmap.bulut import BulutIstemci, BulutSenkronlayici
@@ -188,8 +188,15 @@ def main() -> None:
         except OSError as hata:
             print(f"UYARI: otomatik başlatma kontrol edilemedi ({hata}).", flush=True)
 
+    # Arayüzden istenen "yedekten geri yükle" burada uygulanır: veritabanını henüz kimse açmadı.
+    geri = geri_yukleme.uygula(VERI_KLASORU / VERITABANI_ADI, VERI_KLASORU / "yedek", time.time(),
+                               mobil_durum_dosyasi=VERI_KLASORU / "mobil_senkron.json")
+    if geri:
+        print("Yedek geri yüklendi." if geri["tamam"]
+              else f"UYARI: yedek geri yüklenemedi, veriler aynen duruyor ({geri['hata']})", flush=True)
+
     # --- Parçaları kur ---
-    depo = Depo(VERI_KLASORU / VERITABANI_ADI, yedek_klasoru=VERI_KLASORU / "yedek",
+    depo =Depo(VERI_KLASORU / VERITABANI_ADI, yedek_klasoru=VERI_KLASORU / "yedek",
                 gun_baslangici=gun_ayardan_oku(ayarlar), tasma_baslangic=ayardan_tasma_oku(ayarlar))
     if depo.uygulanan_gocler:
         print(f"Veritabanı şeması güncellendi (taşımalar: {depo.uygulanan_gocler}); "

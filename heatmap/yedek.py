@@ -7,8 +7,8 @@ Neden dosyayı düz kopyalamıyoruz? Program çalışırken veritabanına yazıy
 yarım yazılmış bir anın kopyası bozuk olur. SQLite'ın kendi yedekleme yöntemi
 (Connection.backup) tutarlı bir anlık görüntü alır.
 
-Yedekten geri dönmek için: Heatmap'i kapat, data/heatmap.db dosyasını başka bir adla
-sakla, istediğin yedeği data/heatmap.db adıyla kopyala, Heatmap'i aç.
+Yedekten geri dönmek için arayüzde Ayarlar > Genel > "Yedekten geri yükle" kullanılır
+(bkz. heatmap/geri_yukleme.py).
 """
 
 import re

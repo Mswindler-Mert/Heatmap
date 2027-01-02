@@ -2425,3 +2425,38 @@ kbd {
 .editor-cip-sil:hover {
   color: var(--kirmizi);
 }
+
+/* ================= Yedekten geri yükle (Ayarlar > Genel) ================= */
+.geri-mesaj { margin-bottom: 10px; font-weight: 700; }
+.geri-mesaj[hidden] { display: none; }
+.geri-mesaj.hata, .geri-kayip { color: var(--kirmizi); }
+#geri-iptal { margin-bottom: 10px; }
+.geri-liste { list-style: none; margin: 0; padding: 0; }
+.geri-liste li + li { border-top: 1px solid var(--cizgi-ince); }
+.geri-satir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px 14px;
+  align-items: baseline;
+  width: 100%;
+  padding: 10px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--yazi);
+  font: 700 16px/1.3 var(--yazi-tipi);
+  text-align: left;
+  cursor: pointer;
+}
+.geri-satir:hover, .geri-satir[aria-expanded="true"] { background: var(--kart-ic); }
+.geri-tur, .geri-boyut { color: var(--soluk); font-size: 14px; font-weight: 600; }
+.geri-boyut { min-width: 4.5em; text-align: right; }
+.geri-onizleme { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 6px 14px; }
+.geri-onizleme .araclar { margin-top: 6px; }
+@media (max-width: 620px) {
+  /* Dar ekranda tür adı tarihin altına iner; tarih bölünmesin */
+  .geri-satir { grid-template-columns: minmax(0, 1fr) auto; }
+  .geri-tur { grid-column: 1; grid-row: 2; }
+  .geri-tur:empty { display: none; }
+  .geri-boyut { grid-column: 2; grid-row: 1; }
+}
