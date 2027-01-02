@@ -368,6 +368,22 @@ class TahminciTesti(unittest.TestCase):
             # Yalnızca tahmini olmayan başlık beklemeli
             kalan = istemci.get("/api/karar-bekleyenler").json()
             self.assertEqual([k["deger"] for k in kalan], ["Tamamen Yabanci Baslik"])
+            self.assertEqual(istemci.get("/api/karar-bekleyenler/sayi").json()["toplam"], 1)
+
+            # "Geri al": hepsi yeniden karar bekler; aynı jeton ikinci kez çalışmaz, başlıksız istek reddedilir
+            jeton = {"jeton": uygula.json()["geri_al"]}
+            self.assertEqual(istemci.post("/api/karar-bekleyenler/geri-al", json=jeton).status_code, 403)
+            geri = istemci.post("/api/karar-bekleyenler/geri-al", headers=BASLIK, json=jeton)
+            self.assertEqual(geri.json()["geri_donen"], 3)
+            self.assertEqual(istemci.get("/api/karar-bekleyenler/sayi").json()["toplam"], 3)
+            self.assertEqual(istemci.post("/api/karar-bekleyenler/geri-al", headers=BASLIK, json=jeton).status_code, 404)
+
+            # Tek kararın geri alınması, o kararla eklenen kalıcı kuralı da siler
+            tek = istemci.post("/api/karar-bekleyenler", headers=BASLIK,
+                               json={"tur": "baslik", "deger": "Tamamen Yabanci Baslik", "hukum": "ders"}).json()
+            self.assertEqual(len(istemci.get("/api/kurallar").json()), len(kurallar_once) + 1)
+            istemci.post("/api/karar-bekleyenler/geri-al", headers=BASLIK, json={"jeton": tek["geri_al"]})
+            self.assertEqual(istemci.get("/api/kurallar").json(), kurallar_once)
 
     def test_tahmin_toplu_liste_degisince_409(self):
         self.doldur()

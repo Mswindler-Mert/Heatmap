@@ -18,8 +18,10 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 const $ = (id) => document.getElementById(id);
 
-// ---------- Tema seçici (5 göz yormayan tema) ----------
+// ---------- Tema seçici (varsayılan: Gece şehri) ----------
+const VARSAYILAN_TEMA = "sehir";
 const TEMA_ADLARI = {
+  sehir: "Gece şehri",
   gece: "Gece",
   kagit: "Kâğıt",
   orman: "Orman",
@@ -27,15 +29,16 @@ const TEMA_ADLARI = {
   gruvbox: "Amber",
 };
 const SEKME_ADLARI = {
-  ozet: "Özet",
-  oturumlar: "Oturumlar",
-  bekleyenler: "Karar Bekleyenler",
+  ozet: "Bugün",
+  oturumlar: "Geçmiş",
+  bekleyenler: "Kararlar",
   kart: "Paylaşım Kartı",
-  sosyal: "Sosyal",
+  sosyal: "Arkadaşlar",
   ayarlar: "Ayarlar",
   geribildirim: "Geri Bildirim",
 };
 const TEMA_TAM_ADLARI = {
+  sehir: "Gece Şehri",
   gece: "Gece Mürekkebi",
   kagit: "Sıcak Kâğıt",
   orman: "Orman & Yosun",
@@ -52,6 +55,7 @@ const GB_DURUM_ADI = {
 
 let kartTemasiElleSecildi = false;
 let aktifSayfa = "ozet";
+let kararAsama = "";              // Kararlar sayfasının aşaması (kararlar.js)
 let geriBildirimKaynakSekme = "ozet";
 let calisanSurum = "";
 let kartIlkAcildi = false;
@@ -71,7 +75,7 @@ let aktifTablo = "adlar";
 let ayarKaydedilebilir = true;
 
 function temaUygula(ad) {
-  const gecerli = Object.prototype.hasOwnProperty.call(TEMA_ADLARI, ad) ? ad : "gece";
+  const gecerli = Object.prototype.hasOwnProperty.call(TEMA_ADLARI, ad) ? ad : VARSAYILAN_TEMA;
   document.body.dataset.tema = gecerli;
   $("tema-adi").textContent = TEMA_ADLARI[gecerli];
   for (const dugme of document.querySelectorAll(".tema-nokta")) {
@@ -93,9 +97,12 @@ function temaUygula(ad) {
 }
 
 try {
-  temaUygula(localStorage.getItem("heatmap_tema") || "gece");
+  // Gece şehri ilk geldiğinde bir kez ona geçilir; sonrasında hep kullanıcının seçimi geçerlidir
+  const sehirTanitildi = localStorage.getItem("heatmap_sehir_tanitildi");
+  temaUygula((sehirTanitildi && localStorage.getItem("heatmap_tema")) || VARSAYILAN_TEMA);
+  localStorage.setItem("heatmap_sehir_tanitildi", "1");
 } catch {
-  temaUygula("gece");
+  temaUygula(VARSAYILAN_TEMA);
 }
 for (const dugme of document.querySelectorAll(".tema-nokta")) {
   dugme.addEventListener("click", () => temaUygula(dugme.dataset.tema));
@@ -176,7 +183,7 @@ function rozet(hukum) {
   return el("span", `rozet ${hukum}`, HUKUM_ADI[hukum] || hukum);
 }
 
-// ---------- Sol menü sekme yönetimi ----------
+// ---------- Sayfalar arası geçiş ----------
 
 function sayfaAc(ad) {
   if (ad === "geribildirim" && aktifSayfa !== "geribildirim") {
@@ -189,10 +196,16 @@ function sayfaAc(ad) {
     s.classList.toggle("aktif", s.id === `sayfa-${ad}`);
   }
   for (const m of document.querySelectorAll(".menu-oge")) {
-    m.classList.toggle("aktif", m.dataset.sayfa === ad);
+    const acik = m.dataset.sayfa === ad;
+    m.classList.toggle("aktif", acik);
+    if (acik) m.setAttribute("aria-current", "page");
+    else m.removeAttribute("aria-current");
   }
+  document.body.dataset.sayfa = ad;
+  window.scrollTo(0, 0);
   if (ad === "bekleyenler") {
     bekleyenleriYenile().catch(() => {});
+    kararlariAc().catch(() => {});
   } else if (ad === "ayarlar") {
     if (!Object.keys(ayarOkuyucular).length) ayarlariYukle().catch(() => {});
     if (typeof bulutDurumuYenile === "function") bulutDurumuYenile().catch(() => {});
@@ -211,7 +224,7 @@ function sayfaAc(ad) {
   }
 }
 
-for (const dugme of document.querySelectorAll(".menu-oge")) {
+for (const dugme of document.querySelectorAll("button[data-sayfa]")) {
   dugme.addEventListener("click", () => sayfaAc(dugme.dataset.sayfa));
 }
 $("kpi-bekleyen-kart").addEventListener("click", () => sayfaAc("bekleyenler"));
@@ -541,6 +554,7 @@ let bekleyenListesi = [];
 let seciliBekleyenIndeks = 0;
 let tahminOnayVerisi = null;
 let bekleyenSirala = "oncelik";
+let bekleyenGosterilen = 40;      // Liste uzunsa önce bu kadarı çizilir
 
 try {
   const kayitliSira = localStorage.getItem("heatmap_bekleyen_sirala");
@@ -656,23 +670,25 @@ function bekleyenleriSirala(liste) {
 
 function bekleyenListesiniCiz() {
   const sirali = bekleyenleriSirala(bekleyenListesi);
-  const sayi = sirali.length;
+  const sayi = Math.min(sirali.length, bekleyenGosterilen);
+  $("bekleyen-devam").hidden = sirali.length <= bekleyenGosterilen;
   seciliBekleyenIndeks = Math.max(0, Math.min(seciliBekleyenIndeks, Math.max(0, sayi - 1)));
-  $("bekleyenler").replaceChildren(...(sayi ? sirali.map((k, i) => bekleyenSatiri(k, i))
+  $("bekleyenler").replaceChildren(...(sayi ? sirali.slice(0, sayi).map((k, i) => bekleyenSatiri(k, i))
     : [el("div", "bos", "Harika! Karar bekleyen başlık ya da uygulama yok.")]));
 }
 
 async function bekleyenleriYenile() {
-  const liste = await api(`/api/karar-bekleyenler?sirala=${encodeURIComponent(bekleyenSirala)}`);
+  const [liste, sayim] = await Promise.all([
+    api(`/api/karar-bekleyenler?sirala=${encodeURIComponent(bekleyenSirala)}`),
+    api("/api/karar-bekleyenler/sayi"),
+  ]);
   bekleyenListesi = liste;
-  const sayi = liste.length;
-  $("bekleyen-sayisi").textContent = sayi ? `(${sayi})` : "";
-  $("kpi-bekleyen").textContent = String(sayi);
-  const menuRozet = $("menu-bekleyen-rozet");
-  menuRozet.textContent = String(sayi);
-  menuRozet.hidden = sayi === 0;
+  $("bekleyen-sayisi").textContent = sayim.toplam ? `(${sayim.toplam})` : "";
+  $("kpi-bekleyen").textContent = String(sayim.toplam);
+  // Menüdeki nokta: yalnızca beklemeye değer süre birikince (yarım saat); küçük kayıtlar acele değil
+  $("menu-bekleyen-rozet").hidden = sayim.toplam_sure_sn < 1800;
 
-  if (aktifSayfa === "bekleyenler") {
+  if (aktifSayfa === "bekleyenler" && kararAsama === "liste") {
     bekleyenListesiniCiz();
     tahminBilgisiniYenile().catch(() => {});
   }
@@ -771,9 +787,14 @@ function yaziOdaktaMi(hedef) {
   return kontrol(document.activeElement) || kontrol(hedef);
 }
 
-// Karar Bekleyenler kısayolları: yalnızca bu sekme açıkken ve metin/seçim kutusu odakta değilken
+$("bekleyen-devam").addEventListener("click", () => {
+  bekleyenGosterilen += 60;
+  bekleyenListesiniCiz();
+});
+
+// Ayrıntılı listenin kısayolları: yalnızca liste açıkken ve metin/seçim kutusu odakta değilken
 document.addEventListener("keydown", (olay) => {
-  if (aktifSayfa !== "bekleyenler") return;
+  if (aktifSayfa !== "bekleyenler" || kararAsama !== "liste") return;
   if (olay.ctrlKey || olay.altKey || olay.metaKey) return;
   if (yaziOdaktaMi(olay.target)) return;
 
@@ -4339,3 +4360,8 @@ if ($("ed-kural-ekle")) {
     }
   });
 }
+
+// ---------- Ayrı dosyalardaki sayfalar ----------
+document.body.dataset.sayfa = aktifSayfa;
+gokyuzunuCiz();
+kararlariKur();

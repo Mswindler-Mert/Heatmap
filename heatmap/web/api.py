@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
+import secrets
 import sys
 import threading
 from typing import Any, Literal
@@ -81,6 +82,11 @@ class TopluKarar(BaseModel):
     deger: str = Field(min_length=1, max_length=2000)
     hukum: Literal["ders", "ders_degil"]
     ogren: bool = True   # Kalıcı kural da oluşturulsun (aynı başlık/uygulama bir dahaki sefere tanınsın)
+
+
+class KararGeriAl(BaseModel):
+    """Son verilen karar(lar)dan birini geri alma isteği; jeton karar yanıtındaki "geri_al" alanıdır."""
+    jeton: str = Field(min_length=8, max_length=64)
 
 
 class TahminTopluUygulaIstegi(BaseModel):
@@ -801,12 +807,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
     def kart(tur: Literal["gunluk", "haftalik", "aylik", "yillik"] = "gunluk",
              tarih: date | None = None, indir: bool = False, uygulamalar: bool = True,
              liste: Literal["uygulama", "kategori", "proje", "yok"] = "uygulama",
-             tema: Literal["gece", "kagit", "orman", "karbon", "gruvbox"] = "gece"):
+             tema: Literal["sehir", "gece", "kagit", "orman", "karbon", "gruvbox"] = "gece"):
         """Paylaşım kartı: 1080x1920 PNG. `indir=true` verilirse tarayıcı dosya olarak kaydeder.
 
         `tarih`: kartın ait olduğu gün (varsayılan bugün; geçmiş bir gün de olabilir).
         `uygulamalar=false`: "en çok zaman geçenler" listesi kartta yer almaz.
-        `tema`: mevcut 5 temadan biri (gece, kagit, orman, karbon, gruvbox).
+        `tema`: mevcut 6 temadan biri (sehir, gece, kagit, orman, karbon, gruvbox).
         Kartta pencere/sekme başlığı bulunmaz; yalnızca uygulama, site veya ders/proje adları (bkz. kart.py).
         """
         bugun = depo.bugun()
@@ -974,20 +980,66 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             sonuc.sort(key=lambda s: (s["sure_sn"] * (0.5 + s["belirsizlik"]), s["sure_sn"]), reverse=True)
         return sonuc
 
+    @app.get("/api/karar-bekleyenler/sayi")
+    def karar_bekleyen_sayisi():
+        """Bekleyenlerin GERÇEK sayısı ve toplam süresi (liste ucu en uzun 300 kayıtla sınırlıdır)."""
+        hepsi = depo.karar_bekleyenler(en_fazla=None)
+        return {"toplam": len(hepsi), "toplam_sure_sn": round(sum(k["sure_sn"] for k in hepsi))}
+
+    # "Geri al" için son kararlar. Yalnızca bellekte durur: Heatmap yeniden başlayınca silinir.
+    karar_gecmisi: dict[str, dict] = {}
+    karar_kilidi = threading.Lock()
+
+    def _karari_hatirla(degisenler: list[tuple[int, str]], kural: dict | None = None) -> str:
+        """Bir kararın geri alınması için gerekenleri saklar, jetonunu döndürür (en yeni 20 karar)."""
+        jeton = secrets.token_hex(8)
+        with karar_kilidi:
+            karar_gecmisi[jeton] = {"degisenler": degisenler, "kural": kural}
+            while len(karar_gecmisi) > 20:
+                karar_gecmisi.pop(next(iter(karar_gecmisi)))
+        return jeton
+
+    def _kurali_bul(tur: str, desen: str) -> dict | None:
+        return next((k for k in depo.ogrenilen_kurallar() if k["tur"] == tur and k["desen"] == desen), None)
+
+    @app.post("/api/karar-bekleyenler/geri-al")
+    def karari_geri_al(istek: KararGeriAl):
+        """Son kararlardan birini geri alır: oturumlar yine karar bekler, o kararla eklenen kural silinir."""
+        with karar_kilidi:
+            kayit = karar_gecmisi.pop(istek.jeton, None)
+        if kayit is None:
+            raise HTTPException(404, "Bu karar artık geri alınamıyor.")
+        geri_donen = depo.duzeltmeleri_geri_al(kayit["degisenler"])
+        kural = kayit["kural"]
+        if kural:
+            if kural["onceki_hukum"]:
+                depo.kural_ekle(kural["tur"], kural["desen"], kural["onceki_hukum"])
+            else:
+                simdiki = _kurali_bul(kural["tur"], kural["desen"])
+                if simdiki:
+                    depo.kural_sil(simdiki["id"])
+        modeli_guncelle()
+        return {"tamam": True, "geri_donen": geri_donen}
+
     @app.post("/api/karar-bekleyenler")
     def toplu_karar(istek: TopluKarar):
         """Bir başlığın ya da uygulamanın bütün belirsiz oturumlarını tek seferde düzeltir."""
         kaynak = "baslik" if istek.tur == "baslik" else "pencere"
         anahtar = "baslik" if istek.tur == "baslik" else "uygulama"
-        sayi = depo.benzerleri_duzelt({"kaynak": kaynak, anahtar: istek.deger}, istek.hukum)
+        idler = depo.benzerleri_duzelt_kimlikli({"kaynak": kaynak, anahtar: istek.deger}, istek.hukum)
+        kural = None
         if istek.ogren:
-            depo.kural_ekle("baslik" if istek.tur == "baslik" else "surec", istek.deger, istek.hukum)
+            kural_turu = "baslik" if istek.tur == "baslik" else "surec"
+            onceki = _kurali_bul(kural_turu, istek.deger)
+            kural = {"tur": kural_turu, "desen": istek.deger, "onceki_hukum": onceki["hukum"] if onceki else None}
+            depo.kural_ekle(kural_turu, istek.deger, istek.hukum)
         modeli_guncelle()
-        return {"tamam": True, "duzeltilen": sayi}
+        geri_al = _karari_hatirla([(i, istek.hukum) for i in idler], kural)
+        return {"tamam": True, "duzeltilen": len(idler), "geri_al": geri_al}
 
     def _tahmin_adaylari(esik_yuzde: int) -> dict:
         """Verilen kalibre güven eşiğini geçen bekleyen tarayıcı başlıklarını ve durum imzasını hesaplar."""
-        bekleyenler = depo.karar_bekleyenler()
+        bekleyenler = depo.karar_bekleyenler(en_fazla=None)  # "Hepsi" gerçekten hepsi olsun
         tahmin_etkin = tahminci is not None and ortam.ayarlar.get("tahmin", {}).get("etkin", True)
         esik = esik_yuzde / 100.0
         adaylar: list[dict] = []
@@ -1056,7 +1108,11 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             "toplam_sure_sn": veri["toplam_sure_sn"],
             "ders_baslik_sayisi": veri["ders_baslik_sayisi"],
             "ders_degil_baslik_sayisi": veri["ders_degil_baslik_sayisi"],
+            "ders_sure_sn": sum(a["sure_sn"] for a in veri["adaylar"] if a["hukum"] == "ders"),
             "ornekler": veri["adaylar"][:5],
+            # İki taraftan da en uzunlar: ekranda yalnızca "çalışma" örnekleri görünüp yanıltmasın
+            "karisik_ornekler": [a for hukum, adet in (("ders", 1), ("ders_degil", 2))
+                                 for a in [x for x in veri["adaylar"] if x["hukum"] == hukum][:adet]],
         }
 
     @app.post("/api/karar-bekleyenler/tahmin-uygula")
@@ -1068,12 +1124,14 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         veri = _tahmin_adaylari(istek.esik_yuzde)
         if veri["imza"] != istek.imza:
             raise HTTPException(409, "Bekleyenler listesi değişti; lütfen önizlemeyi yeniden aç.")
-        duzeltilen = 0
+        degisenler: list[tuple[int, str]] = []
         for a in veri["adaylar"]:
-            duzeltilen += depo.benzerleri_duzelt({"kaynak": "baslik", "baslik": a["deger"]}, a["hukum"])
+            idler = depo.benzerleri_duzelt_kimlikli({"kaynak": "baslik", "baslik": a["deger"]}, a["hukum"])
+            degisenler.extend((i, a["hukum"]) for i in idler)
         if veri["adaylar"]:
             modeli_guncelle()
-        return {"tamam": True, "baslik_sayisi": veri["baslik_sayisi"], "duzeltilen": duzeltilen}
+        return {"tamam": True, "baslik_sayisi": veri["baslik_sayisi"], "duzeltilen": len(degisenler),
+                "geri_al": _karari_hatirla(degisenler)}
 
     @app.get("/api/kurallar")
     def kurallar():

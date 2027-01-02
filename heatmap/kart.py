@@ -48,7 +48,7 @@ KENAR = 84                     # Sağ/sol boşluk
 GUVENLI_UST, GUVENLI_ALT = 250, 1670
 EN_COK_KAC_UYGULAMA = 4
 KART_TURLERI = ("gunluk", "haftalik", "aylik", "yillik")
-KART_TEMALARI = ("gece", "kagit", "orman", "karbon", "gruvbox")
+KART_TEMALARI = ("sehir", "gece", "kagit", "orman", "karbon", "gruvbox")
 
 AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
          "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
@@ -57,8 +57,34 @@ UZUN_GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumarte
 TUR_ETIKETI = {"gunluk": "GÜNLÜK ÖZET", "haftalik": "HAFTALIK ÖZET",
                "aylik": "AYLIK ÖZET", "yillik": "YILLIK ÖZET"}
 
-# 5 karakterli tema paleti (arayüzdeki CSS değişkenlerinin PNG karşılıkları)
+# Tema paletleri (arayüzdeki CSS değişkenlerinin PNG karşılıkları)
 _TEMALAR: dict[str, dict] = {
+    "sehir": {
+        "zemin_ust": (18, 48, 90),
+        "zemin_alt": (6, 23, 46),
+        "parilti_1": (255, 207, 63, 26),
+        "parilti_2": (255, 122, 107, 18),
+        "nokta": (127, 166, 216, 20),
+        "kutu_dolgu": (10, 31, 61, 235),
+        "kutu_cizgi": (36, 80, 140, 255),
+        "kutu_golge": (4, 16, 31, 190),
+        "yazi": (255, 255, 255),
+        "soluk": (195, 214, 240),
+        "vurgu": (255, 207, 63),
+        "vurgu_ikincil": (255, 122, 107),
+        "pasif_cubuk": (31, 69, 119, 255),
+        "ray": (7, 26, 51, 255),
+        "hedef_cizgi": (195, 214, 240, 110),
+        "gelecek_cizgi": (47, 95, 156, 255),
+        "seviye": {
+            0: (31, 69, 119, 255),
+            1: (140, 106, 53, 255),
+            2: (217, 154, 30, 255),
+            3: (255, 207, 63, 255),
+            4: (255, 243, 196, 255),
+        },
+        "dolu_hucre_yazi": (27, 20, 0),
+    },
     "gece": {
         "zemin_ust": (25, 23, 20),
         "zemin_alt": (15, 14, 12),

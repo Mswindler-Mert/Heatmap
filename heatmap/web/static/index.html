@@ -8,112 +8,36 @@
   <title>Takip Paneli</title>
   <link rel="stylesheet" href="/static/temalar.css">
   <link rel="stylesheet" href="/static/stil.css">
+  <link rel="stylesheet" href="/static/sehir.css">
 </head>
 <body>
+  <!-- Bütün sayfaların arkasındaki gece gökyüzü (sehir.js çizer) -->
+  <div id="gokyuzu" class="gokyuzu" aria-hidden="true"></div>
+
   <div class="kabuk">
-    <!-- Sol menü (Sidebar) -->
-    <aside class="kenar" aria-label="Ana menü">
-      <div class="marka-satir">
-        <div class="marka">
-          <span class="marka-ikon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
-              <rect x="2" y="2" width="5.5" height="5.5" rx="1" fill="#18181b"/>
-              <rect x="9.25" y="2" width="5.5" height="5.5" rx="1" fill="#10b981"/>
-              <rect x="16.5" y="2" width="5.5" height="5.5" rx="1" fill="#f97316"/>
-              <rect x="2" y="9.25" width="5.5" height="5.5" rx="1" fill="#10b981"/>
-              <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1" fill="#f97316"/>
-              <rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1" fill="#18181b"/>
-              <rect x="2" y="16.5" width="5.5" height="5.5" rx="1" fill="#d6cfc2"/>
-              <rect x="9.25" y="16.5" width="5.5" height="5.5" rx="1" fill="#10b981"/>
-              <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1" fill="#10b981"/>
-            </svg>
-          </span>
-          <div>
-            <h1>HEATMAP</h1>
-            <span id="surum" class="surum-etiket">v—</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Göz yormayan 5 hazır tema (tek tıkla geçiş, tercih hatırlanır) -->
-      <div class="tema-cubuk" id="tema-secici" role="group" aria-label="Tema seç">
-        <span class="tema-etiket" id="tema-adi">Gece</span>
-        <div class="tema-noktalar">
-          <button class="tema-nokta" data-tema="gece" type="button" title="Gece Mürekkebi (Sıcak kömür)" aria-label="Gece Mürekkebi"></button>
-          <button class="tema-nokta" data-tema="kagit" type="button" title="Sıcak Kâğıt (Yumuşak parşömen)" aria-label="Sıcak Kâğıt"></button>
-          <button class="tema-nokta" data-tema="orman" type="button" title="Orman & Yosun (Sakin koyu yeşil)" aria-label="Orman ve Yosun"></button>
-          <button class="tema-nokta" data-tema="karbon" type="button" title="Karbon & Ateş (Strava spor saati)" aria-label="Karbon ve Ateş"></button>
-          <button class="tema-nokta" data-tema="gruvbox" type="button" title="Retro Amber (Gruvbox)" aria-label="Retro Amber"></button>
-        </div>
-      </div>
-
-      <!-- Her sekmede görünen canlı mini kontrol kutusu -->
-      <div class="mini-durum" id="mini-durum">
-        <div class="mini-ust">
-          <span class="canli-nokta" id="mini-nokta"></span>
-          <span id="mini-sayac" class="mini-sayac">00:00:00</span>
-        </div>
-        <div id="mini-etiket" class="mini-etiket">bağlanıyor…</div>
-        <div id="mini-odak" class="mini-odak" hidden></div>
-        <div class="mini-dugmeler">
-          <button id="duraklat-dugme" class="dugme tam" type="button">Takibi duraklat</button>
-          <button id="mini-sayac-dugme" class="dugme tam kucuk" type="button" hidden
-                  title="Her zaman üstte duran, sürüklenebilir küçük masaüstü sayacını açar/kapatır.">Mini sayacı aç</button>
-        </div>
-      </div>
-
-      <!-- Sekme gezinme menüsü -->
-      <nav class="menu">
-        <button class="menu-oge aktif" data-sayfa="ozet" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-          <span>Özet</span>
-        </button>
-        <button class="menu-oge" data-sayfa="oturumlar" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-          <span>Oturumlar</span>
-        </button>
-        <button class="menu-oge" data-sayfa="bekleyenler" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span>Karar Bekleyenler</span>
-          <span id="menu-bekleyen-rozet" class="menu-rozet" hidden>0</span>
-        </button>
-        <button class="menu-oge" data-sayfa="kart" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-          <span>Paylaşım Kartı</span>
-        </button>
-        <button id="menu-sosyal" class="menu-oge" data-sayfa="sosyal" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Sosyal</span>
-          <span id="menu-sosyal-rozet" class="menu-rozet" hidden>0</span>
-        </button>
-        <button class="menu-oge" data-sayfa="ayarlar" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Ayarlar</span>
-        </button>
-        <button id="menu-geribildirim" class="menu-oge" data-sayfa="geribildirim" type="button" hidden>
-          <span aria-hidden="true">🐞</span>
-          <span>Geri Bildirim</span>
+    <!-- Üst çubuk: üç sayfa + iki simge -->
+    <header class="ust-cubuk">
+      <h1 class="marka">Heatmap</h1>
+      <nav class="gezinti" aria-label="Ana menü">
+        <button class="menu-oge aktif" data-sayfa="ozet" type="button" aria-current="page">Bugün</button>
+        <button class="menu-oge" data-sayfa="oturumlar" type="button">Geçmiş</button>
+        <button class="menu-oge" data-sayfa="bekleyenler" type="button">Kararlar<span id="menu-bekleyen-rozet" class="menu-nokta" hidden></span></button>
+      </nav>
+      <div class="ust-simgeler">
+        <button id="menu-geribildirim" class="menu-oge simge" data-sayfa="geribildirim" type="button" title="Geri bildirim" aria-label="Geri bildirim" hidden>
+          <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500h16v11H10.500L6 20.500v-4H4z"/></svg>
           <span id="menu-geribildirim-rozet" class="menu-rozet" hidden>0</span>
         </button>
-      </nav>
-
-      <!-- Kenar çubuğu alt kontrolleri -->
-      <div class="kenar-alt">
-        <label class="salter" title="Bilgisayarı her açtığında Heatmap kendiliğinden başlar (tarayıcı açılmaz).">
-          <input id="otomatik-baslatma" type="checkbox">
-          <span class="salter-ray"></span>
-          <span>Açılışta başlat</span>
-        </label>
-        <div id="baglanti" class="baglanti-uyari"></div>
-        <div class="alt-linkler">
-          <a href="/api/disa-aktar/gunluk.csv" title="Gün gün çalışma dakikası, adım, egzersiz, uyku">Günlük CSV</a>
-          <span>·</span>
-          <a href="/api/disa-aktar/oturumlar.csv" title="Her oturum bir satır; pencere başlıkları dahil değil">Oturum CSV</a>
-          <span>·</span>
-          <a href="/api/docs">API</a>
-        </div>
+        <button id="menu-sosyal" class="menu-oge simge" data-sayfa="sosyal" type="button" title="Arkadaşlar" aria-label="Arkadaşlar">
+          <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.6"/><path d="M2.500 20c0-4 2.800-6.500 6.500-6.500s6.500 2.500 6.500 6.500"/><path d="M16 4.800a3.400 3.400 0 0 1 0 6.400M18 14c2.300.8 3.500 2.900 3.500 6"/></svg>
+          <span id="menu-sosyal-rozet" class="menu-rozet" hidden>0</span>
+        </button>
+        <button class="menu-oge simge" data-sayfa="ayarlar" type="button" title="Ayarlar" aria-label="Ayarlar">
+          <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h2M12 17h8"/><circle cx="16" cy="7" r="2.800"/><circle cx="9" cy="17" r="2.800"/></svg>
+        </button>
       </div>
-    </aside>
+      <div id="baglanti" class="baglanti-uyari" role="status"></div>
+    </header>
 
     <!-- Ana içerik alanı -->
     <main class="icerik">
@@ -140,7 +64,20 @@
         <span class="soluk">Ayarlar sekmesinden veya tepsi menüsündeki "Ayar dosyasını aç" ile düzeltip Heatmap'i yeniden başlat.</span>
       </section>
 
-      <!-- Hızlı Ders / Proje Etiket Seçici (her sekmeden erişilebilir) -->
+      <!-- ================= 1) ÖZET SEKMESİ ================= -->
+      <div id="sayfa-ozet" class="sayfa aktif">
+        <div class="sayfa-ust">
+          <div>
+            <div class="ust-etiket">ÇALIŞMA DEFTERİ</div>
+            <h2>Bugünkü Odak</h2>
+          </div>
+          <div class="araclar">
+            <div id="motivasyon-hap" class="motivasyon-hap" hidden></div>
+            <button class="dugme" data-sayfa="kart" type="button">Paylaş</button>
+          </div>
+        </div>
+
+      <!-- Hızlı Ders / Proje Etiket Seçici -->
       <section id="proje-cubuk" class="kart proje-cubuk" aria-label="Ders veya proje etiketi">
         <div class="proje-cubuk-ust">
           <div class="proje-cubuk-sol">
@@ -159,16 +96,6 @@
         </div>
         <div id="proje-etiketleri" class="proje-etiketleri"></div>
       </section>
-
-      <!-- ================= 1) ÖZET SEKMESİ ================= -->
-      <div id="sayfa-ozet" class="sayfa aktif">
-        <div class="sayfa-ust">
-          <div>
-            <div class="ust-etiket">ÇALIŞMA DEFTERİ</div>
-            <h2>Bugünkü Odak</h2>
-          </div>
-          <div id="motivasyon-hap" class="motivasyon-hap" hidden></div>
-        </div>
 
         <!-- Asimetrik Bento Hero: Sol = Odak Kronometresi (Kâğıt) · Sağ = Dolgun Renkli Hedef & Seri Bloğu -->
         <section class="bento-hero">
@@ -707,12 +634,18 @@
       </div>
 
       <!-- ================= 3) KARAR BEKLEYENLER SEKMESİ ================= -->
-      <div id="sayfa-bekleyenler" class="sayfa">
+      <div id="sayfa-bekleyenler" class="sayfa sayfa-sahne">
+        <!-- Asıl akış: emin olunanlara tek onay, sonra tek tek sorular (kararlar.js çizer) -->
+        <div id="karar-akis" class="karar-akis">
+          <div id="karar-sahne" class="karar-sahne"></div>
+          <section id="karar-panel" class="karar-panel" aria-live="polite"></section>
+        </div>
+
+        <!-- "Listeye bak": bütün bekleyenler ve öğrenilen kurallar -->
+        <div id="karar-liste" class="sayfa-govde" hidden>
         <div class="sayfa-ust">
-          <div>
-            <div class="ust-etiket">ÖĞRENEN SİSTEM</div>
-            <h2>Karar Bekleyenler <span id="bekleyen-sayisi" class="soluk"></span></h2>
-          </div>
+          <h2>Bekleyenler <span id="bekleyen-sayisi" class="soluk"></span></h2>
+          <button id="karar-listeden-don" class="dugme" type="button">Geri dön</button>
         </div>
 
         <section class="kart">
@@ -749,6 +682,7 @@
           </div>
 
           <div id="bekleyenler" class="bekleyenler"></div>
+          <button id="bekleyen-devam" class="dugme tam" type="button" hidden>Daha fazla göster</button>
         </section>
 
         <section class="kart">
@@ -760,6 +694,7 @@
           </div>
           <div id="kurallar" class="kurallar"></div>
         </section>
+        </div>
       </div>
 
       <!-- ================= 4) PAYLAŞIM KARTI SEKMESİ ================= -->
@@ -789,6 +724,7 @@
             <div class="form-alan">
               <label for="kart-tema">Kart teması</label>
               <select id="kart-tema" title="1080x1920 paylaşım kartının renk teması">
+                <option value="sehir">Gece Şehri</option>
                 <option value="gece">Gece Mürekkebi</option>
                 <option value="kagit">Sıcak Kâğıt</option>
                 <option value="orman">Orman &amp; Yosun</option>
@@ -839,6 +775,45 @@
             <button type="submit" form="ayar-formu" id="ayar-kaydet" class="dugme vurgu">Ayarları kaydet</button>
           </div>
         </div>
+
+        <!-- Genel: görünüm, takip ve başlangıç -->
+        <section class="kart" id="genel-ayar-karti">
+          <div class="kart-baslik">
+            <h3>Görünüm: <span id="tema-adi">Gece şehri</span></h3>
+            <div class="tema-noktalar" id="tema-secici" role="group" aria-label="Tema seç">
+              <button class="tema-nokta" data-tema="sehir" type="button" title="Gece şehri" aria-label="Gece şehri"></button>
+              <button class="tema-nokta" data-tema="gece" type="button" title="Gece Mürekkebi" aria-label="Gece Mürekkebi"></button>
+              <button class="tema-nokta" data-tema="kagit" type="button" title="Sıcak Kâğıt" aria-label="Sıcak Kâğıt"></button>
+              <button class="tema-nokta" data-tema="orman" type="button" title="Orman ve Yosun" aria-label="Orman ve Yosun"></button>
+              <button class="tema-nokta" data-tema="karbon" type="button" title="Karbon ve Ateş" aria-label="Karbon ve Ateş"></button>
+              <button class="tema-nokta" data-tema="gruvbox" type="button" title="Retro Amber" aria-label="Retro Amber"></button>
+            </div>
+          </div>
+          <div class="genel-satir">
+            <div class="mini-durum" id="mini-durum">
+              <span class="canli-nokta" id="mini-nokta"></span>
+              <span id="mini-sayac" class="mini-sayac">00:00:00</span>
+              <span id="mini-etiket" class="mini-etiket">bağlanıyor…</span>
+              <span id="mini-odak" class="mini-odak" hidden></span>
+            </div>
+            <div class="araclar">
+              <button id="duraklat-dugme" class="dugme" type="button">Takibi duraklat</button>
+              <button id="mini-sayac-dugme" class="dugme" type="button" hidden
+                      title="Her zaman üstte duran, sürüklenebilir küçük masaüstü sayacını açar/kapatır.">Mini sayacı aç</button>
+            </div>
+            <label class="salter" title="Bilgisayarı her açtığında Heatmap kendiliğinden başlar (tarayıcı açılmaz).">
+              <input id="otomatik-baslatma" type="checkbox">
+              <span class="salter-ray"></span>
+              <span>Açılışta başlat</span>
+            </label>
+          </div>
+          <div class="alt-linkler">
+            <span id="surum" class="surum-etiket">v—</span>
+            <a href="/api/disa-aktar/gunluk.csv" title="Gün gün çalışma dakikası, adım, egzersiz, uyku">Günlük CSV</a>
+            <a href="/api/disa-aktar/oturumlar.csv" title="Her oturum bir satır; pencere başlıkları dahil değil">Oturum CSV</a>
+            <a href="/api/docs">API</a>
+          </div>
+        </section>
 
         <!-- Sürüm & Veri Güvenli Otomatik Güncelleyici -->
         <section class="kart" id="guncelleme-ayar-karti">
@@ -1369,6 +1344,12 @@
     </div>
   </dialog>
 
+  <!-- Kısa bildirim şeridi: "146 pencere işaretlendi [Geri al]" -->
+  <div id="bildirim" class="bildirim" role="status" hidden></div>
+
+  <!-- Önce yalnızca fonksiyon tanımlayan dosyalar; sayfayı başlatan uygulama.js en sonda -->
+  <script src="/static/sehir.js"></script>
+  <script src="/static/kararlar.js"></script>
   <script src="/static/uygulama.js"></script>
 </body>
 </html>
