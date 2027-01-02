@@ -6,11 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 
 /**
  * Ana ekran "Bugünkü ders süresi" widget'ı. Yalnızca cihazda hesaplanan mantıksal gün (varsayılan `04:00`)
- * toplamını, en uzun bloğu ve derin odak blok sayısını gösterir; buluta hiçbir şey göndermez.
+ * toplamını ve günlük hedefin durumunu (hedef tutunca dolunay) gösterir; buluta hiçbir şey göndermez.
  * Yenileme: sistem periyodu (30 dk), her arka plan eşitlemesi ve uygulama ana ekranı açıldığında.
  */
 class DersSuresiWidget : AppWidgetProvider() {
@@ -67,8 +68,10 @@ class DersSuresiWidget : AppWidgetProvider() {
                 ozet = ozet,
                 bekleyenSayisi = CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson, simdi),
                 sonBasariliMs = depo.sonBasariliMs,
-                simdiMs = simdi
+                simdiMs = simdi,
+                hedefDk = depo.gunlukHedefDk
             )
+            val yuzde = OzetMetni.hedefYuzdesi(ozet?.toplamSaniye ?: 0L, depo.gunlukHedefDk)
 
             val acIntent = PendingIntent.getActivity(
                 context,
@@ -82,6 +85,16 @@ class DersSuresiWidget : AppWidgetProvider() {
                 gorunum.setTextViewText(R.id.widget_sure, icerik.sure)
                 gorunum.setTextViewText(R.id.widget_detay, icerik.detay)
                 gorunum.setTextViewText(R.id.widget_alt, icerik.alt)
+                gorunum.setViewVisibility(R.id.widget_alt, if (icerik.alt.isEmpty()) View.GONE else View.VISIBLE)
+                gorunum.setProgressBar(R.id.widget_cubuk, 100, yuzde, false)
+                gorunum.setViewVisibility(
+                    R.id.widget_cubuk,
+                    if (ozet != null && depo.gunlukHedefDk > 0) View.VISIBLE else View.GONE
+                )
+                gorunum.setImageViewResource(
+                    R.id.widget_ay,
+                    if (yuzde >= 100) R.drawable.ay_dolunay else R.drawable.ay_yarim
+                )
                 gorunum.setOnClickPendingIntent(R.id.widget_kok, acIntent)
                 yonetici.updateAppWidget(id, gorunum)
             }

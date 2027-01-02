@@ -5,10 +5,12 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
@@ -18,11 +20,11 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -30,20 +32,19 @@ import java.util.concurrent.Executors
 import kotlin.math.min
 
 /**
- * Heatmap Mobil tek ekranli yalin arayuzu (6 gorunum):
- * 1) Giris (+ katlanabilir Gelismis Supabase URL / Anon Key)
- * 2) Ana ekran (Kullanim erisimi, Pil kisitlamasi, Ders uygulamalari, Bugun suresi, Simdi esitle,
- *    Ne gonderiliyor?, Buluttaki tablet verimi sil, Cikis yap)
- * 3) Ders uygulamalari secici (YouTube kilitli, tarayici secilirse acik uyari)
- * 4) Ne gonderiliyor? (Acik Turkce gizlilik metni)
- * 5) Yerel gizlilik ve uygulama filtresi (bugunku uygulama dokumu, bekleyen cevrimdisi kuyruk)
- * 6) Son esitleme gunlugu (yalnizca cihazda)
+ * Heatmap Mobil arayuzu. Tek ekranda gorunen gorunumler:
+ * 1) Giris: e-posta ve sifre (sunucu ayarlari kapali durur)
+ * 2) Ana ekran: bugunku sure, sehir, uygulamalar, son esitleme; sorun varsa tek satir uyari
+ * 3) Ayarlar: ders uygulamalari, hedef, gun baslangici, izinler, hesap ve gizlilik
+ * 4) Ders uygulamalari secici (YouTube kilitli, tarayici secilirse acik uyari)
+ * 5) Ne gonderiliyor?  6) Bugun olculenler ve bekleyenler  7) Esitleme gunlugu (yalnizca cihazda)
  */
 class MainActivity : Activity() {
 
     private enum class Ekran {
         GIRIS,
         ANA,
+        AYARLAR,
         DERS_UYGULAMALARI,
         GIZLILIK,
         FILTRE,
@@ -61,7 +62,8 @@ class MainActivity : Activity() {
     private val arkaPlanHavuzu: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var aktifEkran: Ekran = Ekran.GIRIS
-    private var gizliliktenDonulecekEkran: Ekran = Ekran.ANA
+    private var gizliliktenDonulecekEkran: Ekran = Ekran.AYARLAR
+    private var derstenDonulecekEkran: Ekran = Ekran.AYARLAR
     private var islemSuruyor: Boolean = false
 
     private var tumKuruluUygulamalar: List<KuruluUygulama> = emptyList()
@@ -70,6 +72,7 @@ class MainActivity : Activity() {
     // Kok gorunumler
     private lateinit var gorunumGiris: View
     private lateinit var gorunumAna: View
+    private lateinit var gorunumAyarlar: View
     private lateinit var gorunumDersUygulamalari: View
     private lateinit var gorunumGizlilik: View
     private lateinit var gorunumFiltre: View
@@ -91,9 +94,21 @@ class MainActivity : Activity() {
     private lateinit var metinHesapOzeti: TextView
     private lateinit var metinBugunSure: TextView
     private lateinit var metinSonEsitleme: TextView
-    private lateinit var metinSonHata: TextView
+    private lateinit var metinGun: TextView
+    private lateinit var metinHedef: TextView
+    private lateinit var cubukHedef: ProgressBar
+    private lateinit var sehirAna: SehirGorunumu
+    private lateinit var kutuUyari: View
+    private lateinit var metinUyari: TextView
+    private lateinit var dugmeUyari: Button
+    private lateinit var listeBugunUygulamalar: LinearLayout
+    private lateinit var dugmeAyarlar: ImageButton
+
+    // 3) Ayarlar bilesenleri
+    private lateinit var dugmeAyarlarGeri: Button
+    private lateinit var metinHedefDurum: TextView
+    private lateinit var dugmeHedefDegistir: Button
     private lateinit var metinOdakDetay: TextView
-    private lateinit var metinBekleyenKuyruk: TextView
     private lateinit var metinGunBaslangiciDurum: TextView
     private lateinit var dugmeGunBaslangiciDegistir: Button
     private lateinit var dugmeSimdiEsitle: Button
@@ -109,17 +124,17 @@ class MainActivity : Activity() {
     private lateinit var dugmeBulutVerisiniSil: Button
     private lateinit var dugmeCikisYap: Button
 
-    // 3) Ders uygulamalari bilesenleri
+    // 4) Ders uygulamalari bilesenleri
     private lateinit var dugmeDersGeri: Button
     private lateinit var metinDersSayac: TextView
     private lateinit var girdiUygulamaAra: EditText
     private lateinit var metinTarayiciUyarisi: TextView
     private lateinit var listeKuruluUygulamalar: LinearLayout
 
-    // 4) Gizlilik bilesenleri
+    // 5) Gizlilik bilesenleri
     private lateinit var dugmeGizlilikGeri: Button
 
-    // 5) Yerel filtre bilesenleri
+    // 6) Yerel filtre bilesenleri
     private lateinit var dugmeFiltreGeri: Button
     private lateinit var listeFiltreSatirlari: LinearLayout
     private lateinit var metinFiltreBos: TextView
@@ -127,7 +142,7 @@ class MainActivity : Activity() {
     private lateinit var dugmeKuyruguTemizle: Button
     private lateinit var dugmeFiltreUygulamalariDuzenle: Button
 
-    // 6) Esitleme gunlugu bilesenleri
+    // 7) Esitleme gunlugu bilesenleri
     private lateinit var dugmeGunlukGeri: Button
     private lateinit var listeGunlukSatirlari: LinearLayout
     private lateinit var metinGunlukBos: TextView
@@ -153,7 +168,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (aktifEkran == Ekran.ANA && depo.girisYapildiMi) {
+        // Izin ya da pil ayarindan donunce durum hemen tazelensin.
+        if ((aktifEkran == Ekran.ANA || aktifEkran == Ekran.AYARLAR) && depo.girisYapildiMi) {
             anaEkraniYenile()
         }
     }
@@ -163,13 +179,16 @@ class MainActivity : Activity() {
         when (aktifEkran) {
             Ekran.DERS_UYGULAMALARI -> {
                 depo.dersPaketleri = seciliPaketler
-                ekraniGoster(Ekran.ANA)
+                ekraniGoster(derstenDonulecekEkran)
             }
             Ekran.GIZLILIK -> {
                 ekraniGoster(gizliliktenDonulecekEkran)
             }
             Ekran.FILTRE,
             Ekran.GUNLUK -> {
+                ekraniGoster(Ekran.AYARLAR)
+            }
+            Ekran.AYARLAR -> {
                 ekraniGoster(Ekran.ANA)
             }
             Ekran.GIRIS,
@@ -185,6 +204,7 @@ class MainActivity : Activity() {
     private fun bilesenleriBagla() {
         gorunumGiris = findViewById(R.id.gorunum_giris)
         gorunumAna = findViewById(R.id.gorunum_ana)
+        gorunumAyarlar = findViewById(R.id.gorunum_ayarlar)
         gorunumDersUygulamalari = findViewById(R.id.gorunum_ders_uygulamalari)
         gorunumGizlilik = findViewById(R.id.gorunum_gizlilik)
         gorunumFiltre = findViewById(R.id.gorunum_filtre)
@@ -204,9 +224,19 @@ class MainActivity : Activity() {
         metinHesapOzeti = findViewById(R.id.metin_hesap_ozeti)
         metinBugunSure = findViewById(R.id.metin_bugun_sure)
         metinSonEsitleme = findViewById(R.id.metin_son_esitleme)
-        metinSonHata = findViewById(R.id.metin_son_hata)
+        metinGun = findViewById(R.id.metin_gun)
+        metinHedef = findViewById(R.id.metin_hedef)
+        cubukHedef = findViewById(R.id.cubuk_hedef)
+        sehirAna = findViewById(R.id.sehir_ana)
+        kutuUyari = findViewById(R.id.kutu_uyari)
+        metinUyari = findViewById(R.id.metin_uyari)
+        dugmeUyari = findViewById(R.id.dugme_uyari)
+        listeBugunUygulamalar = findViewById(R.id.liste_bugun_uygulamalar)
+        dugmeAyarlar = findViewById(R.id.dugme_ayarlar)
+        dugmeAyarlarGeri = findViewById(R.id.dugme_ayarlar_geri)
+        metinHedefDurum = findViewById(R.id.metin_hedef_durum)
+        dugmeHedefDegistir = findViewById(R.id.dugme_hedef_degistir)
         metinOdakDetay = findViewById(R.id.metin_odak_detay)
-        metinBekleyenKuyruk = findViewById(R.id.metin_bekleyen_kuyruk)
         metinGunBaslangiciDurum = findViewById(R.id.metin_gun_baslangici_durum)
         dugmeGunBaslangiciDegistir = findViewById(R.id.dugme_gun_baslangici_degistir)
         dugmeSimdiEsitle = findViewById(R.id.dugme_simdi_esitle)
@@ -254,6 +284,7 @@ class MainActivity : Activity() {
         val kimlikler = intArrayOf(
             R.id.icerik_giris,
             R.id.icerik_ana,
+            R.id.icerik_ayarlar,
             R.id.icerik_gizlilik,
             R.id.icerik_filtre,
             R.id.icerik_gunluk
@@ -285,30 +316,24 @@ class MainActivity : Activity() {
             ekraniGoster(Ekran.GIZLILIK)
         }
 
-        dugmeKullanimIzniAc.setOnClickListener {
-            guvenliAyarAc(
-                birincil = KullanimIzni.paketAyarIntent(this),
-                ikincil = KullanimIzni.genelAyarIntent()
-            )
-        }
+        dugmeKullanimIzniAc.setOnClickListener { kullanimIzniEkraniniAc() }
 
-        dugmePilAyarlariAc.setOnClickListener {
-            guvenliAyarAc(
-                birincil = PilKisitlamasi.uygulamaDetayIntent(this),
-                ikincil = PilKisitlamasi.genelPilAyarIntent()
-            )
-        }
+        dugmePilAyarlariAc.setOnClickListener { pilAyariniAc() }
+
+        dugmeAyarlar.setOnClickListener { ekraniGoster(Ekran.AYARLAR) }
+        dugmeAyarlarGeri.setOnClickListener { ekraniGoster(Ekran.ANA) }
+        dugmeHedefDegistir.setOnClickListener { hedefSecenekleriniGoster() }
 
         dugmeSimdiEsitle.setOnClickListener {
             simdiEsitleIsleminiBaslat()
         }
 
         dugmeUygulamalariDuzenle.setOnClickListener {
-            dersUygulamalariEkraniniAc()
+            dersUygulamalariEkraniniAc(Ekran.AYARLAR)
         }
 
         dugmeNeGonderiliyor.setOnClickListener {
-            gizliliktenDonulecekEkran = Ekran.ANA
+            gizliliktenDonulecekEkran = Ekran.AYARLAR
             ekraniGoster(Ekran.GIZLILIK)
         }
 
@@ -334,7 +359,7 @@ class MainActivity : Activity() {
 
         dugmeDersGeri.setOnClickListener {
             depo.dersPaketleri = seciliPaketler
-            ekraniGoster(Ekran.ANA)
+            ekraniGoster(derstenDonulecekEkran)
         }
 
         girdiUygulamaAra.addTextChangedListener(object : TextWatcher {
@@ -349,11 +374,11 @@ class MainActivity : Activity() {
             ekraniGoster(gizliliktenDonulecekEkran)
         }
 
-        dugmeFiltreGeri.setOnClickListener { ekraniGoster(Ekran.ANA) }
-        dugmeGunlukGeri.setOnClickListener { ekraniGoster(Ekran.ANA) }
+        dugmeFiltreGeri.setOnClickListener { ekraniGoster(Ekran.AYARLAR) }
+        dugmeGunlukGeri.setOnClickListener { ekraniGoster(Ekran.AYARLAR) }
 
         dugmeFiltreUygulamalariDuzenle.setOnClickListener {
-            dersUygulamalariEkraniniAc()
+            dersUygulamalariEkraniniAc(Ekran.FILTRE)
         }
 
         dugmeKuyruguTemizle.setOnClickListener {
@@ -370,6 +395,7 @@ class MainActivity : Activity() {
         aktifEkran = hedef
         gorunumGiris.visibility = if (hedef == Ekran.GIRIS) View.VISIBLE else View.GONE
         gorunumAna.visibility = if (hedef == Ekran.ANA) View.VISIBLE else View.GONE
+        gorunumAyarlar.visibility = if (hedef == Ekran.AYARLAR) View.VISIBLE else View.GONE
         gorunumDersUygulamalari.visibility =
             if (hedef == Ekran.DERS_UYGULAMALARI) View.VISIBLE else View.GONE
         gorunumGizlilik.visibility = if (hedef == Ekran.GIZLILIK) View.VISIBLE else View.GONE
@@ -377,7 +403,8 @@ class MainActivity : Activity() {
         gorunumGunluk.visibility = if (hedef == Ekran.GUNLUK) View.VISIBLE else View.GONE
 
         when (hedef) {
-            Ekran.ANA -> anaEkraniYenile()
+            Ekran.ANA,
+            Ekran.AYARLAR -> anaEkraniYenile()
             Ekran.FILTRE -> filtreEkraniniDoldur()
             Ekran.GUNLUK -> gunlukEkraniniDoldur()
             else -> Unit
@@ -395,12 +422,12 @@ class MainActivity : Activity() {
             BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
         if (gomuluHazir) {
             metinGelismisIpucu.text =
-                "Bu derlemede varsayılan Supabase bağlantı bilgisi tanımlı. Yalnızca kendi özel projeni kullanacaksan doldur."
+                "Boş bırakabilirsin. Yalnızca kendi Supabase sunucunu kullanıyorsan doldur."
             kutuGelismis.visibility =
                 if (depo.ozelSupabaseUrl.isNotBlank()) View.VISIBLE else View.GONE
         } else {
             metinGelismisIpucu.text =
-                "Masaüstü Heatmap config.toml dosyasındaki supabase_url ve supabase_anon_key değerlerini gir."
+                "Bilgisayardaki config.toml dosyasındaki supabase_url ve supabase_anon_key değerlerini gir."
             kutuGelismis.visibility = View.VISIBLE
         }
     }
@@ -422,7 +449,7 @@ class MainActivity : Activity() {
         }
         if (!depo.baglantiHazirMi) {
             kutuGelismis.visibility = View.VISIBLE
-            girisHatasiGoster("Önce Gelişmiş bölümünden Supabase URL ve Anon anahtarını gir.")
+            girisHatasiGoster("Önce aşağıdaki sunucu adresini ve anahtarını gir.")
             return
         }
 
@@ -485,51 +512,42 @@ class MainActivity : Activity() {
 
         val kullanimAcik = KullanimIzni.verildiMi(this)
         if (kullanimAcik) {
-            metinKullanimIzniDurum.text = "Verildi — ders süresi ölçülüyor"
-            metinKullanimIzniDurum.setTextColor(getColor(R.color.yesil_acik))
+            metinKullanimIzniDurum.text = "Verildi, süre ölçülüyor"
+            metinKullanimIzniDurum.setTextColor(getColor(R.color.vurgu))
         } else {
-            metinKullanimIzniDurum.text = "Verilmedi — ölçüm için izin gerekli"
+            metinKullanimIzniDurum.text = "Verilmedi, süre ölçülemiyor"
             metinKullanimIzniDurum.setTextColor(getColor(R.color.uyari_turuncu))
         }
 
         val pilMuaf = PilKisitlamasi.muafMi(this)
         if (pilMuaf) {
-            metinPilDurum.text = "Kısıtlanmamış (önerilen)"
-            metinPilDurum.setTextColor(getColor(R.color.yesil_acik))
+            metinPilDurum.text = "Kısıtlanmamış, sorun yok"
+            metinPilDurum.setTextColor(getColor(R.color.vurgu))
         } else {
-            metinPilDurum.text = "Kısıtlı — Pil > Kısıtlanmamış seçilmesi önerilir"
+            metinPilDurum.text = "Kısıtlı. Eşitleme gecikirse Pil > Kısıtlanmamış seç."
             metinPilDurum.setTextColor(getColor(R.color.uyari_turuncu))
-        }
-
-        val sonZaman = depo.sonBasariliMs
-        if (sonZaman != null) {
-            val tarihMetni = zamanBicimle(sonZaman)
-            metinSonEsitleme.text =
-                "Son eşitleme: $tarihMetni (${depo.sonGonderilenSayisi} oturum gönderildi)"
-        } else {
-            metinSonEsitleme.text = "Henüz bulut eşitlemesi yapılmadı."
-        }
-
-        val hata = depo.sonHata
-        if (hata.isNotBlank()) {
-            metinSonHata.text = "Son hata: $hata"
-            metinSonHata.visibility = View.VISIBLE
-        } else {
-            metinSonHata.visibility = View.GONE
         }
 
         val paketler = depo.dersPaketleri
         metinSeciliUygulamalar.text = seciliUygulamaOzetiOlustur(paketler)
 
-        metinGunBaslangiciDurum.text = "Gün ${depo.gunBaslangici} itibarıyla başlar (Heatmap ve CheckPaper ile aynı gün)"
-        val bekleyenSayisi = CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson, System.currentTimeMillis())
-        val bekleyenMetni = OzetMetni.bekleyenMetni(bekleyenSayisi)
-        if (bekleyenMetni != null) {
-            metinBekleyenKuyruk.text = bekleyenMetni
-            metinBekleyenKuyruk.visibility = View.VISIBLE
-        } else {
-            metinBekleyenKuyruk.visibility = View.GONE
-        }
+        metinGunBaslangiciDurum.text = "Gün saat ${depo.gunBaslangici} olunca başlar. Bilgisayardakiyle aynı olsun."
+        val hedefDk = depo.gunlukHedefDk
+        metinHedefDurum.text = if (hedefDk > 0) OzetMetni.sure(hedefDk * 60_000L) else "Kapalı"
+
+        val simdi = System.currentTimeMillis()
+        val bekleyen = CevrimdisiKuyruk.bekleyenSayisi(depo.bekleyenOturumlarJson, simdi)
+        metinSonEsitleme.text = OzetMetni.esitlemeSatiri(depo.sonBasariliMs, bekleyen, simdi)
+        uyariyiGoster(
+            OzetMetni.uyariSec(
+                kullanimIzniVar = kullanimAcik,
+                uygulamaSecili = paketler.isNotEmpty(),
+                sonHata = depo.sonHata,
+                pilMuaf = pilMuaf,
+                sonBasariliMs = depo.sonBasariliMs,
+                simdiMs = simdi
+            )
+        )
 
         arkaPlanHavuzu.execute {
             val ozet = YerelSureHesaplayici.bugunOdakOzeti(
@@ -537,14 +555,136 @@ class MainActivity : Activity() {
                 depo = depo,
                 simdiMs = System.currentTimeMillis()
             )
+            val satirlar = ozet.paketSureleriSaniye.entries
+                .sortedByDescending { it.value }
+                .take(SehirHesabi.EN_COK_BINA)
+                .map { Pair(uygulamaAdiniBul(packageManager, it.key), it.value) }
             // Ana ekran widget'i de ayni yerel olcumle tazelensin.
             DersSuresiWidget.yenile(applicationContext)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
+                metinGun.text = ozet.gunTarihi.format(GUN_BICIMI)
                 metinBugunSure.text = OzetMetni.sure(ozet.toplamMs)
                 metinOdakDetay.text = OzetMetni.odakDetay(ozet)
+                metinHedef.text = OzetMetni.hedefMetni(ozet.toplamSaniye, hedefDk).orEmpty()
+                metinHedef.visibility = if (hedefDk > 0) View.VISIBLE else View.GONE
+                cubukHedef.visibility = metinHedef.visibility
+                cubukHedef.progress = OzetMetni.hedefYuzdesi(ozet.toplamSaniye, hedefDk)
+                sehirAna.goster(satirlar.map { it.second }, SehirHesabi.ayOrani(ozet.toplamSaniye, hedefDk))
+                bugunUygulamalariniCiz(satirlar, kullanimAcik)
             }
         }
+    }
+
+    /** Ana ekrandaki tek uyari: kisa cumle ve cozen dugme. Sorun yoksa kutu hic gorunmez. */
+    private fun uyariyiGoster(uyari: UyariTuru?) {
+        kutuUyari.visibility = if (uyari == null) View.GONE else View.VISIBLE
+        when (uyari) {
+            null -> Unit
+            UyariTuru.IZIN_YOK -> uyariyiDoldur("Süre ölçmek için izin gerekiyor.", "İzin ver") {
+                kullanimIzniEkraniniAc()
+            }
+            UyariTuru.UYGULAMA_YOK -> uyariyiDoldur("Hangi uygulamalarda çalışıyorsun?", "Seç") {
+                dersUygulamalariEkraniniAc(Ekran.ANA)
+            }
+            UyariTuru.ESITLEME_HATASI -> uyariyiDoldur(depo.sonHata, "Yeniden dene") {
+                simdiEsitleIsleminiBaslat()
+            }
+            UyariTuru.PIL_KISITLI -> uyariyiDoldur("Pil ayarı eşitlemeyi geciktiriyor.", "Düzelt") {
+                pilAyariniAc()
+            }
+        }
+    }
+
+    private fun uyariyiDoldur(mesaj: String, dugmeYazisi: String, tiklaninca: () -> Unit) {
+        metinUyari.text = mesaj
+        dugmeUyari.text = dugmeYazisi
+        dugmeUyari.setOnClickListener { tiklaninca() }
+    }
+
+    private fun kullanimIzniEkraniniAc() {
+        guvenliAyarAc(
+            birincil = KullanimIzni.paketAyarIntent(this),
+            ikincil = KullanimIzni.genelAyarIntent()
+        )
+    }
+
+    private fun pilAyariniAc() {
+        guvenliAyarAc(
+            birincil = PilKisitlamasi.uygulamaDetayIntent(this),
+            ikincil = PilKisitlamasi.genelPilAyarIntent()
+        )
+    }
+
+    /** Bugun hangi uygulamalarda calisildi: ad, sure ve en uzuna gore oran cubugu. */
+    private fun bugunUygulamalariniCiz(satirlar: List<Pair<String, Long>>, izinVar: Boolean) {
+        listeBugunUygulamalar.removeAllViews()
+        if (satirlar.isEmpty()) {
+            listeBugunUygulamalar.addView(
+                TextView(this).apply {
+                    text = if (izinVar) {
+                        "Ders uygulamalarından birini açınca süre burada birikir."
+                    } else {
+                        "İzin verince bugünkü süren burada görünür."
+                    }
+                    setTextColor(getColor(R.color.metin_ikincil))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                }
+            )
+            return
+        }
+        val enUzun = satirlar.maxOf { it.second }.coerceAtLeast(1L)
+        for ((ad, saniye) in satirlar) {
+            val ust = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(6), 0, dp(4))
+            }
+            ust.addView(
+                TextView(this).apply {
+                    text = ad
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    setTextColor(getColor(R.color.metin_ana))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setTypeface(typeface, Typeface.BOLD)
+                }
+            )
+            ust.addView(
+                TextView(this).apply {
+                    text = OzetMetni.sure(saniye * 1000L)
+                    setPadding(dp(12), 0, 0, 0)
+                    setTextColor(getColor(R.color.metin_ana))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setTypeface(typeface, Typeface.BOLD)
+                }
+            )
+            listeBugunUygulamalar.addView(ust)
+            listeBugunUygulamalar.addView(
+                ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = (saniye * 100L / enUzun).toInt().coerceAtLeast(3)
+                    progressDrawable = getDrawable(R.drawable.cubuk)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12)).apply {
+                        bottomMargin = dp(6)
+                    }
+                }
+            )
+        }
+    }
+
+    private fun hedefSecenekleriniGoster() {
+        val adlar = HEDEF_SECENEKLERI.map { if (it == 0) "Kapalı" else OzetMetni.sure(it * 60_000L) }
+        AlertDialog.Builder(this)
+            .setTitle("Günlük hedef (bu cihaz)")
+            .setSingleChoiceItems(adlar.toTypedArray(), HEDEF_SECENEKLERI.indexOf(depo.gunlukHedefDk)) { pencere, sira ->
+                depo.gunlukHedefDk = HEDEF_SECENEKLERI[sira]
+                pencere.dismiss()
+                anaEkraniYenile()
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
     }
 
     private fun gunBaslangiciSecenekleriniGoster() {
@@ -552,7 +692,7 @@ class MainActivity : Activity() {
         val mevcut = depo.gunBaslangici
         val secili = secenekler.indexOf(mevcut).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Mantıksal gün başlangıcı")
+            .setTitle("Gün başlangıcı")
             .setSingleChoiceItems(secenekler.toTypedArray(), secili) { dialog, indeks ->
                 depo.gunBaslangici = secenekler[indeks]
                 dialog.dismiss()
@@ -631,7 +771,7 @@ class MainActivity : Activity() {
             TextView(this).apply {
                 text = OzetMetni.sure(satir.sureSaniye * 1000L)
                 setTextColor(
-                    getColor(if (satir.sureSaniye > 0L) R.color.yesil_acik else R.color.metin_ikincil)
+                    getColor(if (satir.sureSaniye > 0L) R.color.vurgu else R.color.metin_ikincil)
                 )
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             }
@@ -672,7 +812,7 @@ class MainActivity : Activity() {
                     setTextColor(
                         getColor(
                             when (kayit.tur) {
-                                GunlukTuru.BASARILI -> R.color.yesil_acik
+                                GunlukTuru.BASARILI -> R.color.vurgu
                                 GunlukTuru.HATA -> R.color.hata_kirmizi
                                 GunlukTuru.ATLANDI -> R.color.metin_ikincil
                             }
@@ -842,7 +982,8 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun dersUygulamalariEkraniniAc() {
+    private fun dersUygulamalariEkraniniAc(donus: Ekran) {
+        derstenDonulecekEkran = donus
         seciliPaketler.clear()
         seciliPaketler.addAll(depo.dersPaketleri)
         girdiUygulamaAra.setText("")
@@ -1054,13 +1195,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun zamanBicimle(epochMs: Long): String {
-        val bicimleyici = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale.forLanguageTag("tr-TR"))
-        return Instant.ofEpochMilli(epochMs)
-            .atZone(ZoneId.systemDefault())
-            .format(bicimleyici)
-    }
-
     private fun turkceKucult(metin: String): String {
         return metin
             .replace('İ', 'i')
@@ -1074,5 +1208,12 @@ class MainActivity : Activity() {
             deger.toFloat(),
             resources.displayMetrics
         ).toInt()
+    }
+
+    private companion object {
+        /** `2 Ocak Cumartesi` */
+        val GUN_BICIMI: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
+        val HEDEF_SECENEKLERI: List<Int> = listOf(0, 30, 45, 60, 90, 120, 180, 240)
     }
 }

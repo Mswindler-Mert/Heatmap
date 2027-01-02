@@ -18,10 +18,11 @@ Python masaüstü uygulamasından tamamen bağımsız bir Gradle projesidir (`an
 | `AnahtarSifreleyici.kt` | `refresh_token` değerini donanım destekli **Android Keystore (`AES-256-GCM`)** ile şifreler. Kullanıcı şifresi hiçbir zaman saklanmaz. |
 | `SupabaseIstemci.kt` | Ek kütüphanesiz (`HttpURLConnection`, yalnızca `HTTPS`, `15 sn` zaman aşımı) Supabase Auth + PostgREST istemcisi (`sb_publishable_...` anahtar uyumlu). |
 | `Sistem.kt` / `CihazAcilisAlicisi.kt` | Kullanım erişimi kontrolü, pil kısıtlaması kontrolü, `smallestScreenWidthDp >= 600` ile `tablet` / `telefon` tespiti ve `WorkManager` ile ağ bağlantısı varken 15 dakikada bir arka plan eşitlemesi. |
-| `MainActivity.kt` | Tek ekranda 6 sade görünüm: *Giriş*, *Ana Ekran*, *Ders Uygulamaları Seçici*, *Ne Gönderiliyor?*, *Yerel Filtre* ve *Eşitleme Günlüğü*. Tablette (`sw600dp`) içerik 680 dp ile sınırlanıp ortalanır. |
+| `MainActivity.kt` | Tek etkinlikte 7 görünüm: *Giriş*, *Ana ekran* (bugünkü süre, hedef, şehir, uygulamalar), *Ayarlar*, *Ders uygulamaları*, *Ne gönderiliyor?*, *Bugün ölçülenler* ve *Eşitleme günlüğü*. Tablette (`sw600dp`) içerik 680 dp ile sınırlanıp ortalanır. |
+| `SehirGorunumu.kt` | Ana ekrandaki şehir çizimi: her bina bir uygulama, her yanan pencere 5 dakika, ay günlük hedefle dolar. Hesap kısmı (`SehirHesabi`) saf JVM, birim testli. |
 | `CevrimdisiKuyruk.kt` | Aşama 4.5. Oturumları ağ isteğinden **önce** yerel JSON kuyruğuna alır (en çok 500 satır, 14 gün); ağ yokken ya da `UsageStatsManager` eski olayları budasa bile veri kaybolmaz. Aynı oturum uzarsa güncellenir, kısalırsa ezilmez; yalnızca başarıyla giden paket kuyruktan düşer. |
 | `GunlukOzetHesabi.kt` | Aşama 4.5. Mantıksal gün (varsayılan `04:00`, Heatmap/CheckPaper ile aynı) penceresi, örtüşmeyen toplam süre, `>= 25 dk` derin odak blokları ve uygulama başına döküm. Yalnızca cihazda gösterilir. |
-| `DersSuresiWidget.kt` | Aşama 4.5. Ana ekran **Bugünkü ders süresi** widget'ı (toplam, en uzun blok, derin blok sayısı, son eşitleme/bekleyen). Ağdan veri çekmez; 30 dk'da bir, her arka plan eşitlemesinde ve uygulama açılınca yenilenir. |
+| `DersSuresiWidget.kt` | Ana ekran widget'ı: bugünkü süre, günlük hedefin durumu (tutunca dolunay), son eşitleme/bekleyen. Ağdan veri çekmez; 30 dk'da bir, her arka plan eşitlemesinde ve uygulama açılınca yenilenir. |
 | `EsitlemeGunlugu.kt` | Aşama 4.5. Son 30 eşitleme denemesinin (başarılı/hata/atlandı, gönderilen ve bekleyen sayısı) yalnızca cihazda tutulan günlüğü; jeton ve şifre içermez, çıkışta silinir. |
 | `OzetMetni.kt` | Aşama 4.5. Süre/odak/widget/filtre metinleri için saf JVM bicimleyiciler (birim testli). |
 
@@ -44,9 +45,9 @@ Python masaüstü uygulamasından tamamen bağımsız bir Gradle projesidir (`an
 
 ### Aşama 4.5 ekranları
 
-- **Yerel gizlilik ve uygulama filtresi** (Ana ekran › Gizlilik ve Hesap Yönetimi): yalnızca seçili ders uygulamalarının bugünkü süresini cihazda listeler, filtre kurallarını (listede olmayan uygulama okunmaz, YouTube kilitli) özetler ve bekleyen çevrimdışı kuyruğu görüntüleme/temizleme sağlar.
+- **Yerel gizlilik ve uygulama filtresi** (Ayarlar › Bugün ölçülenler ve bekleyenler): yalnızca seçili ders uygulamalarının bugünkü süresini cihazda listeler, filtre kurallarını (listede olmayan uygulama okunmaz, YouTube kilitli) özetler ve bekleyen çevrimdışı kuyruğu görüntüleme/temizleme sağlar.
 - **Son eşitleme günlüğü**: son 30 denemeyi (zaman, sonuç, gönderilen, bekleyen) gösterir ve temizlenebilir.
-- **Mantıksal gün başlangıcı** Ana ekranda `00:00 / 03:00 / 04:00 / 05:00 / 06:00` arasından seçilir (varsayılan `04:00`).
+- **Mantıksal gün başlangıcı** Ayarlar'da `00:00 / 03:00 / 04:00 / 05:00 / 06:00` arasından seçilir (varsayılan `04:00`).
 - **Tablet düzeni**: `values-sw600dp/dimens.xml` ile daha geniş boşluklar ve 680 dp azami içerik genişliği.
 
 ---
@@ -57,11 +58,11 @@ Python masaüstü uygulamasından tamamen bağımsız bir Gradle projesidir (`an
    - Eski (debug imzalı) sürüm kuruluysa önce onu kaldır: imza farklı olduğu için üzerine kurulmaz. Sonraki sürümler doğrudan üzerine kurulur.
    - Çıktının adı `HeatmapMobil-gecici-imzali-apk` ise kalıcı anahtar tanımlı değildir.
 2. **Bulut Girişi:** Masaüstü Heatmap'te kullandığın aynı bulut e-posta ve şifresiyle giriş yap.
-   - APK kendi derlemende gömülü anahtar olmadan üretildiyse *Giriş* ekranındaki **Gelişmiş (Supabase Sunucu Ayarları)** kutusunu açıp masaüstü `config/config.toml` içindeki `supabase_url` ve `supabase_anon_key` değerlerini yapıştır.
+   - APK kendi derlemende gömülü anahtar olmadan üretildiyse *Giriş* ekranındaki **Sunucu ayarları** kutusunu açıp masaüstü `config/config.toml` içindeki `supabase_url` ve `supabase_anon_key` değerlerini yapıştır.
 3. **Kullanım Erişimi (Zorunlu):**
-   - Ana ekranda **Kullanım erişimi > Ayarları aç** düğmesine dokun ve **Heatmap Mobil**'e izin ver.
+   - Ana ekrandaki uyarıda **İzin ver** düğmesine dokun (sonradan: **Ayarlar > Kullanım erişimi**) ve **Heatmap Mobil**'e izin ver.
 4. **Pil Ayarı (Samsung One UI için önemli):**
-   - Ana ekranda **Pil kısıtlaması > Pil ayarları** düğmesine dokun → açılan uygulama bilgisinde **Pil > Kısıtlanmamış** seçeneğini işaretle. Böylece Samsung One UI arka plandaki 15 dakikalık WorkManager eşitlemesini uyutmaz.
+   - **Ayarlar > Pil kısıtlaması > Ayarları aç** düğmesine dokun → açılan uygulama bilgisinde **Pil > Kısıtlanmamış** seçeneğini işaretle. Böylece Samsung One UI arka plandaki 15 dakikalık WorkManager eşitlemesini uyutmaz.
 5. **Ekran Zaman Aşımı (Doğru Ölçüm İçin Önerilen):**
    - Tablet ekranı açık bırakılıp masadan kalkıldığında fazladan ders süresi yazılmaması için tabletin **Ayarlar > Ekran > Ekran zaman aşımı** süresini **2 dakika** (veya en fazla 5 dakika) olarak tut. Ekran kapandığı anda (`SCREEN_NON_INTERACTIVE`) açık ders oturumu otomatik kapanır.
 6. **Ders Uygulamaları Seçimi:**

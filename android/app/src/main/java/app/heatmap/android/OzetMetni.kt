@@ -13,10 +13,15 @@ data class WidgetIcerigi(
     val alt: String
 )
 
+/** Ana ekranda en cok bir uyari gorunur; sira onem sirasidir. */
+enum class UyariTuru { IZIN_YOK, UYGULAMA_YOK, ESITLEME_HATASI, PIL_KISITLI }
+
 /**
  * Ekran ve ana ekran widget'i icin saf JVM metin bicimleyicileri (Android sinifi kullanmaz).
  */
 object OzetMetni {
+
+    private const val PIL_UYARI_MS: Long = 6L * 3_600_000L
 
     /** Milisaniye cinsinden sureyi okunakli Turkce metne (`1 sa 35 dk`, `24 dk`, `0 dk`) cevirir. */
     fun sure(sureMs: Long): String {
@@ -45,6 +50,50 @@ object OzetMetni {
             return "Henüz ders süresi yok"
         }
         return "En uzun blok ${sure(ozet.enUzunBlokMs)} · ${ozet.derinBlokSayisi} derin blok"
+    }
+
+    /** `Hedefe 20 dk kaldı` / `Hedef tuttu`; hedef kapaliysa (`0`) `null`. */
+    fun hedefMetni(toplamSaniye: Long, hedefDk: Int): String? {
+        if (hedefDk <= 0) return null
+        val kalanSn = hedefDk * 60L - toplamSaniye
+        if (kalanSn <= 0L) return "Hedef tuttu"
+        // Yukari yuvarla: 30 saniye kala "0 dk kaldi" yazmasin.
+        return "Hedefe ${sure((kalanSn + 59L) / 60L * 60_000L)} kaldı"
+    }
+
+    /** Hedefin yuzde kaci doldu (0-100); hedef kapaliysa 0. */
+    fun hedefYuzdesi(toplamSaniye: Long, hedefDk: Int): Int {
+        if (hedefDk <= 0) return 0
+        return (toplamSaniye * 100L / (hedefDk * 60L)).coerceIn(0L, 100L).toInt()
+    }
+
+    /**
+     * Ana ekranda gosterilecek tek uyari; her sey yolundaysa `null`. Pil kisitlamasi tek basina uyari
+     * degildir: yalnizca esitleme gercekten gecikmisse ([PIL_UYARI_MS]) soylenir.
+     */
+    fun uyariSec(
+        kullanimIzniVar: Boolean,
+        uygulamaSecili: Boolean,
+        sonHata: String,
+        pilMuaf: Boolean,
+        sonBasariliMs: Long?,
+        simdiMs: Long
+    ): UyariTuru? = when {
+        !kullanimIzniVar -> UyariTuru.IZIN_YOK
+        !uygulamaSecili -> UyariTuru.UYGULAMA_YOK
+        sonHata.isNotBlank() -> UyariTuru.ESITLEME_HATASI
+        !pilMuaf && sonBasariliMs != null && simdiMs - sonBasariliMs > PIL_UYARI_MS -> UyariTuru.PIL_KISITLI
+        else -> null
+    }
+
+    /** Ana ekranin alt satiri: `Son eşitleme 12 dk önce` ve varsa bekleyen oturumlar. */
+    fun esitlemeSatiri(sonBasariliMs: Long?, bekleyenSayisi: Int, simdiMs: Long): String {
+        val son = if (sonBasariliMs == null) {
+            "Henüz eşitlenmedi"
+        } else {
+            "Son eşitleme: ${eskiMetni(simdiMs - sonBasariliMs)}"
+        }
+        return if (bekleyenSayisi > 0) "$son, $bekleyenSayisi oturum bekliyor" else son
     }
 
     /** Bekleyen cevrimdisi kuyruk uyarisi; kuyruk bossa `null`. */
@@ -77,7 +126,8 @@ object OzetMetni {
         ozet: GunlukOdakOzeti?,
         bekleyenSayisi: Int,
         sonBasariliMs: Long?,
-        simdiMs: Long
+        simdiMs: Long,
+        hedefDk: Int = 0
     ): WidgetIcerigi {
         if (!girisYapildi) {
             return WidgetIcerigi("—", "Heatmap Mobil'e giriş yap", "")
@@ -90,7 +140,8 @@ object OzetMetni {
             sonBasariliMs == null -> "Henüz bulut eşitlemesi yok"
             else -> "Son eşitleme: ${eskiMetni(simdiMs - sonBasariliMs)}"
         }
-        return WidgetIcerigi(sure(ozet.toplamMs), widgetDetay(ozet), alt)
+        val detay = hedefMetni(ozet.toplamSaniye, hedefDk) ?: widgetDetay(ozet)
+        return WidgetIcerigi(sure(ozet.toplamMs), detay, alt)
     }
 
     /** `şimdi`, `12 dk önce`, `3 sa önce`, `2 gün önce`. */

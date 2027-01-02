@@ -4,6 +4,8 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Heatmap Mobil 0.2.0: Gece şehri ve tek ana ekran (`android/`):** Açılışta yalnızca bugünkü süre, günlük hedef, şehir ve sürenin hangi uygulamalardan geldiği görünür. Her bina bir uygulama, her yanan pencere 5 dakika. İzin eksikse ya da eşitleme takıldıysa tek satır uyarı ve çözen düğme çıkar; sorun yoksa çıkmaz. İzinler, pil, gün başlangıcı, gizlilik, günlük ve hesap yeni Ayarlar ekranında. Giriş ekranı yalnızca e-posta ve şifre sorar.
+- **Heatmap Mobil'de günlük hedef:** Ayarlar'dan seçilir (başlangıçta 1 saat), yalnızca cihazda durur. Widget süreyi ve hedefin durumunu gösterir, hedef tutunca ay dolunay olur.
 - **Gece şehri teması (`temalar.css`, `sehir.css`, `sehir.js`):** Yeni varsayılan görünüm; lacivert gök, sarı pencereler, yuvarlak yazı. Yazı tipi uygulamayla gelir, internetten yüklenmez. Eski 5 tema Ayarlar'ın başında duruyor; paylaşım kartında da yeni tema var.
 - **Bugün tek ekran (`bugun.js`):** Süre, günlük hedef, seri ve "Buradasın" baloncuğu; altında son 12 ayın sokağı. Her bina bir ay, her pencere bir gün; pencereye tıklayınca o gün açılır. Ay, günlük hedef doldukça dolunay olur. Haftanın günleri trende durur. Ekrandaki yazı 703 kelimeden 56'ya indi.
 - **Odak başlatma kutusu ve odak sahnesi:** Ders ve süre seçip başlatılır; son seçim hatırlanır. Oturum sürerken sayfa, ışığı yanan pencereye döner. `/#odak=<ders>&dk=<dakika>` bağlantısı kutuyu dolu açar ama oturumu kendiliğinden başlatmaz.
