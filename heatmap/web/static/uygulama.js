@@ -152,6 +152,7 @@ function sureBicimi(sn) {
   if (sn < 60) return `${sn} sn`;
   const saat = Math.floor(sn / 3600);
   const dakika = Math.floor((sn % 3600) / 60);
+  if (saat && !dakika) return `${saat} sa`;
   return saat ? `${saat} sa ${dakika} dk` : `${dakika} dk`;
 }
 
@@ -184,16 +185,6 @@ function rozet(hukum) {
 
 // ---------- Sayfalar arası geçiş ----------
 
-// Geçmiş sayfasının iki görünümü: seçili gün ya da genel (haftalar, aylar, dersler)
-function gecmisGorunumu(ad) {
-  for (const g of ["gun", "genel"]) {
-    $(`gecmis-${g}`).hidden = g !== ad;
-    $(`gecis-${g}`).setAttribute("aria-pressed", String(g === ad));
-  }
-}
-$("gecis-gun").addEventListener("click", () => gecmisGorunumu("gun"));
-$("gecis-genel").addEventListener("click", () => gecmisGorunumu("genel"));
-
 function sayfaAc(ad) {
   if (ad === "geribildirim" && aktifSayfa !== "geribildirim") {
     geriBildirimKaynakSekme = aktifSayfa;
@@ -225,6 +216,7 @@ function sayfaAc(ad) {
   } else if (ad === "oturumlar") {
     oturumlariYenile(true).catch(() => {});
     odakGecmisiniYenile().catch(() => {});
+    geneliYenile().catch(() => {});
   } else if (ad === "sosyal") {
     if (typeof sosyaliYenile === "function") sosyaliYenile().catch(() => {});
   } else if (ad === "geribildirim") {
@@ -1494,6 +1486,7 @@ function dakikaSaat(dk) {
 
 async function cizelgeyiYenile() {
   const d = await api(`/api/zaman-cizelgesi?tarih=${$("tarih").value}`);
+  gunuCiz({ cizelge: d });   // Günün sokağı (gecmis.js)
   // Şeridin 0. dakikası günün başıdır (gun_baslangici); saat etiketleri duvar saatine çevrilir.
   const gb = d.gun_baslangici_dk || 0;
   const duvarSaati = (dk) => dakikaSaat(dk + gb);
@@ -1691,6 +1684,7 @@ async function oturumlariYenile(zorla) {
   const tarih = $("tarih").value;
   cizelgeyiYenile().catch(() => {});
   sonOturumlar = await api(`/api/oturumlar?tarih=${tarih}`);
+  gunuCiz({ oturumlar: sonOturumlar });   // Sade liste (gecmis.js)
   oturumFiltreSecenekleriniDoldur(sonOturumlar);
   oturumlariSuzVeCiz();
 }
@@ -2109,6 +2103,7 @@ async function hepsiniYenile(zorla) {
       oturumlariYenile(zorla),
       bekleyenleriYenile(),
       kurallariYenile(),
+      geneliYenile(),
     ]);
   } catch (hata) {
     console.error(hata);
@@ -4285,3 +4280,4 @@ document.body.dataset.sayfa = aktifSayfa;
 gokyuzunuCiz();
 kararlariKur();
 bugunKur();
+gecmisKur();

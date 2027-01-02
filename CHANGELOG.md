@@ -9,6 +9,8 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 - **Odak başlatma kutusu ve odak sahnesi:** Ders ve süre seçip başlatılır; son seçim hatırlanır. Oturum sürerken sayfa, ışığı yanan pencereye döner. `/#odak=<ders>&dk=<dakika>` bağlantısı kutuyu dolu açar ama oturumu kendiliğinden başlatmaz.
 - **Hedef tutunca kutlama:** Işıklar bugünün penceresinden bütün şehre yayılır. Günde bir kez olur, Ayarlar'daki "Şehir tepkileri" ile kapanır; Windows'ta animasyonlar kapalıysa hiç oynamaz.
 - **Hızlı paylaşım:** Bugün ekranındaki paylaş simgesi günlük, haftalık ya da yıllık kartı hazırlar.
+- **Geçmiş iki görünüm (`gecmis.js`):** "Gün" günün sokağını ve sade bir listeyi gösterir: çalışma sarı bina, mola park, karar bekleyen soluk bina. Kısa geçişler tek satırda toplanır, satıra tıklayınca düzeltme açılır. "Genel" son 12 ayı tek apartmanda, verimli saatleri ve haftanın derslerini gösterir.
+- **Haftalık kıyas adil oldu:** Bu hafta, geçen haftanın tamamıyla değil aynı güne kadarki kısmıyla karşılaştırılır.
 - **Eski özet kartları duruyor:** Odak puanı, ısı haritası, ders hedefleri, zincirler ve kıyaslama Geçmiş sayfasındaki "Genel" bölümüne taşındı. Algılama ayrıntısı Ayarlar'da.
 - **Güncellemeden sonra bozuk sayfa düzeltildi (`api.py`):** Tarayıcı eski `uygulama.js` dosyasını önbellekten açıp yeni sayfayla karıştırabiliyordu. Arayüz dosyaları artık her açılışta tazeleniyor.
 - **Menü üçe indi:** Bugün, Geçmiş, Kararlar. Arkadaşlar ve Ayarlar sağ üstte simge. Sol menüdeki duraklatma, mini sayaç, açılışta başlatma ve CSV bağlantıları Ayarlar'ın başına taşındı.
