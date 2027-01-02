@@ -17,6 +17,15 @@ from pathlib import Path
 from heatmap.ayarlar import ORNEK_DOSYA, _toml_oku
 from heatmap.gun import GUN_BASLANGICI_EN_GEC, gun_baslangici_coz, gun_baslangici_metni, tasma_tarihi_coz
 
+# Ayarlar sayfasındaki sekmeler ve her birinde sırayla görünen gruplar.
+SEKMELER: dict[str, list[str]] = {
+    "genel": ["Açılış ve yedek"],
+    "hedefler": ["Günlük hedef", "Zincir", "Hatırlatmalar"],
+    "uygulamalar": ["Uygulamalar", "Gizlilik", "Tarayıcı ve siteler"],
+    "bulut": ["Bulut"],
+    "gelismis": ["Sayaç hassasiyeti", "Öğrenen tahmin", "Algılama modülleri", "Sunucu"],
+}
+
 # Grup adı -> o gruptaki alanlar. Her alan:
 #   anahtar  : "bolum.ayar" (config.toml'daki yeri)
 #   tur      : tamsayi | metin | liste | secim | evet_hayir | saat ("SS:DD")
@@ -25,31 +34,31 @@ from heatmap.gun import GUN_BASLANGICI_EN_GEC, gun_baslangici_coz, gun_baslangic
 #   en_az / en_cok (tamsayi), en_uzun (metin), oge_en_kisa (liste), secenekler (secim: [(değer, görünen ad), ...])
 ALANLAR: list[dict] = [
     # --- Hedef ve süreler ---
-    {"grup": "Hedef ve süreler", "anahtar": "hedef.gunluk_dk", "tur": "tamsayi", "etiket": "Günlük hedef",
+    {"grup": "Günlük hedef", "anahtar": "hedef.gunluk_dk", "tur": "tamsayi", "etiket": "Günlük hedef",
      "birim": "dk", "en_az": 0, "en_cok": 1440, "aciklama": "Seri ve kartlardaki hedef. 0 = hedef yok."},
-    {"grup": "Hedef ve süreler", "anahtar": "hedef.gun_baslangici", "tur": "saat",
+    {"grup": "Günlük hedef", "anahtar": "hedef.gun_baslangici", "tur": "saat",
      "etiket": "Günün başladığı saat", "en_az": "00:00", "en_cok": gun_baslangici_metni(GUN_BASLANGICI_EN_GEC),
      "aciklama": "Gece geç saate kadar çalışıyorsan 04:00 yap: 04:00'ten önceki çalışma önceki günün sayılır. "
                  "Geçmiş günler de yeni sınırla yeniden hesaplanır; oturumların silinmez."},
-    {"grup": "Hedef ve süreler", "anahtar": "hedef.gece_tasmasi_baslangic", "tur": "tarih",
+    {"grup": "Günlük hedef", "anahtar": "hedef.gece_tasmasi_baslangic", "tur": "tarih",
      "etiket": "Gece taşması başlangıcı",
      "aciklama": "Bu günden sonra, günün başladığı saati kesintisiz (en çok 45 dk arayla) geçen çalışma en geç "
                  "07:00'ye kadar başladığı güne yazılır. Boş = kapalı. CheckPaper'daki tarihle aynı olmalı."},
-    {"grup": "Hedef ve süreler", "anahtar": "zincir.otomatik_tak", "tur": "evet_hayir",
+    {"grup": "Zincir", "anahtar": "zincir.otomatik_tak", "tur": "evet_hayir",
      "etiket": "Zincir halkasını otomatik tak",
      "aciklama": "Kapalıyken hedefe ulaşınca halkayı sen sürükleyip (veya tıklayıp) zincire takarsın."},
-    {"grup": "Hedef ve süreler", "anahtar": "zincir.kurtarma_dk", "tur": "tamsayi",
+    {"grup": "Zincir", "anahtar": "zincir.kurtarma_dk", "tur": "tamsayi",
      "etiket": "Bronz kurtarma eşiği", "birim": "dk", "en_az": 0, "en_cok": 720,
      "aciklama": "Yoğun günlerde zinciri koparmamak için gereken en az süre (0 = kapalı)."},
-    {"grup": "Hedef ve süreler", "anahtar": "tolerans.baslatma_sn", "tur": "tamsayi", "etiket": "Sayacın başlaması",
+    {"grup": "Sayaç hassasiyeti", "anahtar": "tolerans.baslatma_sn", "tur": "tamsayi", "etiket": "Sayacın başlaması",
      "birim": "sn", "en_az": 0, "en_cok": 600, "aciklama": "Çalışma bu kadar kesintisiz sürünce sayaç başlar."},
-    {"grup": "Hedef ve süreler", "anahtar": "tolerans.durdurma_sn", "tur": "tamsayi", "etiket": "Sayacın durması",
+    {"grup": "Sayaç hassasiyeti", "anahtar": "tolerans.durdurma_sn", "tur": "tamsayi", "etiket": "Sayacın durması",
      "birim": "sn", "en_az": 1, "en_cok": 3600, "aciklama": "Çalışmadan bu kadar uzun ayrılınca sayaç durur."},
-    {"grup": "Hedef ve süreler", "anahtar": "bosta.esik_sn", "tur": "tamsayi", "etiket": "Boşta kalma eşiği",
+    {"grup": "Sayaç hassasiyeti", "anahtar": "bosta.esik_sn", "tur": "tamsayi", "etiket": "Boşta kalma eşiği",
      "birim": "sn", "en_az": 10, "en_cok": 7200, "aciklama": "Klavye/fare bu kadar kullanılmazsa 'başında değil'."},
-    {"grup": "Hedef ve süreler", "anahtar": "bosta.video_esik_sn", "tur": "tamsayi", "etiket": "Video izlerken eşik",
+    {"grup": "Sayaç hassasiyeti", "anahtar": "bosta.video_esik_sn", "tur": "tamsayi", "etiket": "Video izlerken eşik",
      "birim": "sn", "en_az": 60, "en_cok": 21600, "aciklama": "Video izlerken boşta kalmaya izin verilen süre."},
-    {"grup": "Hedef ve süreler", "anahtar": "bosta.donuste_sor", "tur": "evet_hayir",
+    {"grup": "Hatırlatmalar", "anahtar": "bosta.donuste_sor", "tur": "evet_hayir",
      "etiket": "Uzun aradan dönünce sor",
      "aciklama": "15 dakikadan uzun ayrılıp dönünce Bugün ekranında defterden çalışıp çalışmadığını sorar."},
 
@@ -97,68 +106,68 @@ ALANLAR: list[dict] = [
      "birim": "%", "en_az": 50, "en_cok": 99, "aciklama": "Otomatik karar için model en az bu kadar emin olmalı."},
 
     # --- Diğer ---
-    {"grup": "Diğer", "anahtar": "kart.ust_metin", "tur": "metin", "etiket": "Kartın üst yazısı", "en_uzun": 22,
+    {"grup": "Açılış ve yedek", "anahtar": "kart.ust_metin", "tur": "metin", "etiket": "Kartın üst yazısı", "en_uzun": 22,
      "aciklama": "Paylaşım kartının sol üstünde görünür (örn. adın)."},
-    {"grup": "Diğer", "anahtar": "yedek.saklanacak_gun", "tur": "tamsayi", "etiket": "Saklanacak yedek",
+    {"grup": "Açılış ve yedek", "anahtar": "yedek.saklanacak_gun", "tur": "tamsayi", "etiket": "Saklanacak yedek",
      "birim": "gün", "en_az": 1, "en_cok": 365, "aciklama": "Günlük veritabanı yedeklerinden kaç tanesi tutulsun."},
-    {"grup": "Diğer", "anahtar": "genel.acilista_arayuzu_ac", "tur": "evet_hayir",
+    {"grup": "Açılış ve yedek", "anahtar": "genel.acilista_arayuzu_ac", "tur": "evet_hayir",
      "etiket": "Açılışta arayüzü aç", "aciklama": "Elle başlatınca tarayıcıda bu sayfa açılsın."},
-    {"grup": "Diğer", "anahtar": "genel.acilista_mini_sayac", "tur": "evet_hayir",
+    {"grup": "Açılış ve yedek", "anahtar": "genel.acilista_mini_sayac", "tur": "evet_hayir",
      "etiket": "Açılışta mini sayacı aç", "aciklama": "Başlangıçta köşede kayan mini sayaç penceresi açılsın."},
-    {"grup": "Diğer", "anahtar": "bildirim.hedef_tamam", "tur": "evet_hayir",
+    {"grup": "Hatırlatmalar", "anahtar": "bildirim.hedef_tamam", "tur": "evet_hayir",
      "etiket": "Hedef tamamlanınca bildir", "aciklama": "Günlük hedefine ulaştığında masaüstü bildirimi göster."},
-    {"grup": "Diğer", "anahtar": "bildirim.aksam_hatirlatma", "tur": "evet_hayir",
+    {"grup": "Hatırlatmalar", "anahtar": "bildirim.aksam_hatirlatma", "tur": "evet_hayir",
      "etiket": "Akşam zincir hatırlatması", "aciklama": "Zincirin sürüyorsa akşam hedefe kalan süreyi hatırlat."},
-    {"grup": "Diğer", "anahtar": "bildirim.hatirlatma_saati", "tur": "tamsayi",
+    {"grup": "Hatırlatmalar", "anahtar": "bildirim.hatirlatma_saati", "tur": "tamsayi",
      "etiket": "Hatırlatma saati", "birim": "saat", "en_az": 0, "en_cok": 23,
      "aciklama": "Akşam hatırlatmasının gönderileceği saat (0–23)."},
-    {"grup": "Diğer", "anahtar": "bildirim.mola_hatirlatma_dk", "tur": "tamsayi",
+    {"grup": "Hatırlatmalar", "anahtar": "bildirim.mola_hatirlatma_dk", "tur": "tamsayi",
      "etiket": "Mola hatırlatması", "birim": "dk", "en_az": 0, "en_cok": 360,
      "aciklama": "Bu kadar ara vermeden çalışınca bir kez hatırlatır. Kapatmak için 0."},
-    {"grup": "Diğer", "anahtar": "bildirim.uzun_odak_bildirim", "tur": "evet_hayir",
+    {"grup": "Hatırlatmalar", "anahtar": "bildirim.uzun_odak_bildirim", "tur": "evet_hayir",
      "etiket": "Uzun odak bloğu bildirimi",
      "aciklama": "Kesintisiz uzun bir çalışma bloğunu bitirdiğinde masaüstü bildirimi göster."},
-    {"grup": "Diğer", "anahtar": "bildirim.uzun_odak_dk", "tur": "tamsayi",
+    {"grup": "Hatırlatmalar", "anahtar": "bildirim.uzun_odak_dk", "tur": "tamsayi",
      "etiket": "Uzun odak eşiği", "birim": "dk", "en_az": 15, "en_cok": 360,
      "aciklama": "Bu kadar dakika kesintisiz odak bloğu bitince bildirim gönderilir."},
-    {"grup": "Diğer", "anahtar": "odak.distraction_bildirim", "tur": "evet_hayir",
+    {"grup": "Hatırlatmalar", "anahtar": "odak.distraction_bildirim", "tur": "evet_hayir",
      "etiket": "Odak oturumunda dağılma bildirimi",
      "aciklama": "Odak oturumu sürerken dikkat dağıtan bir uygulama veya sitede kalırsan masaüstü bildirimi göster "
                  "(en çok 10 dakikada bir)."},
-    {"grup": "Diğer", "anahtar": "odak.distraction_bildirim_dk", "tur": "tamsayi",
+    {"grup": "Hatırlatmalar", "anahtar": "odak.distraction_bildirim_dk", "tur": "tamsayi",
      "etiket": "Dağılma bildirimi eşiği", "birim": "dk", "en_az": 1, "en_cok": 60,
      "aciklama": "Kesintisiz bu kadar dakika dağılınca bildirim gönderilir."},
-    {"grup": "Diğer", "anahtar": "tarayici.etkin", "tur": "evet_hayir", "etiket": "Tarayıcı eklentisi modülü",
+    {"grup": "Algılama modülleri", "anahtar": "tarayici.etkin", "tur": "evet_hayir", "etiket": "Tarayıcı eklentisi modülü",
      "aciklama": "Eklentiden gelen site adını ve ses bilgisini kullan."},
-    {"grup": "Diğer", "anahtar": "kamera.etkin", "tur": "evet_hayir", "etiket": "Kamera modülü",
+    {"grup": "Algılama modülleri", "anahtar": "kamera.etkin", "tur": "evet_hayir", "etiket": "Kamera modülü",
      "aciklama": "Deneysel; önce kamera_isci/README.md'deki kurulum gerekir."},
 
     # --- Bulut ve güncelleme ---
-    {"grup": "Bulut ve güncelleme", "anahtar": "guncelleme.acilista_kontrol", "tur": "evet_hayir",
+    {"grup": "Açılış ve yedek", "anahtar": "guncelleme.acilista_kontrol", "tur": "evet_hayir",
      "etiket": "Açılışta yeni sürüm kontrolü",
      "aciklama": "Açılışta GitHub üzerinden yeni Heatmap sürümü var mı sessizce kontrol eder."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.supabase_url", "tur": "metin",
+    {"grup": "Sunucu", "anahtar": "bulut.supabase_url", "tur": "metin",
      "etiket": "Supabase Proje URL", "en_uzun": 300, "bos_olabilir": True,
      "aciklama": "İsteğe bağlı (örn. https://xxxx.supabase.co). Boş bırakılırsa tamamen yerel çalışır."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.supabase_anon_key", "tur": "metin",
+    {"grup": "Sunucu", "anahtar": "bulut.supabase_anon_key", "tur": "metin",
      "etiket": "Supabase Anon Anahtarı", "en_uzun": 600, "bos_olabilir": True,
      "aciklama": "Genel anon/publishable anahtar (service_role anahtarını asla yazma)."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.senkron_araligi_dk", "tur": "tamsayi",
+    {"grup": "Bulut", "anahtar": "bulut.senkron_araligi_dk", "tur": "tamsayi",
      "etiket": "Bulut eşitleme sıklığı", "birim": "dk", "en_az": 1, "en_cok": 120,
      "aciklama": "Giriş yapılmışsa yalnızca günlük özet süresi bu aralıkla eşitlenir."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.canli_durum_paylas", "tur": "evet_hayir",
+    {"grup": "Bulut", "anahtar": "bulut.canli_durum_paylas", "tur": "evet_hayir",
      "etiket": "Canlı çalışma durumunu paylaş",
      "aciklama": "Arkadaşlarına yalnızca 'Çalışıyor' (isteğe bağlı ders adı) bilgisini gösterir; pencere başlığı paylaşılmaz."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.proje_adlari_paylas", "tur": "evet_hayir",
+    {"grup": "Bulut", "anahtar": "bulut.proje_adlari_paylas", "tur": "evet_hayir",
      "etiket": "Ders/proje adlarını buluta gönder",
      "aciklama": "Kapalıysa yalnızca toplam süre gider; IDE klasör ve proje adları buluta ve arkadaşlara gönderilmez."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.gecmis_yukle", "tur": "evet_hayir",
+    {"grup": "Bulut", "anahtar": "bulut.gecmis_yukle", "tur": "evet_hayir",
      "etiket": "Geçmiş 30 günü buluta yükle",
      "aciklama": "Kapalıysa yalnızca bugünden itibaren günlük toplamlar gider; açarsan girişte ve 'Şimdi eşitle'de son 30 gün de buluta yüklenir."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.checkpaper_senkron", "tur": "evet_hayir",
+    {"grup": "Bulut", "anahtar": "bulut.checkpaper_senkron", "tur": "evet_hayir",
      "etiket": "CheckPaper oturum eşitlemesi",
      "aciklama": "Kapalı başlar. Açarsan oturum blokları (ders / satranç / sosyal / diğer + izinli site adı) CheckPaper'a gönderilir; pencere başlığı, uygulama adı ve proje adı asla gitmez."},
-    {"grup": "Bulut ve güncelleme", "anahtar": "bulut.mobil_oturumlari_cek", "tur": "evet_hayir",
+    {"grup": "Bulut", "anahtar": "bulut.mobil_oturumlari_cek", "tur": "evet_hayir",
      "etiket": "Tablet / telefon oturumlarını çek (Heatmap Mobil)",
      "aciklama": "Kapalı başlar. Açarsan Heatmap Mobil'in buluta bıraktığı ders oturumları (yalnızca uygulama paket adı ve zaman) bilgisayara çekilir ve süreye çift saymadan eklenir. YouTube hiçbir zaman ders sayılmaz."},
 ]
@@ -238,7 +247,7 @@ def alanlar_ve_degerler(ayarlar: dict) -> list[dict]:
             kopya["secenekler"] = [{"deger": d, "ad": ad} for d, ad in kopya["secenekler"]]
         kopya["deger"] = deger_al(ayarlar, alan["anahtar"])
         gruplar.setdefault(alan["grup"], []).append(kopya)
-    return [{"ad": ad, "alanlar": alanlar} for ad, alanlar in gruplar.items()]
+    return [{"ad": ad, "sekme": sekme, "alanlar": gruplar[ad]} for sekme, adlar in SEKMELER.items() for ad in adlar]
 
 
 def tablolar_ve_degerler(ayarlar: dict, ornek: dict | None = None) -> list[dict]:

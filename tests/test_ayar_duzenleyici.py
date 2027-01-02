@@ -66,10 +66,12 @@ class DogrulamaTesti(unittest.TestCase):
     def test_arayuz_icin_gruplar(self):
         gruplar = alanlar_ve_degerler(_toml_oku(ORNEK_DOSYA))
         self.assertEqual(
-            [g["ad"] for g in gruplar],
-            ["Hedef ve süreler", "Uygulamalar", "Tarayıcı ve siteler", "Gizlilik", "Öğrenen tahmin", "Diğer", "Bulut ve güncelleme"],
+            [(g["sekme"], g["ad"]) for g in gruplar][:4],
+            [("genel", "Açılış ve yedek"), ("hedefler", "Günlük hedef"), ("hedefler", "Zincir"), ("hedefler", "Hatırlatmalar")],
         )
-        hedef = gruplar[0]["alanlar"][0]
+        # Hiçbir alan sekmesiz kalmasın: arayüzde görünmeyen ayar olmaz
+        self.assertEqual(sorted(a["anahtar"] for g in gruplar for a in g["alanlar"]), sorted(a["anahtar"] for a in ALANLAR))
+        hedef = gruplar[1]["alanlar"][0]
         self.assertEqual((hedef["anahtar"], hedef["deger"]), ("hedef.gunluk_dk", 120))
 
     def test_yalnizca_degisenler(self):

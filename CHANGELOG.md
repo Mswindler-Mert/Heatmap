@@ -4,6 +4,7 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Ayarlar beş başlık (`ayarlar.js`, `ayar_duzenleyici.py`):** Genel, Hedefler, Uygulamalar, Bulut, Gelişmiş. Uzun listeler kapalı geliyor, teknik ayarlar Gelişmiş'te. Hiçbir ayar silinmedi; kaydetme hepsini birden kaydediyor, hatalı alan başka başlıktaysa o başlık açılıyor.
 - **Gizli liste (`takipci.py`, Ayarlar > Gizlilik):** Yazdığın uygulama, site ya da kelimelerin adı ve başlığı kayda geçmiyor; yalnızca "Gizli" ve süresi kalıyor. Çalışma sayılmıyor, karar listesine düşmüyor, buluta gitmiyor. Uygulamanın görünen adı da yazılabilir; site adresi için tarayıcı eklentisi gerekir. Önceki kayıtlar değişmiyor.
 - **Mola hatırlatması (`bildirim.py`):** 90 dakika ara vermeden çalışınca bir kez bildirim geliyor. 3 dakikadan kısa aralar sayılmıyor, odak oturumu açıkken susuyor. `bildirim.mola_hatirlatma_dk = 0` kapatıyor.
 - **Uzun aradan dönünce soru (`bugun.js`, `/api/ekransiz-araliklar`):** 15 dakikadan uzun ayrılıp dönünce Bugün ekranı "defterden mi çalıştın?" diye soruyor. Evet deyince süre ekleniyor, "Geri al" ile kalkıyor. `bosta.donuste_sor = false` kapatıyor.
@@ -15,7 +16,9 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 - **Hedef tutunca kutlama:** Işıklar bugünün penceresinden bütün şehre yayılır. Günde bir kez olur, Ayarlar'daki "Şehir tepkileri" ile kapanır; Windows'ta animasyonlar kapalıysa hiç oynamaz.
 - **Hızlı paylaşım:** Bugün ekranındaki paylaş simgesi günlük, haftalık ya da yıllık kartı hazırlar.
 - **Geçmiş iki görünüm (`gecmis.js`):** "Gün" günün sokağını ve sade bir listeyi gösterir: çalışma sarı bina, mola park, karar bekleyen soluk bina. Kısa geçişler tek satırda toplanır, satıra tıklayınca düzeltme açılır. "Genel" son 12 ayı tek apartmanda, verimli saatleri ve haftanın derslerini gösterir.
-- **Haftalık kıyas adil oldu:** Bu hafta, geçen haftanın tamamıyla değil aynı güne kadarki kısmıyla karşılaştırılır.
+- **Haftalık kıyas adil oldu:** Bu hafta, geçen haftanın tamamıyla değil aynı güne kadarki kısmıyla karşılaştırılır. "Haftalık Kıyaslama" kartı da aynı hesabı kullanır.
+- **Karar bekleyen süre ayrı renkte:** Günlük akışta "Belirsiz" ile "Çalışma" Gece şehri temasında aynı sarıydı; artık gri mavi.
+- **Okunmayan kesikler kalktı:** Kararlar ve Geçmiş listelerinde adın yanındaki küçük yazı ("YouTub...") satıra sığmıyorsa artık hiç görünmüyor; üzerine gelince tamamı çıkıyor. Dar ekranda Geçmiş'teki karar düğmeleri saatin üstüne binmiyor.
 - **Eski özet kartları duruyor:** Odak puanı, ısı haritası, ders hedefleri, zincirler ve kıyaslama Geçmiş sayfasındaki "Genel" bölümüne taşındı. Algılama ayrıntısı Ayarlar'da.
 - **Güncellemeden sonra bozuk sayfa düzeltildi (`api.py`):** Tarayıcı eski `uygulama.js` dosyasını önbellekten açıp yeni sayfayla karıştırabiliyordu. Arayüz dosyaları artık her açılışta tazeleniyor.
 - **Menü üçe indi:** Bugün, Geçmiş, Kararlar. Arkadaşlar ve Ayarlar sağ üstte simge. Sol menüdeki duraklatma, mini sayaç, açılışta başlatma ve CSV bağlantıları Ayarlar'ın başına taşındı.

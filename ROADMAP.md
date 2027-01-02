@@ -170,3 +170,20 @@ yerel süreye **çift saymadan** ekler. Tabletten YouTube hiçbir zaman ders say
 4. 🔲 **Android uygulaması:** `android/`, birim testleri, `android.yml` ile APK.
 5. 🔲 **Cihazda deneme** (kullanıcının katılımıyla).
 
+---
+
+## Faz 5: Gece şehri ve sadeleşme
+
+Her madde ayrı PR, üst üste zincir. Arayüz kodu `heatmap/web/static/` altında.
+
+1. 🟡 **Tema ve Kararlar:** `temalar.css`, `sehir.css`, `sehir.js`, `kararlar.js`. Menü üç ekran, iki simge.
+2. 🟡 **Bugün ve odak sahnesi:** `bugun.js`. `/#odak=<ad>&dk=<dakika>` bağlantısı kutuyu doldurur, başlatmaz.
+3. 🟡 **Geçmiş:** `gecmis.js`, Gün ve Genel görünümü.
+4. 🟡 **Heatmap Mobil 0.2.0:** tek ana ekran, ayarlar ekranı, günlük hedef, widget.
+5. 🟡 **Gizli liste, mola hatırlatması, uzun aradan dönünce soru.**
+6. 🟡 **Ayarlar beş başlık:** `ayarlar.js`, `ayar_duzenleyici.SEKMELER`.
+
+Örnek verili önizleme: `demo/ornek_demo.py` (port 8766, geçici klasör).
+
+Sırada 🔲: yedekten geri yükleme ekranı; gizli listeye eklenen adları eski kayıtlardan temizleme
+(veritabanı, WAL ve yedekler birlikte düşünülmeli); Geçmiş'teki eski kartların azaltılması.

@@ -574,7 +574,7 @@
       const ayrinti = [];
       if (molada) ayrinti.push(`mola ${sureBicimi(o.mola_sn)}`);
       else if (o.suren_sapma) ayrinti.push(`${sureBicimi(o.suren_sapma.sure_sn)} ${o.suren_sapma.ad}`);
-      ayrinti.push(`distraction ${sureBicimi(o.distraction_sn)}`);
+      ayrinti.push(`dağılma ${sureBicimi(o.distraction_sn)}`);
       $("odak-ayrinti").textContent = ayrinti.join(" · ");
       $("odak-ray").hidden = !o.hedef_sn;
       $("odak-dolgu").style.width = `${Math.round(Math.min(1, o.hedef_orani || 0) * 100)}%`;

@@ -744,10 +744,14 @@
       <!-- ================= 5) AYARLAR SEKMESİ ================= -->
       <div id="sayfa-ayarlar" class="sayfa">
         <div class="sayfa-ust">
-          <div>
-            <div class="ust-etiket">TERCİHLER</div>
-            <h2>Ayarlar, Bulut &amp; Sağlık</h2>
-          </div>
+          <h2>Ayarlar</h2>
+          <nav class="gecis ayar-sekmeler" id="ayar-sekmeler" aria-label="Ayar başlıkları">
+            <button data-ayar-sekmesi="genel" type="button" aria-pressed="true">Genel</button>
+            <button data-ayar-sekmesi="hedefler" type="button" aria-pressed="false">Hedefler</button>
+            <button data-ayar-sekmesi="uygulamalar" type="button" aria-pressed="false">Uygulamalar</button>
+            <button data-ayar-sekmesi="bulut" type="button" aria-pressed="false">Bulut</button>
+            <button data-ayar-sekmesi="gelismis" type="button" aria-pressed="false">Gelişmiş</button>
+          </nav>
           <div class="araclar">
             <span id="ayar-mesaj" class="soluk" role="status"></span>
             <button type="button" id="ayar-geri" class="dugme">Geri al</button>
@@ -756,7 +760,7 @@
         </div>
 
         <!-- Genel: görünüm, takip ve başlangıç -->
-        <section class="kart" id="genel-ayar-karti">
+        <section class="kart" id="genel-ayar-karti" data-sekme="genel">
           <div class="kart-baslik">
             <h3>Görünüm: <span id="tema-adi">Gece şehri</span></h3>
             <div class="tema-noktalar" id="tema-secici" role="group" aria-label="Tema seç">
@@ -800,7 +804,7 @@
         </section>
 
         <!-- Şu an ne algılanıyor (sorun ararken işe yarar) -->
-        <section class="kart" id="algilama-karti">
+        <section class="kart" id="algilama-karti" data-sekme="gelismis">
           <div class="kart-baslik">
             <h3>Şu an ne görüyorum?</h3>
             <span id="durum-rozet" class="rozet">—</span>
@@ -837,11 +841,11 @@
         </section>
 
         <!-- Sürüm & Veri Güvenli Otomatik Güncelleyici -->
-        <section class="kart" id="guncelleme-ayar-karti">
+        <section class="kart" id="guncelleme-ayar-karti" data-sekme="genel">
           <div class="kart-baslik">
             <div>
-              <h3>Sürüm &amp; Güvenli Güncelleme</h3>
-              <span id="guncelleme-ayar-ozet" class="soluk">GitHub Releases üzerinden yeni sürüm kontrolü</span>
+              <h3>Güncelleme</h3>
+              <span id="guncelleme-ayar-ozet" class="soluk">Yeni sürüm var mı diye bakar</span>
             </div>
             <div class="araclar">
               <button id="guncelleme-kontrol-dugme" class="dugme kucuk" type="button">Güncellemeleri kontrol et</button>
@@ -851,23 +855,23 @@
           </div>
           <div id="guncelleme-notlar" class="guncelleme-notlar" hidden></div>
           <p class="soluk kucuk-yazi">
-            Veri güvenliği: Çalışma geçmişin (<code>data/heatmap.db</code>) ve kişisel ayarların (<code>config/config.toml</code>) uygulama dosyasından ayrı tutulur; güncelleme öncesi <code>data/yedek/</code> içine otomatik yedek alınır.
+            Geçmişin ve ayarların güncellemede silinmez; önce <code>data/yedek/</code> içine yedek alınır.
           </p>
         </section>
 
         <!-- Bulut Hesabı & Yerel-Öncelikli Eşitleme (Supabase) -->
-        <section class="kart" id="bulut-ayar-karti">
+        <section class="kart" id="bulut-ayar-karti" data-sekme="bulut">
           <div class="kart-baslik">
             <div>
-              <h3>Bulut Hesabı &amp; Eşitleme (İsteğe Bağlı)</h3>
-              <span class="soluk">Bağlamasan bile Heatmap %100 yerel çalışır. Bağlandığında yalnızca günlük özet süresi eşitlenir; pencere başlığı veya URL asla gönderilmez.</span>
+              <h3>Bulut hesabı</h3>
+              <span class="soluk">İsteğe bağlı. Heatmap onsuz da çalışır. Pencere başlığı ve adres hiçbir zaman gönderilmez.</span>
             </div>
             <span id="bulut-durum-rozet" class="rozet">Yerel Mod</span>
           </div>
 
           <!-- Bağlantı yapılandırması (yapılandırılmamışsa açık, yapılandırılmışsa daraltılmış) -->
           <details id="bulut-baglanti-cekmece" class="bulut-baglanti-cekmece">
-            <summary>Supabase bağlantı ayarları (Proje URL &amp; Anon Anahtarı)</summary>
+            <summary>Sunucu adresi ve anahtarı</summary>
             <div class="bulut-baglanti-form">
               <label>Supabase Proje URL
                 <input id="bulut-url-girdi" type="url" maxlength="300" placeholder="https://xxxxxxxxxxxx.supabase.co" autocomplete="off">
@@ -948,10 +952,10 @@
           </div>
         </section>
 
-        <section class="kart">
+        <section class="kart" id="saglik-karti" data-sekme="genel">
           <div class="kart-baslik">
             <div>
-              <h3>Sağlık verisi (Adım / Egzersiz / Uyku)</h3>
+              <h3>Sağlık verisi</h3>
               <span class="soluk">Haftalık grafiğin altında görünür; yalnızca bu bilgisayarda kalır.</span>
             </div>
           </div>
@@ -968,10 +972,10 @@
           </form>
         </section>
 
-        <section class="kart" id="veri-disa-aktar-karti">
+        <section class="kart" id="veri-disa-aktar-karti" data-sekme="gelismis">
           <div class="kart-baslik">
             <div>
-              <h3>Veri Dışa Aktarma</h3>
+              <h3>Dışa aktar</h3>
               <span class="soluk">Seçili tarih aralığını tek tıkla CSV (Excel) veya Markdown özet olarak indir.</span>
             </div>
             <div class="araclar" id="aktar-hizli-aralik">
@@ -997,23 +1001,23 @@
 
         <section class="kart">
           <form id="ayar-formu" class="ayar-formu" novalidate></form>
-          <p class="soluk kucuk-yazi" style="margin-top: 14px;">
+          <p class="soluk kucuk-yazi" data-sekme="gelismis">
             Eski ayar dosyasının yedeği <code>data/yedek/</code> altında saklanır. Port ayarı şimdilik yalnızca dosyadan değiştirilebilir.
           </p>
         </section>
 
         <!-- Görsel Kural & Kategori Editörü (config.toml açmadan) -->
-        <section class="kart gorsel-editor-karti" id="gorsel-editor-karti">
+        <section class="kart gorsel-editor-karti" id="gorsel-editor-karti" data-sekme="uygulamalar">
           <div class="kart-baslik">
             <div>
-              <h3>Görsel Kural &amp; Kategori Editörü</h3>
-              <span class="soluk">config.toml dosyasını açmadan uygulama adı eşle, kategoriye uygulama ata ve çalışma/hariç kuralı ekle.</span>
+              <h3>Hızlı ekle</h3>
+              <span class="soluk">Eklediğin anda kaydedilir.</span>
             </div>
             <span id="editor-durum-mesaj" class="soluk kucuk-yazi" role="status"></span>
           </div>
           <div class="editor-izgara">
             <div class="editor-kutu">
-              <div class="kpi-etiket">UYGULAMA ADI EŞLE ([adlar])</div>
+              <div class="kpi-etiket">UYGULAMAYA AD VER</div>
               <div class="editor-satir">
                 <input id="ed-ad-surec" type="text" maxlength="200" placeholder="Süreç (örn. Cursor.exe)">
                 <input id="ed-ad-deger" type="text" maxlength="200" placeholder="Görünen ad (örn. Cursor)">
@@ -1023,7 +1027,7 @@
             </div>
 
             <div class="editor-kutu">
-              <div class="kpi-etiket">KATEGORİ ATA ([kategoriler])</div>
+              <div class="kpi-etiket">KATEGORİYE EKLE</div>
               <div class="editor-satir">
                 <input id="ed-kat-ad" type="text" maxlength="200" placeholder="Kategori (örn. Kod)">
                 <input id="ed-kat-uygulama" type="text" maxlength="200" placeholder="Uygulama / site (örn. Cursor)">
@@ -1033,15 +1037,15 @@
             </div>
 
             <div class="editor-kutu editor-kutu-tam">
-              <div class="kpi-etiket">HIZLI ÇALIŞMA / HARİÇ KURALLARI</div>
+              <div class="kpi-etiket">ÇALIŞMA SAYILSIN / SAYILMASIN</div>
               <div class="editor-satir">
                 <select id="ed-kural-liste-sec" aria-label="Kural listesi">
-                  <option value="ders_surecleri">Çalışma uygulamaları (ders_surecleri)</option>
-                  <option value="ders_degil_surecleri">Çalışma dışı uygulamalar (ders_degil_surecleri)</option>
-                  <option value="ders_kelimeleri">Çalışma başlık kelimeleri (ders_kelimeleri)</option>
-                  <option value="ders_degil_kelimeleri">Çalışma dışı kelimeler (ders_degil_kelimeleri)</option>
-                  <option value="ders_alanlari">Çalışma siteleri (ders_alanlari)</option>
-                  <option value="ders_degil_alanlari">Çalışma dışı siteler (ders_degil_alanlari)</option>
+                  <option value="ders_surecleri">Çalışma uygulamaları</option>
+                  <option value="ders_degil_surecleri">Çalışma dışı uygulamalar</option>
+                  <option value="ders_kelimeleri">Çalışma başlık kelimeleri</option>
+                  <option value="ders_degil_kelimeleri">Çalışma dışı kelimeler</option>
+                  <option value="ders_alanlari">Çalışma siteleri</option>
+                  <option value="ders_degil_alanlari">Çalışma dışı siteler</option>
                 </select>
                 <input id="ed-kural-deger" type="text" maxlength="200" placeholder="Süreç, başlık kelimesi veya alan adı">
                 <button id="ed-kural-ekle" class="dugme kucuk vurgu" type="button">+ Kural Ekle</button>
@@ -1052,12 +1056,11 @@
         </section>
 
         <!-- Okunabilir adlar, siteler, kategoriler ve ders/proje kuralları düzenleyicisi -->
-        <section class="kart" id="ayar-tablo-karti">
+        <section class="kart" id="ayar-tablo-karti" data-sekme="gelismis">
+          <details id="tablo-cekmece" class="ayar-katlanir">
+          <summary>Adlar, siteler, kategoriler, ders kuralları</summary>
           <div class="kart-baslik">
-            <div>
-              <h3>Uygulama Adları, Siteler, Kategoriler &amp; Ders Kuralları</h3>
-              <span id="tablo-aciklama" class="soluk"></span>
-            </div>
+            <span id="tablo-aciklama" class="soluk"></span>
             <div class="tablo-sekmeler" id="tablo-sekmeler" role="tablist">
               <button class="dugme kucuk aktif" data-tablo="adlar" type="button">Okunabilir adlar</button>
               <button class="dugme kucuk" data-tablo="siteler" type="button">Siteler</button>
@@ -1083,6 +1086,7 @@
             <span class="soluk kucuk-yazi">Örnek dosyadaki varsayılan satırların anahtarı kilitlidir; değerini değiştirebilirsin.</span>
             <button type="submit" form="ayar-formu" class="dugme vurgu kucuk">Değişiklikleri kaydet</button>
           </div>
+          </details>
         </section>
       </div>
 
@@ -1390,6 +1394,7 @@
   <script src="/static/kararlar.js?s=2"></script>
   <script src="/static/bugun.js?s=2"></script>
   <script src="/static/gecmis.js?s=2"></script>
+  <script src="/static/ayarlar.js?s=2"></script>
   <script src="/static/uygulama.js?s=2"></script>
 </body>
 </html>

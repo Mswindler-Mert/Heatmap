@@ -171,6 +171,39 @@ body[data-tema="sehir"] .sahne-not .yazi-dugme { color: var(--turuncu); }
   cursor: pointer;
 }
 
+/* ================= Ayarlar: beş başlık ================= */
+#sayfa-ayarlar [data-sekme][hidden] { display: none; }
+#sayfa-ayarlar .sayfa-ust { align-items: center; }
+#sayfa-ayarlar .sayfa-ust h2 { font-size: 1.75rem; }
+#sayfa-ayarlar .ayar-sekmeler { flex: 0 1 auto; flex-wrap: wrap; }
+/* Ad ve açıklama solda, kutu sağda; geniş ekranda gruplar iki sütun */
+.ayar-alan { grid-template-columns: 1fr auto; gap: .125rem 1.25rem; padding: .625rem 0; align-items: center; }
+.ayar-alan > label { padding-top: 0; }
+.ayar-alan:not(.liste) .giris { display: contents; }
+.ayar-alan:not(.liste) .satir { grid-column: 2; grid-row: 1 / span 2; }
+.ayar-alan:not(.liste) .aciklama { grid-column: 1; line-height: 1.35; }
+.ayar-alan .hata { grid-column: 1 / -1; }
+.ayar-alan .hata:empty { display: none; }
+.ayar-alan input[type="checkbox"] { width: 1.5rem; height: 1.5rem; }
+.ayar-alan input[type="text"], .ayar-alan input[type="password"] { width: 16rem; }
+.ayar-alan.liste { grid-template-columns: 11rem 1fr; align-items: start; }
+.ayar-alan.liste > label { padding-top: .375rem; }
+.ayar-katlanir > summary { font-size: 1.0625rem; font-weight: 800; cursor: pointer; }
+.ayar-katlanir[open] > summary { margin-bottom: .75rem; }
+@media (min-width: 1081px) {
+  .ayar-formu:is([data-acik="hedefler"], [data-acik="uygulamalar"], [data-acik="gelismis"]) { display: block; columns: 2; column-gap: 1.125rem; }
+  .ayar-formu .ayar-grup { break-inside: avoid; margin-bottom: 1.125rem; }
+}
+@media (max-width: 620px) {
+  .ayar-alan.liste { grid-template-columns: 1fr; }
+  .ayar-alan input[type="text"], .ayar-alan input[type="password"] { width: 9rem; }
+  .ayar-alan input[type="number"] { width: 5rem; }
+}
+#sayfa-ayarlar .ayar-sekmeler button { padding: 0 1.125rem; font-size: 1.0625rem; }
+.liste-cekmece summary { padding: .375rem 0; font-size: .9375rem; color: var(--soluk); cursor: pointer; }
+.liste-cekmece[open] summary { margin-bottom: .375rem; }
+.liste-cekmece .aciklama { display: block; margin-top: .25rem; }
+
 /* ================= Kararlar ================= */
 .karar-akis { position: relative; min-height: calc(100vh - 4.5rem); }
 .karar-sahne { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 0; pointer-events: none; }
@@ -187,7 +220,11 @@ body[data-tema="sehir"] .sahne-not .yazi-dugme { color: var(--turuncu); }
 .karar-ornekler { margin: 1rem 0 0; padding: 0; list-style: none; }
 .karar-ornekler li { display: flex; align-items: center; gap: .875rem; height: 3.625rem; }
 .karar-ornekler li + li { border-top: 2px solid var(--cizgi-ince); }
-.karar-ornek-ad { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.3125rem; }
+/* Tek satırlık ad ve yanında küçük ek. Ek sığmazsa alt satıra kayar ve görünmez: "YouTub..." gibi
+   okunmayan bir kesik kalmaz. Adın kendisi satırdan uzunsa üç noktayla biter. */
+.sigarsa { display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; gap: 0 .5rem; min-width: 0; height: 1.5em; line-height: 1.5; overflow: hidden; white-space: nowrap; }
+.sigarsa > :first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.karar-ornek-ad { flex: 1 1 0; font-size: 1.3125rem; }
 .karar-ornek-ad strong { font-weight: 700; }
 .karar-ornek-ad .soluk { font-size: 1.125rem; font-weight: 600; }
 .karar-etiket { flex-shrink: 0; padding: 0 .875rem; border-radius: .6875rem; font-size: 1.125rem; line-height: 2.125rem; font-weight: 800; }
@@ -240,6 +277,11 @@ body[data-tema="sehir"] .sahne-not .yazi-dugme { color: var(--turuncu); }
   .karar-panel { width: auto; max-width: 34.75rem; margin: 0 auto; padding: 1.5rem 1.25rem 6rem; }
 }
 @media (max-width: 620px) {
+  /* Ada yer kalmıyor: uzun ad iki satıra açılır, nerede açıldığı gizlenir */
+  .karar-ornekler li { height: auto; min-height: 3.625rem; padding: .5rem 0; }
+  .karar-ornek-ad { height: auto; line-height: 1.3; }
+  .karar-ornek-ad > :first-child { white-space: normal; }
+  .karar-ornek-ad .soluk { display: none; }
   .ust-cubuk { flex-wrap: wrap; }
   .gezinti { order: 3; width: 100%; }
   .gezinti .menu-oge { flex: 1; justify-content: center; }
@@ -508,11 +550,14 @@ button.gun-satir-ana:hover .gun-ad { text-decoration: underline; text-underline-
 .gun-renk { flex: none; width: 1.125rem; height: 1.625rem; margin-right: 1.125rem; border-radius: .2rem; background: var(--isik3); }
 .gun-renk.ders_degil { background: var(--isaret); }
 .gun-renk.belirsiz { background: var(--belirsiz-renk); }
+/* Karar bekleyen süre her yerde aynı renk: bu temada --sari çalışma sarısıyla aynı */
+.cz.belirsiz, .cizelge .parca.belirsiz, .cizelge-mobil .parca.belirsiz, .canli-nokta.belirsiz { background: var(--belirsiz-renk); }
+.oturum.h-belirsiz { border-left-color: var(--belirsiz-renk); }
 .gun-renk.mola { background: var(--mola-renk); }
 .gun-renk.arti { background: none; text-align: center; font-style: normal; font-weight: 800; line-height: 1.625rem; }
 .gun-renk.arti::before { content: "+"; }
-.gun-ad { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gun-ek { margin-left: .5rem; font-size: 1.125rem; color: var(--soluk); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gun-adlar { flex: 1 1 0; }
+.gun-ek { font-size: 1.125rem; color: var(--soluk); }
 .gun-sure { font-size: 1.3125rem; font-weight: 800; white-space: nowrap; }
 .gun-karar { display: flex; gap: .5rem; }
 .kucuk-dugme { height: 2.625rem; padding: 0 1rem; border: 0; border-radius: .875rem; font: 800 1.125rem/1 var(--yazi-tipi); cursor: pointer; }
@@ -572,4 +617,9 @@ button.gun-satir-ana:hover .gun-ad { text-decoration: underline; text-underline-
   .gun-renk { margin-right: .625rem; }
   .gun-satir-ana { font-size: 1.125rem; }
   .odak-canli { width: auto; max-width: 24.5rem; margin: 0 auto; padding: 2rem 1.25rem; }
+}
+@media (max-width: 620px) {
+  /* Çalışmaydı / Değildi düğmeleri saatin üstüne binmesin diye alt satıra iner */
+  .gun-satir > .gun-karar { order: 1; flex-basis: 100%; padding-bottom: .5rem; }
+  .gun-satir > .gun-ayrinti { order: 2; }
 }

@@ -1092,7 +1092,7 @@ async function projeHedefTemizle() {
 // Karnedeki süre kalemleri; her saniye tam birine yazılır, toplamları geçen süreye eşittir.
 const KARNE_KALEMLERI = [
   ["net_odak", "Net odak"],
-  ["distraction", "Distraction"],
+  ["distraction", "Dağılma"],
   ["kararsiz", "Kararsız"],
   ["mola", "Mola"],
   ["afk", "Bilgisayar başında değil"],
@@ -1275,7 +1275,7 @@ function odakGecmisSatiri(kayit) {
   ozet.append(
     el("span", "soluk", `${gun} · ${kayit.baslangic.slice(11, 16)}–${kayit.bitis.slice(11, 16)}`),
     el("strong", "", sureBicimi(k.net_odak_sn)),
-    el("span", "", `distraction ${sureBicimi(k.distraction_sn)}`),
+    el("span", "", `dağılma ${sureBicimi(k.distraction_sn)}`),
     el("span", "", k.puan === null ? "puan yok" : `${k.puan} puan`),
   );
   if (kayit.proje) ozet.append(el("span", "proje-rozet kucuk", kayit.proje));
@@ -1374,28 +1374,30 @@ async function kiyaslamayiYenile() {
   const k = await api("/api/ozet/kiyaslama");
   const bu = k.bu_hafta;
   const gecen = k.gecen_hafta;
-  $("kiyaslama-aralik").textContent = `${bu.baslangic} – ${bu.bitis} · geçen haftayla kıyas`;
+  $("kiyaslama-aralik").textContent = `${bu.baslangic} – ${bu.bitis} · geçen haftanın aynı güne kadarki kısmıyla kıyas`;
 
   const rozetEl = $("kiyaslama-rozet");
-  if (k.degisim_yuzde == null) {
+  const degisim = k.ayni_gun_degisim_yuzde;
+  const fark = k.ayni_gun_fark_sn;
+  if (degisim == null) {
     rozetEl.className = "rozet ders";
     rozetEl.textContent = "Yeni başlangıç";
-  } else if (k.degisim_yuzde > 0) {
+  } else if (degisim > 0) {
     rozetEl.className = "rozet ders";
-    rozetEl.textContent = `▲ %${k.degisim_yuzde}`;
-  } else if (k.degisim_yuzde < 0) {
+    rozetEl.textContent = `▲ %${degisim}`;
+  } else if (degisim < 0) {
     rozetEl.className = "rozet ders_degil";
-    rozetEl.textContent = `▼ %${Math.abs(k.degisim_yuzde)}`;
+    rozetEl.textContent = `▼ %${Math.abs(degisim)}`;
   } else {
     rozetEl.className = "rozet";
     rozetEl.textContent = "%0";
   }
 
   const farkEl = $("kiyaslama-sure-fark");
-  farkEl.textContent = isaretliSure(k.fark_sn);
-  farkEl.className = `kiyaslama-deger ${k.fark_sn > 0 ? "artis" : k.fark_sn < 0 ? "azalis" : ""}`.trim();
+  farkEl.textContent = isaretliSure(fark);
+  farkEl.className = `kiyaslama-deger ${fark > 0 ? "artis" : fark < 0 ? "azalis" : ""}`.trim();
   $("kiyaslama-sure-alt").textContent =
-    `Bu hafta ${sureBicimi(bu.toplam_sn)} · Geçen hafta ${sureBicimi(gecen.toplam_sn)}`;
+    `Bu hafta ${sureBicimi(bu.toplam_sn)} · Geçen hafta bugüne kadar ${sureBicimi(k.gecen_ayni_gun_sn)}, toplam ${sureBicimi(gecen.toplam_sn)}`;
 
   $("kiyaslama-blok").textContent = bu.en_uzun_blok_sn ? sureBicimi(bu.en_uzun_blok_sn) : "0 dk";
   const blokFark = k.blok_fark_sn ? ` (${isaretliSure(k.blok_fark_sn)})` : "";
@@ -2492,7 +2494,9 @@ function ayarAlani(alan) {
   const giris = el("div", "giris");
   let girdi;
 
+  let cekmece = null;
   if (alan.tur === "liste") {
+    cekmece = listeCekmecesi(alan);
     girdi = el("textarea");
     girdi.value = (alan.deger || []).join("\n");
     girdi.rows = Math.min(10, Math.max(3, (alan.deger || []).length + 1));
@@ -2544,7 +2548,14 @@ function ayarAlani(alan) {
   const satir = el("div", "satir");
   satir.append(girdi);
   if (alan.birim) satir.append(el("span", "soluk", alan.birim));
-  giris.append(satir, el("span", "aciklama", alan.aciklama || ""), el("span", "hata"));
+  const aciklama = el("span", "aciklama", alan.aciklama || "");
+  if (cekmece) {
+    kutu.classList.add("liste");
+    cekmece.append(satir, aciklama);
+    giris.append(cekmece, el("span", "hata"));
+  } else {
+    giris.append(satir, aciklama, el("span", "hata"));
+  }
   kutu.append(etiket, giris);
   return kutu;
 }
@@ -2557,12 +2568,15 @@ async function ayarlariYukle() {
   const form = $("ayar-formu");
   form.replaceChildren(...d.gruplar.map((grup) => {
     const kume = el("fieldset", "ayar-grup");
+    kume.dataset.sekme = grup.sekme;
     for (const alan of grup.alanlar) {
       ayarOncekiDegerler[alan.anahtar] = alan.deger;
     }
     kume.append(el("legend", "", grup.ad), ...grup.alanlar.map(ayarAlani));
     return kume;
   }));
+
+  ayarSekmesiAc();
 
   tabloTanimlari = {};
   tabloDurumu = {};
@@ -2597,9 +2611,12 @@ function ayarHatalariniGoster(hatalar) {
     aktifTablo = tabloHatasi[0];
     tabloyuCiz();
     $("tablo-hata").textContent = tabloHatasi[1];
+    $("tablo-cekmece").open = true;
+    ayarSekmesiAc("gelismis");
   } else {
     $("tablo-hata").textContent = "";
   }
+  hataliAyariGoster();
 }
 
 function projeAdlariTemizlemeSor() {
@@ -3457,6 +3474,7 @@ function geriSayimBicimi(kalanSn) {
 
 $("sosyal-ayarlara-git").addEventListener("click", () => {
   sayfaAc("ayarlar");
+  ayarSekmesiAc("bulut");
   const bulutKart = $("bulut-ayar-karti");
   if (bulutKart && bulutKart.scrollIntoView) {
     bulutKart.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -4282,3 +4300,4 @@ gokyuzunuCiz();
 kararlariKur();
 bugunKur();
 gecmisKur();
+ayarlariKur();
