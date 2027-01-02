@@ -107,9 +107,10 @@ function kararTopluPaneli() {
   const ornekler = el("ul", "karar-ornekler");
   for (const o of t.karisik_ornekler) {
     const satir = el("li");
-    const ad = el("span", "karar-ornek-ad");
-    ad.append(el("strong", "", o.deger), el("span", "soluk", ` ${o.ad}, ${o.oturum_sayisi} kez`));
-    ad.title = o.deger;
+    const ad = el("span", "karar-ornek-ad sigarsa");
+    const nerede = `${o.ad}, ${o.oturum_sayisi} kez`;
+    ad.append(el("strong", "", o.deger), el("span", "soluk", nerede));
+    ad.title = `${o.deger} (${nerede})`;
     satir.append(ad, kararEtiketi(o.hukum));
     ornekler.append(satir);
   }

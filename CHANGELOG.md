@@ -18,6 +18,7 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 - **Geçmiş iki görünüm (`gecmis.js`):** "Gün" günün sokağını ve sade bir listeyi gösterir: çalışma sarı bina, mola park, karar bekleyen soluk bina. Kısa geçişler tek satırda toplanır, satıra tıklayınca düzeltme açılır. "Genel" son 12 ayı tek apartmanda, verimli saatleri ve haftanın derslerini gösterir.
 - **Haftalık kıyas adil oldu:** Bu hafta, geçen haftanın tamamıyla değil aynı güne kadarki kısmıyla karşılaştırılır. "Haftalık Kıyaslama" kartı da aynı hesabı kullanır.
 - **Karar bekleyen süre ayrı renkte:** Günlük akışta "Belirsiz" ile "Çalışma" Gece şehri temasında aynı sarıydı; artık gri mavi.
+- **Okunmayan kesikler kalktı:** Kararlar ve Geçmiş listelerinde adın yanındaki küçük yazı ("YouTub...") satıra sığmıyorsa artık hiç görünmüyor; üzerine gelince tamamı çıkıyor. Dar ekranda Geçmiş'teki karar düğmeleri saatin üstüne binmiyor.
 - **Eski özet kartları duruyor:** Odak puanı, ısı haritası, ders hedefleri, zincirler ve kıyaslama Geçmiş sayfasındaki "Genel" bölümüne taşındı. Algılama ayrıntısı Ayarlar'da.
 - **Güncellemeden sonra bozuk sayfa düzeltildi (`api.py`):** Tarayıcı eski `uygulama.js` dosyasını önbellekten açıp yeni sayfayla karıştırabiliyordu. Arayüz dosyaları artık her açılışta tazeleniyor.
 - **Menü üçe indi:** Bugün, Geçmiş, Kararlar. Arkadaşlar ve Ayarlar sağ üstte simge. Sol menüdeki duraklatma, mini sayaç, açılışta başlatma ve CSV bağlantıları Ayarlar'ın başına taşındı.

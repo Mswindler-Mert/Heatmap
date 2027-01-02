@@ -163,7 +163,11 @@ function oturumlariGrupla(oturumlar) {
 function gunSatiri({ no, saat, renk, ad, ek, sure, uyeler, dugmeler }) {
   const satir = el("div", "gun-satir");
   const ac = el(uyeler ? "button" : "div", "gun-satir-ana");
-  ac.append(el("span", "gun-saat", saat), el("i", `gun-renk ${renk}`), el("span", "gun-ad", ad), el("span", "gun-ek", ek || ""));
+  const adlar = el("span", "gun-adlar sigarsa");
+  adlar.append(el("span", "gun-ad", ad));
+  if (ek) adlar.append(el("span", "gun-ek", ek));
+  adlar.title = ek ? `${ad} (${ek})` : ad;
+  ac.append(el("span", "gun-saat", saat), el("i", `gun-renk ${renk}`), adlar);
   satir.append(ac);
   if (dugmeler) satir.append(dugmeler);
   satir.append(el("span", "gun-sure", sure));
