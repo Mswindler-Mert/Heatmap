@@ -282,6 +282,8 @@ distraction_bildirim_dk = 2   # Kesintisiz bu kadar dakika dağılınca (1-60)
 #  kayda YAZILMAZ; yalnızca "Gizli" ve süresi kalır. Çalışma sayılmaz, buluta gitmez.
 #  En az 3 harf, tam kelime. Önceki kayıtları değiştirmez. Örn: ["WhatsApp", "banka"]
 # ---------------------------------------------------------------------
+#  Uygulamayı görünen adıyla da yazabilirsin (örn. "VS Code"). Site adresi yalnızca tarayıcı
+#  eklentisiyle tanınır; eklenti yoksa başlıkta geçen bir kelime yaz.
 [gizlilik]
 gizli_liste = []
 
