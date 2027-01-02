@@ -19,7 +19,7 @@ from heatmap.depo import _aralik_cikar, _araliklari_birlestir, ders_parcalari
 from heatmap.mini_sayac import sure_kisa
 from heatmap.odak import BLOK_HEDEF_SN, DERIN_BLOK_ESIK_SN, aralik_odak_hesapla, seviye_bul
 from heatmap.ozet import Adlandirici
-from heatmap.sinyal import BELIRSIZ, DERS, DERS_DEGIL
+from heatmap.sinyal import BELIRSIZ, DERS, DERS_DEGIL, GIZLI
 from heatmap.takipci import UYKU_ESIGI_SN
 
 BASLANGIC_PAYI_SN = 60        # Başlangıçta ve mola dönüşünde bu süre distraction sayılmaz
@@ -106,7 +106,9 @@ def karne_hesapla(oturum: dict, molalar: list[dict], satirlar: list[dict], simdi
     net = kapsam.al([(p_bas, p_bit, s) for s, p_bas, p_bit in
                      ders_parcalari([s for s in satirlar if _etkin(s) == DERS], bas, bit)])
 
-    aktif = [s for s in satirlar if aktif_pc_mi(s)]   # Boşta, kilit ekranı, "masada değil" ve tablet elenir
+    # Boşta, kilit ekranı, "masada değil" ve tablet elenir. Gizli pencere buluta gitmez ama bilgisayar
+    # kullanımıdır: sayılmazsa odak oturumunda dağılma yerine "başında değil" görünürdü.
+    aktif = [s for s in satirlar if aktif_pc_mi(s) or s.get("kaynak") == GIZLI]
     sapmalar = [kirp(s["baslangic"], s["bitis"], s) for s in aktif if _etkin(s) == DERS_DEGIL]
     # Sapma sayılmayan dakikalar önce ayrılır: fark edilmemiş AFK ve başlangıç/dönüş payı
     afk_payi = _Kesisim(_afk_paylari(satirlar, bosta_esik_sn))

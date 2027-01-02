@@ -81,7 +81,8 @@ class BildirimYoneticisi:
         mola_dk = int(bildirim_ayari.get("mola_hatirlatma_dk", 90))
         if suren_blok and mola_dk > 0 and suren_blok["sure_sn"] >= mola_dk * 60:
             # Blok başlangıcı sonradan yapılan düzeltmeyle biraz kayabilir; yakınsa aynı bloktur.
-            if self._mola_blok_bas is None or abs(suren_blok["baslangic"] - self._mola_blok_bas) > 600:
+            if (self._mola_blok_bas is None or abs(suren_blok["baslangic"] - self._mola_blok_bas) > 600
+                    or suren_blok["baslangic"] > self._mola_uyari_zamani):   # Uyarıdan sonra başlayan yeni bloktur
                 self._mola_blok_bas = suren_blok["baslangic"]
                 self._mola_uyari_zamani = suren_blok["baslangic"] + suren_blok["sure_sn"]
                 sonuc.append((

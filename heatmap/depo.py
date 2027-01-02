@@ -334,6 +334,7 @@ class Depo:
         not_metni: str = "",
         baslangic_saat: str | None = None,
         simdi: float | None = None,
+        baslangic_zamani: float | None = None,
     ) -> dict:
         """Bilgisayar dışı (manuel) çalışma oturumunu seçilen güne güvenli biçimde ekler."""
         if not 1 <= sure_dk <= 1440:
@@ -345,7 +346,14 @@ class Depo:
             raise ValueError("Seçilen süre bu günün toplam uzunluğunu aşıyor.")
 
         saat_metni = (baslangic_saat or "").strip()
-        if saat_metni:
+        if baslangic_zamani is not None:
+            # Kesin an (ör. "defterden mi çalıştın?"): SS:DD gün dönümünde ya da gece taşmasında
+            # 24 saat kayabildiği için doğrudan bu kullanılır.
+            bas = float(baslangic_zamani)
+            bit = bas + sure_sn
+            if bas < gun_bas or bit > gun_bit or (simdi is not None and bit > simdi + 60):
+                raise ValueError("Bu aralık seçilen güne eklenemiyor.")
+        elif saat_metni:
             eslesme = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", saat_metni)
             if not eslesme:
                 raise ValueError("Başlangıç saati SS:DD biçiminde olmalı (örn. 14:30).")
@@ -756,7 +764,8 @@ class Depo:
         for satir in satirlar:
             bas = max(satir["baslangic"], baslangic)
             bit = min(satir["bitis"], bitis)
-            if bit <= bas:
+            # Yeni açılan satırın bitişi birkaç saniye başlangıcına eşittir; atlanırsa süren blok bitmiş görünür.
+            if bit <= bas and satir["id"] != acik_oturum_id:
                 continue
             if not bloklar or bas > bloklar[-1]["bitis"] + bosluk_tolerans_sn:
                 bloklar.append({"baslangic": bas, "bitis": bit, "son_id": satir["id"]})
