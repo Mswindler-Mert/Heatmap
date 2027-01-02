@@ -1,12 +1,31 @@
 /* ============================================================================
    HEATMAP — Tek kaynak tema paleti (O7 / O8)
    Ana arayüz (index.html) ve masaüstü paneli (dashboard.html) bu dosyayı ortak
-   olarak yükler. 5 temanın tamamı birebir aynı değişken kümesini tanımlar.
+   olarak yükler. 6 temanın tamamı birebir aynı değişken kümesini tanımlar.
    ============================================================================ */
 
-/* Ortak sabitler ve varsayılan tema: 1) Gece Mürekkebi */
+/* Yazı tipi: Baloo 2 (SIL Open Font License, yazi/LISANS.txt). Dosyadan gelir, internetten yüklenmez. */
+@font-face {
+  font-family: "Baloo 2";
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/static/yazi/baloo2-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Baloo 2";
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/static/yazi/baloo2-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Ortak sabitler ve eski varsayılan tema: 1) Gece Mürekkebi */
 :root {
   --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --yazi-tipi: "Baloo 2", "Trebuchet MS", "Segoe UI", sans-serif;
+  --ornek-sehir: #0a1f3d;
+  --ornek-sehir-vurgu: #ffcf3f;
   --ornek-gece: #211f1b;
   --ornek-gece-vurgu: #f97316;
   --ornek-kagit: #e9e1d2;
@@ -83,6 +102,42 @@
   --bosta-renk: #44403c;
   --menu-hover: rgba(255, 255, 255, .06);
   color-scheme: dark;
+
+  /* Gece şehri sahnesi: gökyüzü, binalar, pencere ışıkları, tenteler, düğme gölgeleri */
+  --gok: #151412;
+  --siluet-1: #26231e;
+  --siluet-2: #1e1c18;
+  --bina-1: #0d0c0b;
+  --bina-2: #100f0d;
+  --bina-3: #0b0a09;
+  --bina-kenar: #2b2823;
+  --yer: #0a0908;
+  --yer-cizgi: #433e37;
+  --isik0: #332f29;
+  --isik1: #7a4a1e;
+  --isik2: #b8641c;
+  --isik3: #f97316;
+  --isik4: #fed7aa;
+  --yildiz: #a79e92;
+  --ay: #fde9c8;
+  --ay-krater: #e7c894;
+  --ay-golge: #2b2823;
+  --tente-1: #c2410c;
+  --tente-2: #0d5b49;
+  --tente-3: #b45309;
+  --tente-krem: #ebe4d8;
+  --isaret: #f87171;
+  --isaret-yazi: #080706;
+  --mola-renk: #0d8a72;
+  --belirsiz-renk: #a79e92;
+  --ana-golge: #9a3f06;
+  --isaret-golge: #a63c3c;
+  --ikincil: #433e37;
+  --ikincil-yazi: #ebe4d8;
+  --ikincil-golge: #080706;
+  --secili: #ebe4d8;
+  --secili-yazi: #211f1b;
+  --kutu-golge: 0 18px 40px rgba(0, 0, 0, .45);
 }
 
 /* 2) Sıcak Kâğıt (parlak beyaz YOK — göz yormayan yumuşak parşömen/kraft defter) */
@@ -152,6 +207,42 @@ body[data-tema="kagit"] {
   --bosta-renk: #a89f91;
   --menu-hover: rgba(36, 31, 26, .08);
   color-scheme: light;
+
+  /* Gece şehri sahnesi: gökyüzü, binalar, pencere ışıkları, tenteler, düğme gölgeleri */
+  --gok: #ddd4c3;
+  --siluet-1: #cdc2ac;
+  --siluet-2: #d5cbb8;
+  --bina-1: #6b5f4f;
+  --bina-2: #75695a;
+  --bina-3: #5f5446;
+  --bina-kenar: #857966;
+  --yer: #b9ac94;
+  --yer-cizgi: #2c2620;
+  --isik0: #857966;
+  --isik1: #b59a63;
+  --isik2: #dcb45a;
+  --isik3: #f3cf63;
+  --isik4: #fff3c4;
+  --yildiz: #a89b84;
+  --ay: #fff4d2;
+  --ay-krater: #e6d09a;
+  --ay-golge: #c9bda7;
+  --tente-1: #b4430f;
+  --tente-2: #0f766e;
+  --tente-3: #b7791f;
+  --tente-krem: #f7f0dc;
+  --isaret: #a8362a;
+  --isaret-yazi: #fffdf8;
+  --mola-renk: #0f766e;
+  --belirsiz-renk: #7d7466;
+  --ana-golge: #7c2f08;
+  --isaret-golge: #6f2119;
+  --ikincil: #c6bba6;
+  --ikincil-yazi: #241f1a;
+  --ikincil-golge: #a3977f;
+  --secili: #241f1a;
+  --secili-yazi: #e9e1d2;
+  --kutu-golge: 0 16px 34px rgba(44, 38, 32, .28);
 }
 
 /* 3) Orman & Yosun (sakin, derin çam yeşili & kehribar — uzun çalışma seansları için) */
@@ -221,6 +312,42 @@ body[data-tema="orman"] {
   --bosta-renk: #35473f;
   --menu-hover: rgba(255, 255, 255, .06);
   color-scheme: dark;
+
+  /* Gece şehri sahnesi: gökyüzü, binalar, pencere ışıkları, tenteler, düğme gölgeleri */
+  --gok: #101814;
+  --siluet-1: #1b2b24;
+  --siluet-2: #16231d;
+  --bina-1: #0a100d;
+  --bina-2: #0c1310;
+  --bina-3: #080d0b;
+  --bina-kenar: #20332a;
+  --yer: #070c0a;
+  --yer-cizgi: #375447;
+  --isik0: #22362d;
+  --isik1: #2c6b50;
+  --isik2: #34a176;
+  --isik3: #6ee7b7;
+  --isik4: #e6fff4;
+  --yildiz: #90aba0;
+  --ay: #f3f0c8;
+  --ay-krater: #d8d08c;
+  --ay-golge: #1f3329;
+  --tente-1: #a8542c;
+  --tente-2: #2f7f78;
+  --tente-3: #b7921f;
+  --tente-krem: #dfece5;
+  --isaret: #f87171;
+  --isaret-yazi: #060b09;
+  --mola-renk: #2f8f80;
+  --belirsiz-renk: #90aba0;
+  --ana-golge: #1d7f5a;
+  --isaret-golge: #a63c3c;
+  --ikincil: #2b4438;
+  --ikincil-yazi: #dfece5;
+  --ikincil-golge: #060b09;
+  --secili: #dfece5;
+  --secili-yazi: #182620;
+  --kutu-golge: 0 18px 40px rgba(0, 0, 0, .45);
 }
 
 /* 4) Karbon & Ateş (mat saf karbon + Strava ateş turuncusu & volt) */
@@ -290,6 +417,42 @@ body[data-tema="karbon"] {
   --bosta-renk: #36363f;
   --menu-hover: rgba(255, 255, 255, .06);
   color-scheme: dark;
+
+  /* Gece şehri sahnesi: gökyüzü, binalar, pencere ışıkları, tenteler, düğme gölgeleri */
+  --gok: #0c0c0f;
+  --siluet-1: #1c1c22;
+  --siluet-2: #151519;
+  --bina-1: #070709;
+  --bina-2: #09090b;
+  --bina-3: #050507;
+  --bina-kenar: #24242b;
+  --yer: #050506;
+  --yer-cizgi: #3a3a44;
+  --isik0: #26262e;
+  --isik1: #7a3115;
+  --isik2: #c2441a;
+  --isik3: #ff7a45;
+  --isik4: #ffe1d3;
+  --yildiz: #9b9ba8;
+  --ay: #ffe7da;
+  --ay-krater: #f0bda3;
+  --ay-golge: #24242b;
+  --tente-1: #c2381a;
+  --tente-2: #2f6f7f;
+  --tente-3: #b7791f;
+  --tente-krem: #ededf2;
+  --isaret: #fb7185;
+  --isaret-yazi: #060607;
+  --mola-renk: #2b7f8f;
+  --belirsiz-renk: #9b9ba8;
+  --ana-golge: #b03205;
+  --isaret-golge: #a93e51;
+  --ikincil: #2f2f38;
+  --ikincil-yazi: #ededf2;
+  --ikincil-golge: #060607;
+  --secili: #ededf2;
+  --secili-yazi: #17171b;
+  --kutu-golge: 0 18px 40px rgba(0, 0, 0, .45);
 }
 
 /* 5) Retro Amber (Gruvbox — yazılımcıların en az göz yoran klasik sıcak paleti) */
@@ -359,4 +522,146 @@ body[data-tema="gruvbox"] {
   --bosta-renk: #504945;
   --menu-hover: rgba(235, 219, 178, .07);
   color-scheme: dark;
+
+  /* Gece şehri sahnesi: gökyüzü, binalar, pencere ışıkları, tenteler, düğme gölgeleri */
+  --gok: #1d2021;
+  --siluet-1: #32302f;
+  --siluet-2: #282726;
+  --bina-1: #141617;
+  --bina-2: #171a1b;
+  --bina-3: #101213;
+  --bina-kenar: #3c3836;
+  --yer: #0f1112;
+  --yer-cizgi: #504945;
+  --isik0: #3c3836;
+  --isik1: #79501a;
+  --isik2: #b57614;
+  --isik3: #fabd2f;
+  --isik4: #fbf1c7;
+  --yildiz: #a89984;
+  --ay: #fbf1c7;
+  --ay-krater: #ebdbb2;
+  --ay-golge: #3c3836;
+  --tente-1: #cc241d;
+  --tente-2: #427b58;
+  --tente-3: #d79921;
+  --tente-krem: #fbf1c7;
+  --isaret: #fb4934;
+  --isaret-yazi: #141617;
+  --mola-renk: #689d6a;
+  --belirsiz-renk: #a89984;
+  --ana-golge: #a04f0a;
+  --isaret-golge: #9d1c0e;
+  --ikincil: #504945;
+  --ikincil-yazi: #ebdbb2;
+  --ikincil-golge: #141617;
+  --secili: #ebdbb2;
+  --secili-yazi: #282828;
+  --kutu-golge: 0 18px 40px rgba(0, 0, 0, .45);
+}
+
+/* 6) Gece Şehri (varsayılan): lacivert gök, sarı pencereler, mercan işaret.
+   Renkler Gece_Sehri_Calisma çizimlerinden; CheckPaper ile ortak. */
+body[data-tema="sehir"] {
+  --zemin: #12305a;
+  --nokta: rgba(255, 255, 255, 0);
+  --nokta-doku: rgba(127, 166, 216, .10);
+  --parilti-1: rgba(255, 207, 63, .06);
+  --parilti-2: rgba(255, 122, 107, .05);
+  --kenar: #0b2445;
+  --kart: #0a1f3d;
+  --kart-ic: #0e2a50;
+  --kart-vurgu-turuncu: #2b3a4a;
+  --panel: rgba(10, 31, 61, .94);
+  --panel-ic: #0e2a50;
+  --murekkep: #06172e;
+  --cizgi: #24508c;
+  --cizgi-ince: #1b4070;
+  --yazi: #ffffff;
+  --soluk: #c3d6f0;
+  --golge: 0 0 0 transparent;
+  --golge-kucuk: 0 0 0 transparent;
+
+  --yesil: #ffcf3f;
+  --yesil-parlak: #ffcf3f;
+  --yesil-koyu: #8c6a35;
+  --yesil-uzeri-yazi: #1b1400;
+  --turuncu: #ffcf3f;
+  --turuncu-parlak: #ffcf3f;
+  --vurgu-uzeri-yazi: #1b1400;
+  --sari: #ffcf3f;
+  --kirmizi: #ff7a6b;
+  --kirmizi-uzeri-yazi: #2a0906;
+  --mavi: #7fb0ea;
+  --mor: #b9a8ff;
+  --pembe: #ff9fb8;
+  --turkuaz: #6fc2b6;
+
+  --altin: #ffcf3f;
+  --altin-acik: #fff3c4;
+  --altin-uzeri-yazi: #1b1400;
+  --bronz: #d99a1e;
+  --bronz-uzeri-yazi: #1b1400;
+  --kalkan-renk: #7fa6d8;
+  --kalkan-ic: #d5e4f8;
+  --halka-parilti: rgba(255, 255, 255, .55);
+
+  --hedef-kart-yazi: #ffffff;
+  --hedef-kart-yazi-soluk: #d5e4f8;
+  --hedef-kart-cizgi: rgba(255, 255, 255, .22);
+  --hedef-kart-tamam-zemin: linear-gradient(155deg, #2b5c9b, #1a3f70);
+
+  --ders-zemin: rgba(255, 207, 63, .16);
+  --degil-zemin: rgba(255, 122, 107, .16);
+  --nabiz-renk: rgba(255, 207, 63, .65);
+  --nabiz-golge: 0 0 10px #ffcf3f;
+
+  --ray: #071a33;
+  --cubuk-pasif: #1f4577;
+  --isi0: #1f4577;
+  --isi1: #8c6a35;
+  --isi2: #d99a1e;
+  --isi3: #ffcf3f;
+  --isi4: #fff3c4;
+  --proje-manuel-zemin: rgba(255, 207, 63, .16);
+  --proje-oto-zemin: rgba(127, 166, 216, .18);
+  --bosta-renk: #1d4a83;
+  --menu-hover: rgba(255, 255, 255, .08);
+  color-scheme: dark;
+
+  /* Gece şehri sahnesi: gökyüzü, binalar, pencere ışıkları, tenteler, düğme gölgeleri */
+  --gok: #12305a;
+  --siluet-1: #183f73;
+  --siluet-2: #14355f;
+  --bina-1: #0b2445;
+  --bina-2: #0e2a50;
+  --bina-3: #0a203e;
+  --bina-kenar: #17396a;
+  --yer: #06172e;
+  --yer-cizgi: #24508c;
+  --isik0: #1f4577;
+  --isik1: #8c6a35;
+  --isik2: #d99a1e;
+  --isik3: #ffcf3f;
+  --isik4: #fff3c4;
+  --yildiz: #7fa6d8;
+  --ay: #ffe9ad;
+  --ay-krater: #f0cd78;
+  --ay-golge: #1d4a83;
+  --tente-1: #c2473d;
+  --tente-2: #2f7f78;
+  --tente-3: #d99a1e;
+  --tente-krem: #f7f0dc;
+  --isaret: #ff7a6b;
+  --isaret-yazi: #2a0906;
+  --mola-renk: #2f7f78;
+  --belirsiz-renk: #7c97bd;
+  --ana-golge: #b98200;
+  --isaret-golge: #b8402f;
+  --ikincil: #2b5c9b;
+  --ikincil-yazi: #ffffff;
+  --ikincil-golge: #1a3f70;
+  --secili: #ffffff;
+  --secili-yazi: #12305a;
+  --kutu-golge: 0 18px 40px rgba(0, 0, 0, .45);
 }

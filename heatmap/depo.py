@@ -476,21 +476,39 @@ class Depo:
 
         Kaç oturumun değiştiğini döndürür.
         """
+        return len(self.benzerleri_duzelt_kimlikli(oturum, hukum))
+
+    def benzerleri_duzelt_kimlikli(self, oturum: dict, hukum: str) -> list[int]:
+        """benzerleri_duzelt ile aynı iş; değişen oturumların id'lerini döndürür ("Geri al" için)."""
         if oturum["kaynak"] == "baslik":
             sutun, deger = "baslik", oturum["baslik"]
         elif oturum["kaynak"] == "pencere":
             sutun, deger = "uygulama", oturum["uygulama"]
         else:
-            return 0
+            return []
         with self._baglan() as vt:
             # `sutun` kullanıcıdan gelmiyor (yukarıda iki sabitten biri), o yüzden
             # sorguya doğrudan yazmak güvenli. Değerler ise her zaman "?" ile verilir.
-            imlec = vt.execute(
+            satirlar = vt.execute(
                 f"UPDATE oturumlar SET duzeltme = ?"
-                f" WHERE duzeltme IS NULL AND hukum = ? AND kaynak = ? AND LOWER({sutun}) = LOWER(?)",
+                f" WHERE duzeltme IS NULL AND hukum = ? AND kaynak = ? AND LOWER({sutun}) = LOWER(?)"
+                f" RETURNING id",
                 (hukum, BELIRSIZ, oturum["kaynak"], deger),
-            )
-            return imlec.rowcount
+            ).fetchall()
+            return [satir["id"] for satir in satirlar]
+
+    def duzeltmeleri_geri_al(self, degisenler: list[tuple[int, str]]) -> int:
+        """(oturum id, verilen hüküm) çiftlerinin düzeltmesini kaldırır; kaç oturumun döndüğünü söyler.
+
+        Arada elle başka bir hüküm verilmiş oturuma dokunmaz: yalnızca hâlâ aynı hükmü taşıyanlar döner.
+        """
+        geri_donen = 0
+        with self._baglan() as vt:
+            for oturum_id, hukum in degisenler:
+                geri_donen += vt.execute(
+                    "UPDATE oturumlar SET duzeltme = NULL WHERE id = ? AND duzeltme = ?", (oturum_id, hukum),
+                ).rowcount
+        return geri_donen
 
     def etiketli_tarayici_oturumlari(self) -> list[dict]:
         """Tahmin modelinin eğitim verisi: geçerli hükmü çalışma / çalışma değil olan tarayıcı oturumları.
@@ -505,10 +523,11 @@ class Depo:
             ).fetchall()
         return [dict(s) for s in satirlar]
 
-    def karar_bekleyenler(self, en_fazla: int = 300) -> list[dict]:
+    def karar_bekleyenler(self, en_fazla: int | None = 300) -> list[dict]:
         """Bütün günlerde hâlâ BELİRSİZ olan başlıklar ve uygulamalar, toplam süreye göre çoktan aza.
 
         tur "baslik": aynı sekme başlığı (+ site) bir satır; tur "uygulama": aynı süreç bir satır.
+        en_fazla=None: sınır yok (gerçek toplam sayı ve toplu işaretleme için).
         """
         with self._baglan() as vt:
             basliklar = vt.execute(

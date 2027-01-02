@@ -223,7 +223,9 @@ class ApiTesti(unittest.TestCase):
         css = (static / "stil.css").read_text(encoding="utf-8")
 
         self.assertNotIn("innerHTML", html)
-        js_yorumsuz = re.sub(r"//.*|/\*[\s\S]*?\*/", "", js)
+        # Sayfa dosyaları (sehir.js, kararlar.js) da aynı kurala uyar
+        js_yorumsuz = re.sub(r"//.*|/\*[\s\S]*?\*/", "", "\n".join(
+            dosya.read_text(encoding="utf-8") for dosya in sorted(static.glob("*.js"))))
         for yasak in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
             self.assertNotIn(yasak, js_yorumsuz)
 

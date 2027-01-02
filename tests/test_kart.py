@@ -127,8 +127,8 @@ class KartTesti(unittest.TestCase):
         self.assertTrue(v["tarih_metni"].startswith("18 Kasım 2026"))
         self.assertEqual([g["vurgulu"] for g in v["gunler"]], [False, False, True, False, False, False, False])
 
-    def test_bes_tema_farkli_png_uretir(self):
-        self.assertEqual(KART_TEMALARI, ("gece", "kagit", "orman", "karbon", "gruvbox"))
+    def test_alti_tema_farkli_png_uretir(self):
+        self.assertEqual(KART_TEMALARI, ("sehir", "gece", "kagit", "orman", "karbon", "gruvbox"))
         for tur in ("gunluk", "aylik", "yillik"):
             v = self.veri(tur)
             ciktilar = set()
@@ -137,7 +137,7 @@ class KartTesti(unittest.TestCase):
                 resim = Image.open(io.BytesIO(png))
                 self.assertEqual(resim.size, (1080, 1920))
                 ciktilar.add(png)
-            self.assertEqual(len(ciktilar), 5)
+            self.assertEqual(len(ciktilar), 6)
         with self.assertRaises(ValueError):
             kart_ciz(self.veri("gunluk"), tema="bilinmeyen")
 

@@ -9,13 +9,15 @@ from heatmap.kart import KART_TEMALARI
 STATIK = Path(__file__).resolve().parent.parent / "heatmap" / "web" / "static"
 TEMALAR_CSS = STATIK / "temalar.css"
 STIL_CSS = STATIK / "stil.css"
+SEHIR_CSS = STATIK / "sehir.css"
 INDEX_HTML = STATIK / "index.html"
 DASHBOARD_HTML = STATIK / "dashboard.html"
 UYGULAMA_JS = STATIK / "uygulama.js"
 
 # Yalnızca :root içinde tanımlanan ortak sabit değişkenler (temaya göre değişmeyen)
 ORTAK_SABITLER = {
-    "--mono",
+    "--mono", "--yazi-tipi",
+    "--ornek-sehir", "--ornek-sehir-vurgu",
     "--ornek-gece", "--ornek-gece-vurgu",
     "--ornek-kagit", "--ornek-kagit-vurgu",
     "--ornek-orman", "--ornek-orman-vurgu",
@@ -124,6 +126,8 @@ class TemaSabitRenkVeKontrastTesti(unittest.TestCase):
         renk_deseni = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(")
         stil_temiz = _yorumlari_temizle(STIL_CSS.read_text(encoding="utf-8"))
         self.assertEqual(renk_deseni.findall(stil_temiz), [], "stil.css içinde sabit renk kodu bulundu")
+        sehir_temiz = _yorumlari_temizle(SEHIR_CSS.read_text(encoding="utf-8"))
+        self.assertEqual(renk_deseni.findall(sehir_temiz), [], "sehir.css içinde sabit renk kodu bulundu")
 
         dash_html = DASHBOARD_HTML.read_text(encoding="utf-8")
         dash_stil = _yorumlari_temizle(re.search(r"<style>([\s\S]*?)</style>", dash_html).group(1))
@@ -167,9 +171,9 @@ class YerlesimTestleri(unittest.TestCase):
 
     def test_ana_sutunlar_icerige_gore_genislemez(self):
         # Düz "1fr" sütunu içeriğinden dar olamaz; geniş ısı haritası sayfayı sağa taşırır
-        css = _yorumlari_temizle(STIL_CSS.read_text(encoding="utf-8"))
+        css = _yorumlari_temizle(SEHIR_CSS.read_text(encoding="utf-8"))
         kabuk = re.findall(r"\.kabuk\s*\{[^}]*grid-template-columns:\s*([^;]+);", css)
-        self.assertEqual(kabuk, ["256px minmax(0, 1fr)", "minmax(0, 1fr)"])
+        self.assertEqual(kabuk, ["minmax(0, 1fr)"])
 
 
 if __name__ == "__main__":
