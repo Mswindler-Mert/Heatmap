@@ -37,6 +37,11 @@ def gizli_listeyi_oku(ayarlar: dict) -> list[str]:
     return [k.strip() for k in liste if isinstance(k, str) and len(k.strip()) >= GIZLI_EN_KISA]
 
 
+def gorunen_adlari_oku(ayarlar: dict) -> dict[str, str]:
+    """[adlar] tablosu, küçük harfli süreç adıyla: {"code.exe": "VS Code"}."""
+    return {surec.lower(): ad for surec, ad in ayarlar.get("adlar", {}).items() if isinstance(ad, str)}
+
+
 class Takipci:
     def __init__(self, ayarlar: dict, depo: Depo, dedektorler: list[Dedektor], motor: KararMotoru,
                  oturum_bitis_kancasi=None):
@@ -51,6 +56,7 @@ class Takipci:
         self._aktif_proje: str | None = None
         self._proje_kurallari: dict[str, list[str]] = dict(ayarlar.get("proje_kurallari", {}))
         self._gizli_liste = gizli_listeyi_oku(ayarlar)
+        self._gorunen_adlar = gorunen_adlari_oku(ayarlar)
         self._oturum_id = None          # Şu an açık olan oturumun veritabanı numarası
         self._oturum_baslangic = None
         self._son_kayit = 0.0           # Açık oturumun veritabanına yazılmış son bitiş anı
@@ -112,6 +118,7 @@ class Takipci:
                 self.motor.durdurma_sn = tolerans["durdurma_sn"]
             self._proje_kurallari = dict(ayarlar.get("proje_kurallari", {}))
             self._gizli_liste = gizli_listeyi_oku(ayarlar)
+            self._gorunen_adlar = gorunen_adlari_oku(ayarlar)
 
     def _gizliyse_ortu(self, anlik: Durum, sinyaller: dict[str, Sinyal]) -> Durum:
         """Öndeki pencere [gizlilik] gizli_liste'deyse adı, başlığı ve sitesi olmayan bir durum döndürür.
@@ -121,14 +128,20 @@ class Takipci:
         """
         if not self._gizli_liste:
             return anlik
-        detay = sinyaller["pencere"].detay if "pencere" in sinyaller else {}
-        metinler = [anlik.uygulama, anlik.baslik, anlik.alan_adi, detay.get("surec", ""), detay.get("baslik", "")]
+        pencere = sinyaller["pencere"].detay if "pencere" in sinyaller else {}
+        sekme = sinyaller["baslik"].detay if "baslik" in sinyaller else {}
+        surec = pencere.get("surec", "") or anlik.uygulama
+        # Görünen ad da aranır: kullanıcı listeye "Code.exe" değil "VS Code" yazar.
+        metinler = [surec, self._gorunen_adlar.get(surec.lower(), ""), pencere.get("baslik", ""),
+                    anlik.baslik, sekme.get("alan_adi", "") or anlik.alan_adi]
         if not any(kelime_gecer_mi(metin, gizli) for gizli in self._gizli_liste for metin in metinler if metin):
             return anlik
         sinyaller.clear()   # Modül açıklamalarında da uygulama adı geçiyor
         sinyaller[GIZLI] = Sinyal(GIZLI, DERS_DEGIL, "Gizli listende")
         if anlik.hukum == DEVAM or anlik.kaynak == "bosta":
             return anlik    # Bu kararların içinde zaten ad ve başlık yok
+        if anlik.kaynak == "kamera" and anlik.hukum == DERS_DEGIL:
+            return replace(anlik, uygulama="", baslik="", alan_adi="")   # Masada değil: karar kalır, ad gider
         return Durum(DERS_DEGIL, baglam=GIZLI, kaynak=GIZLI, aciklama="Gizli listende", baslik=GIZLI_ADI,
                      geriye_sn=anlik.geriye_sn)
 

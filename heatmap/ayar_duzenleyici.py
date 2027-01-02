@@ -93,6 +93,7 @@ ALANLAR: list[dict] = [
      "etiket": "Gizli uygulama ve siteler",
      "aciklama": "Her satıra bir uygulama, site ya da kelime (en az 3 harf), örn. WhatsApp. Kayda adı ve "
                  "başlığı yazılmaz; yalnızca 'Gizli' ve süresi kalır. Çalışma sayılmaz, buluta gitmez. "
+                 "Site adresi yalnızca tarayıcı eklentisiyle tanınır; eklenti yoksa başlıkta geçen bir kelime yaz. "
                  "Önceki kayıtları değiştirmez."},
 
     # --- Öğrenen tahmin ---

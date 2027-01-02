@@ -17,8 +17,9 @@ from heatmap.dedektorler.pencere import PencereDedektoru
 from heatmap.dedektorler.tarayici import TarayiciDedektoru
 from heatmap.depo import Depo
 from heatmap.disa_aktar import oturumlar_csv
-from heatmap.motor import Durum, KararMotoru
+from heatmap.motor import Durum, KararMotoru, anlik_karar
 from heatmap.ozet import Adlandirici
+from heatmap.sinyal import BELIRSIZ, DERS_DEGIL, FIKRIM_YOK, Sinyal
 from heatmap.takipci import Takipci, gizli_listeyi_oku
 from heatmap.web.api import uygulama_olustur
 from tests.test_takipci import AYARLAR, T0
@@ -92,6 +93,28 @@ class GizliListeTesti(unittest.TestCase):
         self.ilerle(30)
         self.assertEqual(self.takipci.durum()["kaynak"], "bosta")
         self.assertNotIn("WhatsApp", repr(self.takipci.durum()))
+
+    def test_kamera_masada_degil_derse_karar_kalir_ad_gider(self):
+        sinyaller = {
+            "pencere": Sinyal("pencere", FIKRIM_YOK, "", {"surec": "WhatsApp.exe", "baslik": "Ayşe ile sohbet"}),
+            "kamera": Sinyal("kamera", DERS_DEGIL, "Yüz görünmüyor", {"kamera_durumu": "yok", "sure_sn": 30}),
+        }
+        durum = self.takipci._gizliyse_ortu(anlik_karar(sinyaller), sinyaller)
+        self.assertEqual((durum.kaynak, durum.uygulama, durum.baslik, durum.geriye_sn), ("kamera", "", "", 30))
+        self.assertNotIn("pencere", sinyaller)
+
+    def test_gorunen_ad_ve_eklentinin_bildirdigi_site_eslesir(self):
+        self.takipci.ayarlari_uygula(
+            {**self.ayarlar, "adlar": {"Code.exe": "VS Code"}, "gizlilik": {"gizli_liste": ["vs code", "bankam.com"]}},
+            self.takipci.dedektorler)
+        self.pencere = ("Code.exe", "main.py")
+        self.ilerle(30)
+        self.assertNotIn("Code.exe", self.veritabani_metni())
+        sinyaller = {
+            "pencere": Sinyal("pencere", FIKRIM_YOK, "", {"surec": "chrome.exe", "baslik": "Hesabım"}),
+            "baslik": Sinyal("baslik", BELIRSIZ, "", {"temiz_baslik": "Hesabım", "alan_adi": "www.bankam.com"}),
+        }
+        self.assertEqual(self.takipci._gizliyse_ortu(anlik_karar(sinyaller), sinyaller).kaynak, "gizli")
 
     def test_listede_olmayan_pencere_etkilenmez(self):
         self.pencere = ("Code.exe", "WhatsAppKlonu.py")   # Tam kelime değil
