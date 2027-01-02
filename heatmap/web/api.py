@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 import hashlib
 import json
+import math
 from pathlib import Path
 import secrets
 import sys
@@ -48,6 +49,7 @@ from heatmap.ozet import (
     saat_gun_matrisi, seri_ozeti, verimli_saatler, zaman_cizelgesi,
 )
 from heatmap.proje import PROJE_EN_UZUN, proje_temizle
+from heatmap.sinyal import GIZLI
 from heatmap.takipci import Takipci
 from heatmap.zincir import halka_tak_dogrula, zincir_durumu
 
@@ -265,7 +267,7 @@ def _saat(epoch: float) -> str:
 def _gorunen_ad(kayit: dict, adlandirici: Adlandirici) -> str:
     """Bir oturumun ya da anlık durumun ekranda görünecek adı (asla pencere başlığı değil)."""
     kaynak = kayit.get("kaynak")
-    if kaynak in ("pencere", "baslik"):
+    if kaynak in ("pencere", "baslik", GIZLI):
         return adlandirici.etiket(kayit)[0]
     if kaynak == "bosta":
         return "Bilgisayar başında değil"
@@ -670,7 +672,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         ve sayılar döner.
         """
         d = takipci.durum()
-        if d.get("kaynak") in ("pencere", "baslik"):
+        if d.get("kaynak") in ("pencere", "baslik", GIZLI):
             simdiki, _ = ortam.adlandirici.etiket({k: d.get(k) for k in ("kaynak", "uygulama", "baslik", "alan_adi")})
         elif d.get("kaynak") == "bosta":
             simdiki = "Bilgisayar başında değil"
@@ -900,6 +902,25 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                 satir["oneri"] = oneri(o["baslik"], o.get("alan_adi"))
             sonuc.append(satir)
         return sonuc
+
+    @app.get("/api/ekransiz-araliklar")
+    def ekransiz_araliklar():
+        """Bugün ekran başından kalkılıp dönülen uzun aralar ("defterden mi çalıştın?"), yeniden eskiye.
+
+        `baslangic_saat` ve `sure_dk` doğrudan /api/oturumlar/manuel'e verilebilir (tam dakikaya kırpılmış).
+        """
+        if not ortam.ayarlar.get("bosta", {}).get("donuste_sor", True):
+            return {"araliklar": []}
+        araliklar = []
+        for a in depo.ekransiz_araliklar(depo.bugun()):
+            bas = math.ceil(a["baslangic"] / 60) * 60
+            araliklar.append({
+                "baslangic": _saat(a["baslangic"]),
+                "bitis": _saat(a["bitis"]),
+                "baslangic_saat": datetime.fromtimestamp(bas).strftime("%H:%M"),
+                "sure_dk": max(1, int((a["bitis"] - bas) // 60)),
+            })
+        return {"araliklar": araliklar}
 
     @app.post("/api/oturumlar/manuel")
     def manuel_oturum_ekle(istek: ManuelOturumIstegi):

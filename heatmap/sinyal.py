@@ -16,6 +16,10 @@ FIKRIM_YOK = "fikrim_yok"    # "Bu durum benim alanım değil, beni sayma"
 DEVAM = "devam"              # "Bunu yok say: sayaç az önce ne durumdaysa öyle kalsın"
                              # (örn. takip panelinin kendi sekmesine bakarken)
 
+# Kullanıcının gizli listesindeki pencere: kaydın `kaynak` değeri ve görünen adı (bkz. takipci.py).
+GIZLI = "gizli"
+GIZLI_ADI = "Gizli"
+
 
 @dataclass
 class Sinyal:

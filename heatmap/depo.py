@@ -779,6 +779,57 @@ class Depo:
             "sure_sn": round(secilen["bitis"] - secilen["baslangic"]),
         }
 
+    def suren_ders_blogu(self, simdi: float, ara_tolerans_sn: float = 180.0) -> dict | None:
+        """Şu an süren çalışma bloğu: `ara_tolerans_sn` ve daha kısa aralar bloğu bölmez.
+
+        Mola hatırlatması için. Blok bitmişse (son çalışma o kadar süredir yoksa) None döner.
+        Elle eklenen ve tablet/telefon oturumları sayılmaz: ekran başındaki süreyi ölçer.
+        """
+        with self._baglan() as vt:
+            satirlar = vt.execute(
+                f"SELECT baslangic, bitis FROM oturumlar"
+                f" WHERE {_ETKIN_HUKUM} = ? AND COALESCE(kaynak, '') NOT IN ('manuel', {_MOBIL_SQL})"
+                f" AND bitis > ? AND baslangic <= ? ORDER BY bitis DESC",
+                (DERS, simdi - 24 * 3600, simdi),
+            ).fetchall()
+        baslangic = simdi
+        for satir in satirlar:   # Yeniden eskiye: ara kısa kaldıkça blok geriye uzar
+            if baslangic - satir["bitis"] > ara_tolerans_sn:
+                break
+            baslangic = min(baslangic, satir["baslangic"])
+        if baslangic >= simdi:
+            return None
+        return {"baslangic": baslangic, "sure_sn": round(simdi - baslangic)}
+
+    def ekransiz_araliklar(self, gun: date, en_az_sn: float = 15 * 60, en_cok_sn: float = 4 * 3600) -> list[dict]:
+        """O gün ekran başından kalkılıp DÖNÜLEN uzun aralar, yeniden eskiye ("defterden mi çalıştın?").
+
+        Boşta kalma, uyku ve kapalı program aynı şekilde ara sayılır. Henüz dönülmemiş ara ve elle
+        eklenen ya da tabletten gelen çalışmayla dolmuş ara listeye girmez.
+        """
+        gun_bas, gun_bit = self.gun_araligi(gun)
+        oturumlar = sorted(self.oturumlari_getir(gun_bas, gun_bit), key=lambda o: o["baslangic"])
+        ekran, baska = [], []
+        for o in oturumlar:
+            hukum = o["duzeltme"] or o["hukum"]
+            if o["kaynak"] == "manuel" or o["kaynak"] in MOBIL_KAYNAKLARI:
+                baska.append(o)
+            elif o["kaynak"] == "bosta" or (o["kaynak"] == "kamera" and hukum != DERS):
+                continue   # Masada değil
+            else:
+                ekran.append(o)
+
+        araliklar = []
+        son_bitis = None
+        for o in ekran:
+            bas = max(o["baslangic"], gun_bas)
+            if son_bitis is not None and en_az_sn <= bas - son_bitis <= en_cok_sn:
+                dolu = sum(max(0.0, min(b["bitis"], bas) - max(b["baslangic"], son_bitis)) for b in baska)
+                if dolu < 60:
+                    araliklar.append({"baslangic": son_bitis, "bitis": bas})
+            son_bitis = max(son_bitis or 0.0, min(o["bitis"], gun_bit))
+        return araliklar[::-1]
+
     def gunluk_sureler(self, ilk_gun: date, son_gun: date) -> list[dict]:
         """İki tarih arasındaki (ikisi de dahil) her gün için ders süresi.
 

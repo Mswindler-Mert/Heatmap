@@ -22,7 +22,7 @@ from heatmap.gun import GUN_BASLANGICI_EN_GEC, gun_baslangici_coz, gun_baslangic
 #   tur      : tamsayi | metin | liste | secim | evet_hayir | saat ("SS:DD")
 #              | tarih ("YYYY-AA-GG" ya da boş)
 #   etiket   : arayüzde görünen ad;  aciklama: kısa yardım metni
-#   en_az / en_cok (tamsayi), en_uzun (metin), secenekler (secim: [(değer, görünen ad), ...])
+#   en_az / en_cok (tamsayi), en_uzun (metin), oge_en_kisa (liste), secenekler (secim: [(değer, görünen ad), ...])
 ALANLAR: list[dict] = [
     # --- Hedef ve süreler ---
     {"grup": "Hedef ve süreler", "anahtar": "hedef.gunluk_dk", "tur": "tamsayi", "etiket": "Günlük hedef",
@@ -49,6 +49,9 @@ ALANLAR: list[dict] = [
      "birim": "sn", "en_az": 10, "en_cok": 7200, "aciklama": "Klavye/fare bu kadar kullanılmazsa 'başında değil'."},
     {"grup": "Hedef ve süreler", "anahtar": "bosta.video_esik_sn", "tur": "tamsayi", "etiket": "Video izlerken eşik",
      "birim": "sn", "en_az": 60, "en_cok": 21600, "aciklama": "Video izlerken boşta kalmaya izin verilen süre."},
+    {"grup": "Hedef ve süreler", "anahtar": "bosta.donuste_sor", "tur": "evet_hayir",
+     "etiket": "Uzun aradan dönünce sor",
+     "aciklama": "15 dakikadan uzun ayrılıp dönünce Bugün ekranında defterden çalışıp çalışmadığını sorar."},
 
     # --- Uygulamalar ---
     {"grup": "Uygulamalar", "anahtar": "pencere.ders_surecleri", "tur": "liste", "etiket": "Çalışma uygulamaları",
@@ -76,6 +79,13 @@ ALANLAR: list[dict] = [
     {"grup": "Tarayıcı ve siteler", "anahtar": "baslik.yok_sayilan_basliklar", "tur": "liste",
      "etiket": "Yok sayılan sekmeler", "aciklama": "Bunlara bakmak sayacı etkilemez. 'Takip Paneli'ni silme."},
 
+    # --- Gizlilik ---
+    {"grup": "Gizlilik", "anahtar": "gizlilik.gizli_liste", "tur": "liste", "oge_en_kisa": 3,
+     "etiket": "Gizli uygulama ve siteler",
+     "aciklama": "Her satıra bir uygulama, site ya da kelime (en az 3 harf), örn. WhatsApp. Kayda adı ve "
+                 "başlığı yazılmaz; yalnızca 'Gizli' ve süresi kalır. Çalışma sayılmaz, buluta gitmez. "
+                 "Önceki kayıtları değiştirmez."},
+
     # --- Öğrenen tahmin ---
     {"grup": "Öğrenen tahmin", "anahtar": "tahmin.etkin", "tur": "evet_hayir", "etiket": "Tahmin önerileri",
      "aciklama": "Karar bekleyen başlıklar için 'Tahmin: çalışma %87' önerisi göster."},
@@ -101,6 +111,9 @@ ALANLAR: list[dict] = [
     {"grup": "Diğer", "anahtar": "bildirim.hatirlatma_saati", "tur": "tamsayi",
      "etiket": "Hatırlatma saati", "birim": "saat", "en_az": 0, "en_cok": 23,
      "aciklama": "Akşam hatırlatmasının gönderileceği saat (0–23)."},
+    {"grup": "Diğer", "anahtar": "bildirim.mola_hatirlatma_dk", "tur": "tamsayi",
+     "etiket": "Mola hatırlatması", "birim": "dk", "en_az": 0, "en_cok": 360,
+     "aciklama": "Bu kadar ara vermeden çalışınca bir kez hatırlatır. Kapatmak için 0."},
     {"grup": "Diğer", "anahtar": "bildirim.uzun_odak_bildirim", "tur": "evet_hayir",
      "etiket": "Uzun odak bloğu bildirimi",
      "aciklama": "Kesintisiz uzun bir çalışma bloğunu bitirdiğinde masaüstü bildirimi göster."},
@@ -292,6 +305,8 @@ def _tek_degeri_dogrula(alan: dict, deger):
                 continue
             if len(oge) > OGE_EN_UZUN:
                 return None, f"Bir öğe en fazla {OGE_EN_UZUN} karakter olabilir."
+            if len(oge) < alan.get("oge_en_kisa", 1):
+                return None, f"'{oge}' çok kısa: en az {alan['oge_en_kisa']} harf olmalı."
             gorulen.add(oge.lower())
             temiz.append(oge)
         if len(temiz) > LISTE_EN_FAZLA:

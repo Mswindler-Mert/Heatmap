@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from heatmap.dedektorler.baslik import alan_eslesir_mi, son_gecis_yeri
 from heatmap.depo import MOBIL_KAYNAKLARI
 from heatmap.proje import ETIKETSIZ_PROJE
+from heatmap.sinyal import GIZLI, GIZLI_ADI
 
 GUN_ADLARI = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 DIGER_WEB = "Diğer web"
@@ -88,6 +89,8 @@ class Adlandirici:
         DİKKAT (gizlilik): Buradan dönen ad asla sekme başlığının kendisi değildir;
         yalnızca ayar dosyasındaki site/uygulama adlarından biridir.
         """
+        if oturum.get("kaynak") == GIZLI:
+            return GIZLI_ADI, "uygulama"
         if oturum.get("kaynak") == "baslik":  # Tarayıcı oturumu
             if oturum.get("alan_adi"):  # Eklenti site adını bildirmişse en güvenilir bilgi o
                 return self.alan_adindan_site(oturum["alan_adi"]), "site"
@@ -114,7 +117,7 @@ def zaman_cizelgesi(depo, adlandirici: "Adlandirici", gun: date) -> dict:
         hukum = o["duzeltme"] or o["hukum"]
         if o["kaynak"] == "bosta":
             ad, tur = "Bilgisayar başında değil", "bosta"
-        elif o["kaynak"] in ("pencere", "baslik"):
+        elif o["kaynak"] in ("pencere", "baslik", GIZLI):
             ad, tur = adlandirici.etiket(o)
         else:
             ad, tur = adlandirici.uygulama_adi(o["uygulama"] or ""), "uygulama"

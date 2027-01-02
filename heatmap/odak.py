@@ -8,7 +8,7 @@ from datetime import date, datetime, time as dt_time
 from heatmap import gun as gun_modulu
 from heatmap.depo import ders_parcalari
 from heatmap.ozet import Adlandirici
-from heatmap.sinyal import DERS
+from heatmap.sinyal import DERS, GIZLI
 
 DERIN_BLOK_ESIK_SN = 25 * 60     # >= 25 dk kesintisiz çalışma derin odak bloğu sayılır
 MIKRO_BOSLUK_SN = 2 * 60         # <= 2 dk mikro geçiş boşlukları aynı bloğa birleştirilir
@@ -20,7 +20,7 @@ def _oturum_etiketi(oturum: dict, adlandirici: Adlandirici | None) -> tuple[str,
     """Bağlam değişimi sayımı için oturumun (görünen_ad, kategori) ikilisini döndürür."""
     kaynak = oturum.get("kaynak") or ""
     if adlandirici is not None:
-        if kaynak in ("pencere", "baslik"):
+        if kaynak in ("pencere", "baslik", GIZLI):
             ad, _ = adlandirici.etiket(oturum)
         else:
             ad = adlandirici.uygulama_adi(oturum.get("uygulama") or "")

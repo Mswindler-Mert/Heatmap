@@ -13,10 +13,11 @@ import threading
 import time
 from datetime import datetime
 
+from heatmap.dedektorler.baslik import kelime_gecer_mi
 from heatmap.depo import Depo
 from heatmap.motor import Durum, KararMotoru, anlik_karar
 from heatmap.proje import proje_ayristir, proje_kurali_eslestir, proje_temizle
-from heatmap.sinyal import DERS, DEVAM, FIKRIM_YOK, Dedektor, Sinyal
+from heatmap.sinyal import DERS, DERS_DEGIL, DEVAM, FIKRIM_YOK, GIZLI, GIZLI_ADI, Dedektor, Sinyal
 
 # İki tarama arasında bundan uzun boşluk varsa bilgisayar uyumuş demektir.
 UYKU_ESIGI_SN = 30
@@ -26,6 +27,14 @@ SAAT_GERI_ESIGI_SN = 5
 # Süren oturumun bitiş anı veritabanına bu sıklıkta yazılır. Program çökse
 # ya da elektrik kesilse bile en fazla bu kadar saniye kaybolur.
 KAYIT_ARALIGI_SN = 5
+# Bundan kısa gizli kelime yok sayılır: "x" ya da "ai" ders sekmelerini de gizlerdi.
+GIZLI_EN_KISA = 3
+
+
+def gizli_listeyi_oku(ayarlar: dict) -> list[str]:
+    """[gizlilik] gizli_liste: kaydında adı ve başlığı yazılmayacak uygulama, site ve kelimeler."""
+    liste = ayarlar.get("gizlilik", {}).get("gizli_liste", [])
+    return [k.strip() for k in liste if isinstance(k, str) and len(k.strip()) >= GIZLI_EN_KISA]
 
 
 class Takipci:
@@ -41,6 +50,7 @@ class Takipci:
         self.duraklatildi = False
         self._aktif_proje: str | None = None
         self._proje_kurallari: dict[str, list[str]] = dict(ayarlar.get("proje_kurallari", {}))
+        self._gizli_liste = gizli_listeyi_oku(ayarlar)
         self._oturum_id = None          # Şu an açık olan oturumun veritabanı numarası
         self._oturum_baslangic = None
         self._son_kayit = 0.0           # Açık oturumun veritabanına yazılmış son bitiş anı
@@ -101,10 +111,30 @@ class Takipci:
             if "durdurma_sn" in tolerans:
                 self.motor.durdurma_sn = tolerans["durdurma_sn"]
             self._proje_kurallari = dict(ayarlar.get("proje_kurallari", {}))
+            self._gizli_liste = gizli_listeyi_oku(ayarlar)
+
+    def _gizliyse_ortu(self, anlik: Durum, sinyaller: dict[str, Sinyal]) -> Durum:
+        """Öndeki pencere [gizlilik] gizli_liste'deyse adı, başlığı ve sitesi olmayan bir durum döndürür.
+
+        Burada, kayıttan ve arayüz özetinden ÖNCE yapılır: gizli bir ad veritabanına, canlı duruma,
+        karar listesine, tahmin modeline ya da buluta hiç ulaşmaz.
+        """
+        if not self._gizli_liste:
+            return anlik
+        detay = sinyaller["pencere"].detay if "pencere" in sinyaller else {}
+        metinler = [anlik.uygulama, anlik.baslik, anlik.alan_adi, detay.get("surec", ""), detay.get("baslik", "")]
+        if not any(kelime_gecer_mi(metin, gizli) for gizli in self._gizli_liste for metin in metinler if metin):
+            return anlik
+        sinyaller.clear()   # Modül açıklamalarında da uygulama adı geçiyor
+        sinyaller[GIZLI] = Sinyal(GIZLI, DERS_DEGIL, "Gizli listende")
+        if anlik.hukum == DEVAM or anlik.kaynak == "bosta":
+            return anlik    # Bu kararların içinde zaten ad ve başlık yok
+        return Durum(DERS_DEGIL, baglam=GIZLI, kaynak=GIZLI, aciklama="Gizli listende", baslik=GIZLI_ADI,
+                     geriye_sn=anlik.geriye_sn)
 
     def _proje_coz(self, durum: Durum) -> tuple[str, str]:
         """(proje_adi, kaynak_turu) döndürür: manuel > [proje_kurallari] > otomatik IDE; bosta hariç."""
-        if durum.kaynak == "bosta":
+        if durum.kaynak in ("bosta", GIZLI):
             return "", ""
         if self._aktif_proje:
             return self._aktif_proje, "manuel"
@@ -214,7 +244,7 @@ class Takipci:
                     sinyaller[dedektor.ad] = Sinyal(dedektor.ad, FIKRIM_YOK, f"Modül hatası: {hata}")
 
             # 2) ve 3) Karar + aktif ders/proje etiketi
-            anlik = anlik_karar(sinyaller)
+            anlik = self._gizliyse_ortu(anlik_karar(sinyaller), sinyaller)
             if anlik.hukum != DEVAM:
                 etkin_proje, _ = self._proje_coz(anlik)
                 anlik = self._baglama_proje_ekle(anlik, etkin_proje)

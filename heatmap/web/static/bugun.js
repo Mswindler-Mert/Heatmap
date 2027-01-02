@@ -84,6 +84,44 @@ function seriyiCiz(z) {
   $("seri-kalkan").title = "Bir gün boş kalırsa yedek kalkan seriyi korur.";
 }
 
+// ---------- "Defterden mi çalıştın?" ----------
+
+let defterAraligi = null;         // Sorulan ara: /api/ekransiz-araliklar'ın bir öğesi
+
+// Yalnızca en son ara sorulur. Cevaplanınca ondan eskiler de sorulmuş sayılır (soru zinciri olmasın).
+async function defterSorusunuYenile() {
+  if (aktifSayfa !== "ozet") return;
+  const { araliklar } = await api("/api/ekransiz-araliklar");
+  const ara = araliklar[0];
+  defterAraligi = ara && ara.bitis > (hatirla("heatmap_defter") || "") ? ara : null;
+  $("defter-soru").hidden = !defterAraligi;
+  if (!defterAraligi) return;
+  const saat = (iso) => iso.slice(11, 16).replace(":", ".");
+  $("defter-soru-yazi").textContent = `${saat(ara.baslangic)} ile ${saat(ara.bitis)} arası ekranda değildin. Defterden mi çalıştın?`;
+}
+
+async function defterCevabi(evet) {
+  const ara = defterAraligi;
+  if (!ara) return;
+  const oncekiCevap = hatirla("heatmap_defter") || "";
+  $("defter-soru").hidden = true;
+  defterAraligi = null;
+  hatirla("heatmap_defter", ara.bitis);
+  if (!evet) return;
+  try {
+    const { oturum } = await apiGonder("/api/oturumlar/manuel", "POST",
+      { tarih: bugunMetni(), sure_dk: ara.sure_dk, baslangic_saat: ara.baslangic_saat });
+    kararBildir(`${sureBicimi(ara.sure_dk * 60)} eklendi`, async () => {
+      await apiGonder(`/api/oturumlar/${oturum.id}`, "DELETE");
+      hatirla("heatmap_defter", oncekiCevap);
+    });
+  } catch {
+    hatirla("heatmap_defter", oncekiCevap);
+    kararBildir("Eklenemedi.");
+  }
+  hepsiniYenile(true);
+}
+
 // ---------- Sokak ve tren ----------
 
 function sehriGuncelle(veri) {
@@ -265,6 +303,8 @@ function bugunKur() {
   odakPaneliniCiz();
 
   $("odak-ac").addEventListener("click", () => kutuyuAc("odak-panel"));
+  $("defter-evet").addEventListener("click", () => defterCevabi(true));
+  $("defter-hayir").addEventListener("click", () => defterCevabi(false));
   $("odak-baslat-dugme").addEventListener("click", odakBaslat);
   $("odak-ders-yeni").addEventListener("keydown", (olay) => { if (olay.key === "Enter") odakBaslat(); });
   $("paylas-ac").addEventListener("click", () => {

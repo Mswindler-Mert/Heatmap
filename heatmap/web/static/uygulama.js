@@ -11,7 +11,7 @@ const HUKUM_ADI = {
   fikrim_yok: "fikri yok",
   devam: "yok sayılıyor",
 };
-const KAYNAK_ADI = { pencere: "Pencere", tarayici: "Tarayıcı", baslik: "Başlık", bosta: "Boşta", kamera: "Kamera", motor: "Motor", manuel: "Manuel", tablet: "Tablet", telefon: "Telefon" };
+const KAYNAK_ADI = { pencere: "Pencere", tarayici: "Tarayıcı", baslik: "Başlık", bosta: "Boşta", kamera: "Kamera", motor: "Motor", manuel: "Manuel", gizli: "Gizli", tablet: "Tablet", telefon: "Telefon" };
 const KURAL_TURU = { surec: "Uygulama", baslik: "Tam başlık", kelime: "Kelime", alan: "Site" };
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -2104,6 +2104,7 @@ async function hepsiniYenile(zorla) {
       bekleyenleriYenile(),
       kurallariYenile(),
       geneliYenile(),
+      defterSorusunuYenile(),
     ]);
   } catch (hata) {
     console.error(hata);

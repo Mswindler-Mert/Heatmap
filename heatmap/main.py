@@ -297,10 +297,13 @@ def main() -> None:
                 acik_oturum_id=durum.get("oturum_id"),
                 calisiyor=bool(durum.get("calisiyor")),
             )
+            # Odak oturumunun kendi mola ritmi var; o sürerken ayrıca hatırlatma.
+            suren_blok = (depo.suren_ders_blogu(time.time())
+                          if durum.get("calisiyor") and odak_oturumu.durum()["durum"] == "bosta" else None)
             bildirimler.extend(bildirimci.kontrol_et(
                 simdi_dt, durum["bugun_ders_sn"], hedef,
                 z["zincir_uzunlugu"], calisan["ayarlar"],
-                tamamlanan_blok=tamamlanan_blok, bugun=bugun,
+                tamamlanan_blok=tamamlanan_blok, bugun=bugun, suren_blok=suren_blok,
             ))
         return bildirimler
 
