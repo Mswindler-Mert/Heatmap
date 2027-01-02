@@ -4,6 +4,11 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Gece şehri teması (`temalar.css`, `sehir.css`, `sehir.js`):** Yeni varsayılan görünüm; lacivert gök, sarı pencereler, yuvarlak yazı. Yazı tipi uygulamayla gelir, internetten yüklenmez. Eski 5 tema Ayarlar'ın başında duruyor; paylaşım kartında da yeni tema var.
+- **Menü üçe indi:** Bugün, Geçmiş, Kararlar. Arkadaşlar ve Ayarlar sağ üstte simge. Sol menüdeki duraklatma, mini sayaç, açılışta başlatma ve CSV bağlantıları Ayarlar'ın başına taşındı.
+- **Kararlar tek ekran (`kararlar.js`):** Önce emin olunan pencereler tek düğmeyle işaretlenir, sonra en uzun 20 kayıt tek tek sorulur (C: çalışmaydı, D: değildi, boşluk: geç). Kalan küçük kayıtlar "Yine de göster" ile açılır.
+- **Kararlarda "Geri al" (`POST /api/karar-bekleyenler/geri-al`):** Hem toplu hem tek karar geri alınabilir (Z tuşu da olur); o kararla eklenen kalıcı kural da silinir. Uygulama yeniden başlayınca eski kararlar geri alınamaz.
+- **Bekleyenlerin gerçek sayısı (`GET /api/karar-bekleyenler/sayi`):** Sayı 300'de takılıyordu. Toplu işaretleme de artık ilk 300 kaydı değil hepsini kapsar.
 - **Mini sayaca tıklayınca donma düzeldi (`heatmap/windows_api.py`):** Sayaç öndeyken takip döngüsü ile sayaç penceresi birbirini bekleyip kilitlenebiliyor, "Python yanıt vermiyor" uyarısı çıkıyor ve takip duruyordu.
 - **Tepsi ikonu geçici hatada durmuyor (`heatmap/tepsi.py`):** Veritabanı bir an meşgul olunca ikonun rengi ve bildirimler yeniden başlatana kadar duruyordu; artık sonraki saniyede devam ediyor.
 - **Yeni hesaplarda en kısa şifre 8 karakter (`heatmap/bulut.py`):** Var olan hesaplar eski şifreleriyle girmeye devam eder.

@@ -139,9 +139,8 @@ body[data-tema="sehir"] .sahne-not .yazi-dugme { color: var(--turuncu); }
   border-radius: .5rem;
   cursor: pointer;
 }
-.kutucuk input:checked {
-  background: linear-gradient(var(--vurgu-uzeri-yazi), var(--vurgu-uzeri-yazi)) center / 46% 46% no-repeat var(--turuncu);
-}
+.kutucuk input:checked { display: grid; place-items: center; background: var(--turuncu); }
+.kutucuk input:checked::after { content: "✓"; color: var(--vurgu-uzeri-yazi); font: 800 1.2rem/1 var(--yazi-tipi); }
 
 /* ================= Kısa bildirim ("Geri al") ================= */
 .bildirim {
@@ -223,7 +222,7 @@ body[data-tema="sehir"] .sahne-not .yazi-dugme { color: var(--turuncu); }
 }
 .karar-ilerleme { display: flex; align-items: center; gap: 1.125rem; margin-top: 1.375rem; font-size: 1.3125rem; font-weight: 800; white-space: nowrap; }
 .karar-pencereler { display: flex; gap: .25rem; }
-.karar-pencereler i { width: 1.1875rem; height: 1.75rem; border-radius: .25rem; background: var(--isik0); transition: background .3s; }
+.karar-pencereler i { width: 1.1875rem; height: 1.75rem; border-radius: .25rem; background: var(--bina-1); transition: background .3s; }
 .karar-pencereler i.yandi { background: var(--isik3); }
 .karar-bitti-buyuk { margin: 1.125rem 0 0; font-size: 1.5rem; line-height: 1.4; font-weight: 700; }
 .karar-panel > .karar-dugmeler { margin-top: 2rem; }
