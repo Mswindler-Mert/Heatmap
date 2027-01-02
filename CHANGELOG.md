@@ -4,6 +4,8 @@ Sürüm numarası `heatmap/__init__.py` içindeki `__version__` değeridir ve ar
 
 ## Yayınlanmamış
 
+- **Mini sayaca tıklayınca donma düzeldi (`heatmap/windows_api.py`):** Sayaç öndeyken takip döngüsü ile sayaç penceresi birbirini bekleyip kilitlenebiliyor, "Python yanıt vermiyor" uyarısı çıkıyor ve takip duruyordu.
+- **Tepsi ikonu geçici hatada durmuyor (`heatmap/tepsi.py`):** Veritabanı bir an meşgul olunca ikonun rengi ve bildirimler yeniden başlatana kadar duruyordu; artık sonraki saniyede devam ediyor.
 - **Yeni hesaplarda en kısa şifre 8 karakter (`heatmap/bulut.py`):** Var olan hesaplar eski şifreleriyle girmeye devam eder.
 - **Heatmap Mobil kalıcı imzayla derlenebiliyor (`.github/workflows/android.yml`, `android/`):** Dört `HEATMAP_*` secret'ı girilince her APK aynı anahtarla imzalanır ve yeni sürüm eskisinin üzerine kurulur. Eski (debug imzalı) kopya bir kez kaldırılmalı.
 - **Heatmap Mobil'in paket adı `app.heatmap.android` oldu (`android/`):** Android bunu ayrı bir uygulama sayar; eski kopya kaldırılıp yenisi kurulmalı ve hesaba yeniden bağlanmalı.

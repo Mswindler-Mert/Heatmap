@@ -1,10 +1,14 @@
 """Kayan mini sayaç görünüm mantığı, pencere yok sayma ve masaüstü bildirim testleri."""
 
 import os
+import sys
 import tempfile
+import threading
 import unittest
 from datetime import date, datetime
+from unittest import mock
 
+from heatmap import windows_api
 from heatmap.bildirim import BildirimYoneticisi
 from heatmap.dedektorler.pencere import PencereDedektoru
 from heatmap.depo import Depo
@@ -39,6 +43,39 @@ class MiniSayacMantikTesti(unittest.TestCase):
         d = PencereDedektoru(ayar, okuyucu=lambda: ("pythonw.exe", MINI_SAYAC_BASLIK))
         sinyal = d.oku({})
         self.assertEqual(sinyal.hukum, DEVAM)
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows penceresi gerekir")
+class KendiPenceremizTesti(unittest.TestCase):
+    def test_pencere_mesgulken_baslik_okumak_beklemez(self):
+        """Mini sayaca tıklanınca donma: pencerenin thread'i meşgulken başlığını okumak onu beklememeli."""
+        hazir, birak, pencereler = threading.Event(), threading.Event(), []
+
+        def pencere_sahibi():
+            user32 = windows_api.ctypes.WinDLL("user32")   # Ayrı nesne: imzalar programınkine karışmasın
+            olustur = user32.CreateWindowExW
+            olustur.restype = windows_api.wintypes.HWND
+            pencere = olustur(0, "STATIC", MINI_SAYAC_BASLIK, 0, 0, 0, 10, 10, None, None, None, None)
+            pencereler.append(pencere)
+            hazir.set()
+            birak.wait(10)   # Mesajlara cevap vermiyor: kilit bekleyen mini sayaç gibi
+            user32.DestroyWindow(windows_api.wintypes.HWND(pencere))
+
+        sahip = threading.Thread(target=pencere_sahibi, daemon=True)
+        sahip.start()
+        self.assertTrue(hazir.wait(5))
+        self.assertTrue(pencereler[0])
+        sonuc = []
+        with mock.patch.object(windows_api.user32, "GetForegroundWindow", lambda: pencereler[0]):
+            okuyan = threading.Thread(target=lambda: sonuc.append(windows_api.aktif_pencereyi_oku()), daemon=True)
+            okuyan.start()
+            okuyan.join(2)
+            dondu = okuyan.is_alive()
+            birak.set()
+            okuyan.join(5)
+        sahip.join(5)
+        self.assertFalse(dondu, "Başlık okuma, pencerenin thread'ini bekledi")
+        self.assertEqual(sonuc[0][1], MINI_SAYAC_BASLIK)
 
 
 class BildirimTesti(unittest.TestCase):

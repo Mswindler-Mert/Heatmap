@@ -21,6 +21,7 @@ if sys.platform == "win32":
     user32.GetForegroundWindow.restype = wintypes.HWND
     user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
     user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.InternalGetWindowText.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 
     # EnumChildWindows bir pencerenin alt pencerelerini tek tek bu tipte bir fonksiyona verir.
@@ -105,6 +106,20 @@ def pencerenin_sureci(pencere) -> str:
     return ad
 
 
+def _pencere_basligi(pencere) -> str:
+    if _pencere_pid(pencere) == os.getpid():
+        # Kendi penceremiz (mini sayaç): GetWindowText burada pencerenin thread'ine mesaj atıp cevap
+        # bekler. O thread de takipçinin kilidini bekliyorsa ikisi sonsuza kadar donar. Bu işlev
+        # başlığı mesaj atmadan okur.
+        tampon = ctypes.create_unicode_buffer(256)
+        user32.InternalGetWindowText(pencere, tampon, len(tampon))
+        return tampon.value
+    uzunluk = user32.GetWindowTextLengthW(pencere)
+    tampon = ctypes.create_unicode_buffer(uzunluk + 1)
+    user32.GetWindowTextW(pencere, tampon, uzunluk + 1)
+    return tampon.value
+
+
 def aktif_pencereyi_oku() -> tuple[str, str]:
     """Öndeki pencerenin (süreç adı, pencere başlığı) ikilisini döndürür.
 
@@ -116,12 +131,7 @@ def aktif_pencereyi_oku() -> tuple[str, str]:
     if not pencere:
         return "", ""
 
-    uzunluk = user32.GetWindowTextLengthW(pencere)
-    tampon = ctypes.create_unicode_buffer(uzunluk + 1)
-    user32.GetWindowTextW(pencere, tampon, uzunluk + 1)
-    baslik = tampon.value
-
-    return pencerenin_sureci(pencere), baslik
+    return pencerenin_sureci(pencere), _pencere_basligi(pencere)
 
 
 def bosta_suresini_oku() -> float:
