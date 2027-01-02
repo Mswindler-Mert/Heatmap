@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import secrets
+import string
 import sys
 import threading
 from typing import Any, Literal
@@ -150,6 +151,7 @@ class ManuelOturumIstegi(BaseModel):
     proje: str | None = Field(default=None, max_length=PROJE_EN_UZUN)
     not_metni: str = Field(default="", max_length=240)
     baslangic_saat: str | None = Field(default=None, max_length=5)
+    baslangic_zamani: float | None = Field(default=None, ge=0, le=4_000_000_000)   # Verilirse saatten önceliklidir
 
 
 class ProjeHedefIstegi(BaseModel):
@@ -334,6 +336,15 @@ class Ortam:
         self.hedef_sn = int(ayarlar.get("hedef", {}).get("gunluk_dk", 0) * 60)  # Günlük hedef (saniye)
         self.tarayici = tarayici  # Eklenti raporlarının bırakılacağı dedektör (modül kapalıysa None)
         self.kamera = kamera      # Aç/kapat ve kalibrasyon için kamera dedektörü (kapalıysa None)
+
+
+# SQLite LOWER() yalnızca A-Z küçültür. Aynı başlık sayılanlar ona göre belirlenmeli; yoksa
+# "Çalışma" ve "çalışma" önizlemede tek sayılıp toplu işaretlemede biri atlanırdı.
+_ASCII_KUCULT = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def _sql_kucult(metin: str) -> str:
+    return metin.translate(_ASCII_KUCULT)
 
 
 def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
@@ -917,9 +928,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         if not ortam.ayarlar.get("bosta", {}).get("donuste_sor", True):
             return {"araliklar": []}
         araliklar = []
-        for a in depo.ekransiz_araliklar(depo.bugun()):
+        gun = depo.bugun()
+        for a in depo.ekransiz_araliklar(gun):
             bas = math.ceil(a["baslangic"] / 60) * 60
             araliklar.append({
+                "tarih": gun.isoformat(),
+                "baslangic_zamani": bas,
                 "baslangic": _saat(a["baslangic"]),
                 "bitis": _saat(a["bitis"]),
                 "baslangic_saat": datetime.fromtimestamp(bas).strftime("%H:%M"),
@@ -940,6 +954,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
                 not_metni=istek.not_metni,
                 baslangic_saat=istek.baslangic_saat,
                 simdi=depo.simdi(),
+                baslangic_zamani=istek.baslangic_zamani,
             )
         except ValueError as hata:
             raise HTTPException(400, str(hata)) from hata
@@ -1043,11 +1058,12 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         geri_donen = depo.duzeltmeleri_geri_al(kayit["degisenler"])
         kural = kayit["kural"]
         if kural:
-            if kural["onceki_hukum"]:
-                depo.kural_ekle(kural["tur"], kural["desen"], kural["onceki_hukum"])
-            else:
-                simdiki = _kurali_bul(kural["tur"], kural["desen"])
-                if simdiki:
+            simdiki = _kurali_bul(kural["tur"], kural["desen"])
+            # Kural bu karardan sonra başka yerden değiştiyse kullanıcının yeni seçimi kalır.
+            if simdiki and simdiki["hukum"] == kural["hukum"]:
+                if kural["onceki_hukum"]:
+                    depo.kural_ekle(kural["tur"], kural["desen"], kural["onceki_hukum"])
+                else:
                     depo.kural_sil(simdiki["id"])
         modeli_guncelle()
         return {"tamam": True, "geri_donen": geri_donen}
@@ -1062,7 +1078,8 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         if istek.ogren:
             kural_turu = "baslik" if istek.tur == "baslik" else "surec"
             onceki = _kurali_bul(kural_turu, istek.deger)
-            kural = {"tur": kural_turu, "desen": istek.deger, "onceki_hukum": onceki["hukum"] if onceki else None}
+            kural = {"tur": kural_turu, "desen": istek.deger, "hukum": istek.hukum,
+                     "onceki_hukum": onceki["hukum"] if onceki else None}
             depo.kural_ekle(kural_turu, istek.deger, istek.hukum)
         modeli_guncelle()
         geri_al = _karari_hatirla([(i, istek.hukum) for i in idler], kural)
@@ -1081,7 +1098,7 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
             ham_imza.append([k["tur"], k["deger"].lower(), k["alan_adi"] or "", k["oturum_sayisi"], round(k["sure_sn"])])
             if k["tur"] != "baslik" or not tahmin_etkin:
                 continue
-            kucuk = k["deger"].lower()
+            kucuk = _sql_kucult(k["deger"])
             if kucuk in gorulen_baslik:
                 continue
             t = tahminci.tahmin_et(k["deger"], k["alan_adi"] or "")
@@ -1102,11 +1119,11 @@ def uygulama_olustur(takipci: Takipci, depo: Depo, ayarlar: dict,
         baslik_oturumlari: dict[str, tuple[int, int]] = {}
         for k in bekleyenler:
             if k["tur"] == "baslik":
-                kucuk = k["deger"].lower()
+                kucuk = _sql_kucult(k["deger"])
                 onceki_sayi, onceki_sure = baslik_oturumlari.get(kucuk, (0, 0))
                 baslik_oturumlari[kucuk] = (onceki_sayi + k["oturum_sayisi"], onceki_sure + round(k["sure_sn"]))
         for a in adaylar:
-            toplam_sayi, toplam_sure = baslik_oturumlari.get(a["deger"].lower(), (a["oturum_sayisi"], a["sure_sn"]))
+            toplam_sayi, toplam_sure = baslik_oturumlari.get(_sql_kucult(a["deger"]), (a["oturum_sayisi"], a["sure_sn"]))
             a["oturum_sayisi"] = toplam_sayi
             a["sure_sn"] = toplam_sure
 

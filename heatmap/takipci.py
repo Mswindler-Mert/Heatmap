@@ -13,7 +13,8 @@ import threading
 import time
 from datetime import datetime
 
-from heatmap.dedektorler.baslik import kelime_gecer_mi
+from heatmap.dedektorler.baslik import alan_eslesir_mi, kelime_gecer_mi
+from heatmap.dedektorler.tarayici import alan_adini_temizle
 from heatmap.depo import Depo
 from heatmap.motor import Durum, KararMotoru, anlik_karar
 from heatmap.proje import proje_ayristir, proje_kurali_eslestir, proje_temizle
@@ -35,6 +36,16 @@ def gizli_listeyi_oku(ayarlar: dict) -> list[str]:
     """[gizlilik] gizli_liste: kaydında adı ve başlığı yazılmayacak uygulama, site ve kelimeler."""
     liste = ayarlar.get("gizlilik", {}).get("gizli_liste", [])
     return [k.strip() for k in liste if isinstance(k, str) and len(k.strip()) >= GIZLI_EN_KISA]
+
+
+def _site_ogesi(oge: str) -> str:
+    """Listeye adres gibi yazılan girdiyi eklentinin bildirdiği biçime getirir; adres değilse "".
+
+    "https://www.reddit.com/r/x" -> "reddit.com", "twitter.com" -> "x.com".
+    """
+    if " " in oge or "." not in oge:
+        return ""
+    return alan_adini_temizle(oge.split("://", 1)[-1].split("/", 1)[0])
 
 
 def gorunen_adlari_oku(ayarlar: dict) -> dict[str, str]:
@@ -134,12 +145,16 @@ class Takipci:
         # Görünen ad da aranır: kullanıcı listeye "Code.exe" değil "VS Code" yazar.
         metinler = [surec, self._gorunen_adlar.get(surec.lower(), ""), pencere.get("baslik", ""),
                     anlik.baslik, sekme.get("alan_adi", "") or anlik.alan_adi]
-        if not any(kelime_gecer_mi(metin, gizli) for gizli in self._gizli_liste for metin in metinler if metin):
+        site = sekme.get("alan_adi", "") or anlik.alan_adi
+        if not any(kelime_gecer_mi(metin, gizli) for gizli in self._gizli_liste for metin in metinler if metin) \
+                and not any(site and alan_eslesir_mi(site, _site_ogesi(g)) for g in self._gizli_liste):
             return anlik
         sinyaller.clear()   # Modül açıklamalarında da uygulama adı geçiyor
         sinyaller[GIZLI] = Sinyal(GIZLI, DERS_DEGIL, "Gizli listende")
-        if anlik.hukum == DEVAM or anlik.kaynak == "bosta":
-            return anlik    # Bu kararların içinde zaten ad ve başlık yok
+        if anlik.kaynak == "bosta":
+            return anlik    # Bu kararın içinde zaten ad ve başlık yok
+        if anlik.hukum == DEVAM:
+            return replace(anlik, baglam=GIZLI, uygulama="", baslik="", alan_adi="")
         if anlik.kaynak == "kamera" and anlik.hukum == DERS_DEGIL:
             return replace(anlik, uygulama="", baslik="", alan_adi="")   # Masada değil: karar kalır, ad gider
         return Durum(DERS_DEGIL, baglam=GIZLI, kaynak=GIZLI, aciklama="Gizli listende", baslik=GIZLI_ADI,

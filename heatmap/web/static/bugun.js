@@ -110,7 +110,7 @@ async function defterCevabi(evet) {
   if (!evet) return;
   try {
     const { oturum } = await apiGonder("/api/oturumlar/manuel", "POST",
-      { tarih: bugunMetni(), sure_dk: ara.sure_dk, baslangic_saat: ara.baslangic_saat });
+      { tarih: ara.tarih, sure_dk: ara.sure_dk, baslangic_zamani: ara.baslangic_zamani });
     kararBildir(`${sureBicimi(ara.sure_dk * 60)} eklendi`, async () => {
       await apiGonder(`/api/oturumlar/${oturum.id}`, "DELETE");
       hatirla("heatmap_defter", oncekiCevap);

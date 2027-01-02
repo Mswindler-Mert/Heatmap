@@ -17,6 +17,8 @@ let kararVerilen = 0;
 let kararTurBoyu = 0;
 let kararKazanilanSn = 0;         // Bu ziyarette çalışmaya eklenen süre
 let kararToplam = 0;              // Bekleyenlerin gerçek sayısı
+let kararKucukSayisi = 0;         // Bu tura sığmayan küçük kayıtlar
+let kararAciliyor = false;
 let kararIsleniyor = false;
 let kararBildirimZamanlayici = 0;
 
@@ -41,7 +43,17 @@ async function kararlariAc() {
     kararAsamaGoster("tek");
     return;
   }
-  await kararTurunuBaslat();
+  if (kararAciliyor) return;
+  kararAciliyor = true;
+  try {
+    await kararTurunuBaslat();
+  } catch (hata) {
+    // Sayfa boş kalmasın; bağlantı dönünce bekleyenleriYenile yeniden dener (kararAsama hâlâ boş)
+    $("karar-panel").replaceChildren(el("p", "sahne-not", "Bağlantı yok. Dönünce kendiliğinden yenilenecek."));
+    throw hata;
+  } finally {
+    kararAciliyor = false;
+  }
 }
 
 async function kararTurunuBaslat({ topluyuAtla = false } = {}) {
@@ -55,6 +67,7 @@ async function kararTurunuBaslat({ topluyuAtla = false } = {}) {
   kararSirasi = liste.slice(0, KARAR_TUR_BOYU);
   kararTurBoyu = kararSirasi.length;
   kararVerilen = 0;
+  kararKucukSayisi = Math.max(0, kararToplam - kararTurBoyu);
   kararAsamaGoster(kararToplu ? "toplu" : kararTurBoyu ? "tek" : "bitti");
 }
 
@@ -173,16 +186,19 @@ function kararTekPaneli() {
   ilerleme.append(pencereler, el("span", "", `${kararVerilen} / ${kararTurBoyu}`));
 
   const ogeler = [baslik, kutu, ilerleme];
-  const kucukKalan = kararToplam - kararTurBoyu;
-  if (kucukKalan > 0) {
-    const not = el("p", "sahne-not", `Kalan ${kucukKalan} küçük kayıt acele değil. `);
-    const goster = el("button", "yazi-dugme", "Yine de göster");
-    goster.type = "button";
-    goster.addEventListener("click", () => kararAsamaGoster("liste"));
-    not.append(goster);
-    ogeler.push(not);
-  }
+  const kucukKalan = Math.min(kararKucukSayisi, kararToplam);
+  const not = el("p", "sahne-not", kucukKalan > 0 ? `Kalan ${kucukKalan} küçük kayıt acele değil. ` : "");
+  not.append(listeBaglantisi(kucukKalan > 0 ? "Yine de göster" : "Listeye ve kurallara bak"));
+  ogeler.push(not);
   return ogeler;
+}
+
+// Öğrenilen kurallar ve ayrıntılı liste her aşamadan açılabilmeli
+function listeBaglantisi(metin) {
+  const d = el("button", "yazi-dugme", metin);
+  d.type = "button";
+  d.addEventListener("click", () => kararAsamaGoster("liste"));
+  return d;
 }
 
 function kararBittiPaneli() {
@@ -197,6 +213,11 @@ function kararBittiPaneli() {
   dugmeler.append(buyukDugme("Bugün'e dön", "sari", () => sayfaAc("ozet")));
   if (kararToplam > 0) dugmeler.append(buyukDugme(`Kalan ${kararToplam} kayıt`, "mavi", () => kararAsamaGoster("liste")));
   ogeler.push(dugmeler);
+  if (!kararToplam) {
+    const not = el("p", "sahne-not");
+    not.append(listeBaglantisi("Öğrendiğim kurallara bak"));
+    ogeler.push(not);
+  }
   return ogeler;
 }
 
@@ -217,11 +238,14 @@ function kararBildir(metin, jeton, geriAlinca) {
       try {
         if (typeof jeton === "function") await jeton();
         else await apiGonder("/api/karar-bekleyenler/geri-al", "POST", { jeton });
-        kutu.hidden = true;
-        if (geriAlinca) await geriAlinca();
-      } catch {
-        kararBildir("Geri alınamadı.");
+      } catch (hata) {
+        // 404: sunucu artık hatırlamıyor. Bağlantı hatasında aynı jetonla yeniden denenebilir.
+        if (String(hata.message).endsWith("-> 404")) kararBildir("Geri alınamadı.");
+        else kararBildir("Geri alınamadı, tekrar dene.", jeton, geriAlinca);
+        return;
       }
+      kutu.hidden = true;
+      if (geriAlinca) await Promise.resolve(geriAlinca()).catch(() => {});
       hepsiniYenile(true);
     });
     kutu.append(d);
@@ -235,19 +259,25 @@ async function kararTopluUygula() {
   kararIsleniyor = true;
   const t = kararToplu;
   try {
-    const yanit = await apiGonder("/api/karar-bekleyenler/tahmin-uygula", "POST", { esik_yuzde: t.esik_yuzde, imza: t.imza });
+    let yanit;
+    try {
+      yanit = await apiGonder("/api/karar-bekleyenler/tahmin-uygula", "POST", { esik_yuzde: t.esik_yuzde, imza: t.imza });
+    } catch (hata) {
+      // Liste arada değiştiyse (409) yeni önizleme gösterilir; hiçbir kayıt değişmemiştir
+      const degisti = String(hata.message).endsWith("-> 409");
+      if (degisti) await kararTurunuBaslat().catch(() => {});
+      kararBildir(degisti ? "Liste değişmiş, yenisini gösteriyorum." : "Kaydedilemedi, tekrar dener misin?");
+      return;
+    }
     const onceki = kararKazanilanSn;
     kararKazanilanSn += t.ders_sure_sn;
-    await kararTurunuBaslat({ topluyuAtla: true });
+    // Geri al şeridi liste yenilenmeden önce çıkar: yenileme hata verirse jeton kaybolmasın
     kararBildir(`${yanit.baslik_sayisi} pencere işaretlendi`, yanit.geri_al, async () => {
       kararKazanilanSn = onceki;
       await kararTurunuBaslat();
     });
+    await kararTurunuBaslat({ topluyuAtla: true }).catch(() => { kararAsama = ""; });
     hepsiniYenile(true);
-  } catch {
-    // Liste arada değiştiyse (409) yeni önizleme gösterilir; hiçbir kayıt değişmemiştir
-    await kararTurunuBaslat();
-    kararBildir("Liste değişmiş, yenisini gösteriyorum.");
   } finally {
     kararIsleniyor = false;
   }

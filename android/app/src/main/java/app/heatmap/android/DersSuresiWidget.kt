@@ -89,13 +89,11 @@ class DersSuresiWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            for (id in idler) {
+            fun gorunumOlustur(boyDp: Int): RemoteViews {
                 val gorunum = RemoteViews(context.packageName, R.layout.widget_ders_suresi)
                 gorunum.setTextViewText(R.id.widget_sure, icerik.sure)
                 gorunum.setTextViewText(R.id.widget_detay, icerik.detay)
                 gorunum.setTextViewText(R.id.widget_alt, icerik.alt)
-                // Dikey ekranda gecerli yukseklik; baslatici bildirmezse 0 gelir.
-                val boyDp = yonetici.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
                 val satirlar = OzetMetni.widgetSatirlari(boyDp)
                 gorunum.setViewVisibility(
                     R.id.widget_alt,
@@ -111,7 +109,17 @@ class DersSuresiWidget : AppWidgetProvider() {
                     if (yuzde >= 100) R.drawable.ay_dolunay else R.drawable.ay_yarim
                 )
                 gorunum.setOnClickPendingIntent(R.id.widget_kok, acIntent)
-                yonetici.updateAppWidget(id, gorunum)
+                return gorunum
+            }
+
+            for (id in idler) {
+                // Dikey ekranda gecerli yukseklik MAX_HEIGHT, yatayda MIN_HEIGHT'tir; bildirilmezse 0 gelir.
+                val secenekler = yonetici.getAppWidgetOptions(id)
+                val enAz = secenekler.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                val enCok = secenekler.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                val yatay = gorunumOlustur(if (enAz > 0) enAz else enCok)
+                val dikey = gorunumOlustur(if (enCok > 0) enCok else enAz)
+                yonetici.updateAppWidget(id, RemoteViews(yatay, dikey))
             }
         }
     }

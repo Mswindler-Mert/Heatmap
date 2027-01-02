@@ -93,6 +93,12 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
     override val sonrakiTaramaMs: Long?
         get() = prefs.getLong(ANAHTAR_SONRAKI_TARAMA_MS, -1L).takeIf { it > 0L }
 
+    override val taramaAltSiniriMs: Long?
+        get() = prefs.getLong(ANAHTAR_TARAMA_ALT_SINIRI, -1L).takeIf { it > 0L }
+
+    override val oturumNesli: Long
+        get() = prefs.getLong(ANAHTAR_OTURUM_NESLI, 0L)
+
     override var sonHata: String
         get() = prefs.getString(ANAHTAR_SON_HATA, null).orEmpty()
         set(deger) {
@@ -187,29 +193,64 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
             .apply()
     }
 
-    /** Basarili giris sonrasinda kullanici kimligini ve sifreli yenileme jetonunu kaydeder. */
-    fun oturumKaydet(oturum: OturumBilgisi) {
-        userId = oturum.userId
-        eposta = oturum.eposta
-        yenilemeJetoni = oturum.yenilemeJetoni
-        sonHata = ""
+    /**
+     * Basarili giris sonrasinda kullanici kimligini ve sifreli yenileme jetonunu kaydeder.
+     * Jeton sifrelenemezse hicbir sey yazmaz ve hata firlatir (yarim oturum kalmaz).
+     * Onceki oturumdan farkli bir hesaba giriliyorsa [simdiMs] oncesi bu hesaba gonderilmez.
+     */
+    fun oturumKaydet(oturum: OturumBilgisi, simdiMs: Long) {
+        val sifreli = try {
+            AnahtarSifreleyici.sifrele(oturum.yenilemeJetoni.trim())
+        } catch (_: Exception) {
+            ""
+        }
+        if (sifreli.isEmpty()) {
+            throw BulutIstemciHatasi("Oturum anahtarı bu cihazda güvenli biçimde saklanamadı.")
+        }
+        synchronized(OturumKilidi) {
+            val onceki = prefs.getString(ANAHTAR_ONCEKI_USER_ID, null)
+            val duzenleyici = prefs.edit()
+                .putString(ANAHTAR_USER_ID, oturum.userId.trim())
+                .putString(ANAHTAR_EPOSTA, oturum.eposta.trim())
+                .putString(ANAHTAR_SIFRELI_JETON, sifreli)
+                .putString(ANAHTAR_SON_HATA, "")
+                .putLong(ANAHTAR_OTURUM_NESLI, oturumNesli + 1)
+            if (onceki != null && onceki != oturum.userId.trim()) {
+                duzenleyici.putLong(ANAHTAR_TARAMA_ALT_SINIRI, simdiMs)
+            }
+            duzenleyici.apply()
+        }
     }
 
-    /** Bekleyen cevrimdisi oturum kuyrugunu tamamen sifirlar. */
-    fun bekleyenKuyruguTemizle() {
-        prefs.edit().remove(ANAHTAR_BEKLEYEN_OTURUMLAR).apply()
-    }
-
-    /** Cikis yapildiginda sifreli jetonu, hesap kimligini ve bekleyen kuyrugu siler. */
-    fun cikisYap() {
+    /**
+     * Bekleyen cevrimdisi oturum kuyrugunu sifirlar. [simdiMs] oncesi yeniden taranmaz;
+     * yoksa silinen oturumlar sonraki esitlemede geri gelirdi.
+     */
+    fun bekleyenKuyruguTemizle(simdiMs: Long) {
         prefs.edit()
-            .remove(ANAHTAR_USER_ID)
-            .remove(ANAHTAR_EPOSTA)
-            .remove(ANAHTAR_SIFRELI_JETON)
             .remove(ANAHTAR_BEKLEYEN_OTURUMLAR)
-            .remove(ANAHTAR_ESITLEME_GUNLUGU)
-            .putString(ANAHTAR_SON_HATA, "")
+            .putLong(ANAHTAR_TARAMA_ALT_SINIRI, simdiMs)
             .apply()
+    }
+
+    /** Cikis: jeton, hesap kimligi, bekleyen kuyruk ve esitleme imlecleri silinir. */
+    fun cikisYap() {
+        synchronized(OturumKilidi) {
+            val giden = userId
+            val duzenleyici = prefs.edit()
+                .remove(ANAHTAR_USER_ID)
+                .remove(ANAHTAR_EPOSTA)
+                .remove(ANAHTAR_SIFRELI_JETON)
+                .remove(ANAHTAR_BEKLEYEN_OTURUMLAR)
+                .remove(ANAHTAR_ESITLEME_GUNLUGU)
+                .remove(ANAHTAR_SON_BASARILI_MS)
+                .remove(ANAHTAR_SONRAKI_TARAMA_MS)
+                .remove(ANAHTAR_SON_GONDERILEN)
+                .putString(ANAHTAR_SON_HATA, "")
+                .putLong(ANAHTAR_OTURUM_NESLI, oturumNesli + 1)
+            if (giden.isNotEmpty()) duzenleyici.putString(ANAHTAR_ONCEKI_USER_ID, giden)
+            duzenleyici.apply()
+        }
     }
 
     companion object {
@@ -221,6 +262,9 @@ class AyarDeposu(context: Context) : EsitlemeDeposu {
         private const val ANAHTAR_DERS_PAKETLERI = "ders_paketleri"
         private const val ANAHTAR_SON_BASARILI_MS = "son_basarili_ms"
         private const val ANAHTAR_SONRAKI_TARAMA_MS = "sonraki_tarama_ms"
+        private const val ANAHTAR_TARAMA_ALT_SINIRI = "tarama_alt_siniri_ms"
+        private const val ANAHTAR_OTURUM_NESLI = "oturum_nesli"
+        private const val ANAHTAR_ONCEKI_USER_ID = "onceki_user_id"
         private const val ANAHTAR_SON_HATA = "son_hata"
         private const val ANAHTAR_SON_GONDERILEN = "son_gonderilen_sayisi"
         private const val ANAHTAR_BEKLEYEN_OTURUMLAR = "bekleyen_oturumlar_json"
